@@ -1,4 +1,4 @@
-# Codex Usage Desktop
+# Codex Usage Desktop — Nutzung und Kontingent von OpenAI Codex im Blick
 
 > **Sehen Sie, wohin Ihre Codex-Tokens fließen, wie viel Kontingent noch verfügbar ist und wann Ihre Limits zurückgesetzt werden – in einer lokalen Desktop-App.**
 

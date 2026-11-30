@@ -1,4 +1,4 @@
-# Codex Usage Desktop
+# Codex Usage Desktop — OpenAI Codex 用量追蹤與額度監控
 
 > **看清 Codex Token 用在哪裡、額度還剩多少、何時重設，一個本機桌面應用程式就能掌握。**
 

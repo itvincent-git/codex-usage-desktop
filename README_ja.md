@@ -1,4 +1,4 @@
-# Codex Usage Desktop
+# Codex Usage Desktop — OpenAI Codex の使用量トラッカーと利用枠モニター
 
 > **Codex のトークンの使い道、残りの利用枠、リセット時刻を、ひとつのローカルデスクトップアプリで把握。**
 

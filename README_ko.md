@@ -1,4 +1,4 @@
-# Codex Usage Desktop
+# Codex Usage Desktop — OpenAI Codex 사용량 추적 및 한도 모니터링
 
 > **Codex 토큰이 어디에 쓰이는지, 사용 한도가 얼마나 남았는지, 언제 초기화되는지 — 하나의 로컬 데스크톱 앱에서 확인하세요.**
 

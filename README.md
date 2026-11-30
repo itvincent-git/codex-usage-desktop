@@ -1,4 +1,4 @@
-# Codex Usage Desktop
+# Codex Usage Desktop — OpenAI Codex Usage Tracker & Quota Monitor
 
 > **Know where your Codex tokens go, how much quota you have left, and when your limits reset — all from one local desktop app.**
 
