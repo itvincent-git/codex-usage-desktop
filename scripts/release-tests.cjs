@@ -132,9 +132,13 @@ function assertRelease(root, version) {
 
 test('releases a minor version with one commit and annotated tag', () => {
   const root = createRepository();
+  git(root, 'commit', '--allow-empty', '-qm', 'chore: update build dependencies');
   const result = runPnpm(root, 'release', 'minor');
   assert.equal(result.status, 0, result.output);
   assertRelease(root, '1.1.0');
+  const notes = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json')))['1.1.0'];
+  assert.equal(notes.en, 'No notable commit changes.');
+  assert.equal(notes.zh, notes.en);
 });
 
 test('releases an explicit stable version', () => {
@@ -273,14 +277,23 @@ test('uses the last published ancestor across API pages, excluding the current a
   assert.equal(baseline.output.trim(), 'app-v1.1.0');
 });
 
-test('includes all history when no published release exists', () => {
+test('includes only features and fixes across all history when no published release exists', () => {
   const root = createRepository();
   fs.writeFileSync(path.join(root, '.git', 'releases.json'), '[]');
-  git(root, 'commit', '--allow-empty', '-qm', 'feat: first public release');
+  git(root, 'commit', '--allow-empty', '-qm', 'feat: first public feature');
+  git(root, 'commit', '--allow-empty', '-qm', 'docs: update the readme', '-m', 'fix: example in the body');
+  git(root, 'commit', '--allow-empty', '-qm', 'fix(updater): correct release note formatting');
+  git(root, 'commit', '--allow-empty', '-qm', 'feature: this is a different type');
+  git(root, 'commit', '--allow-empty', '-qm', 'feat(api)!: change the API');
   const result = runRelease(root, '1.1.0');
   assert.equal(result.status, 0, result.output);
-  const notes = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json')))['1.1.0'].en;
-  assert.equal(notes, '- initial\n- feat: first public release');
+  const notes = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json')))['1.1.0'];
+  assert.equal(notes.en, [
+    '- feat: first public feature',
+    '- fix(updater): correct release note formatting',
+    '- feat(api)!: change the API'
+  ].join('\n'));
+  assert.equal(notes.zh, notes.en);
 });
 
 test('fails before changing version files when GitHub cannot be queried', () => {

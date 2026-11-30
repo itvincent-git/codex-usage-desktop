@@ -109,30 +109,20 @@ function updateChangelog(version) {
     const gitLogArgs = ['log', '--format=%s', '--reverse'];
     if (range) gitLogArgs.push(range);
     const logOutput = git(gitLogArgs, { cwd: path.join(__dirname, '..') });
-    commits = logOutput.split('\n').map(s => s.trim()).filter(Boolean);
+    commits = logOutput.split('\n');
   } catch (e) {
     console.warn('Warning: Failed to get git log.');
   }
 
-  // Filter commits (e.g. skip version bumps or merges)
-  const versionBumpRegex = /^(?:chore(\([^)]*\))?:\s*)?\d+\.\d+\.\d+$/i;
-  const mergeCommitRegex = /^merge\b/i;
-  const filteredCommits = commits.filter(subject => {
-    return !versionBumpRegex.test(subject) && !mergeCommitRegex.test(subject);
-  });
-
-  if (filteredCommits.length === 0) {
-    filteredCommits.push('Minor updates and bug fixes.');
-  }
-
-  // Format as bullet points
-  const bulletPoints = filteredCommits.map(c => `- ${c}`).join('\n');
+  const releaseCommitRegex = /^(feat|fix)(\([^)]+\))?!?:/;
+  const releaseNotes = commits.filter(subject => releaseCommitRegex.test(subject))
+    .map(subject => `- ${subject}`).join('\n') || 'No notable commit changes.';
 
   // Order keys: put the new version at the top of the json object
   const newChangelog = {
     [version]: {
-      zh: bulletPoints,
-      en: bulletPoints
+      zh: releaseNotes,
+      en: releaseNotes
     },
     ...changelog
   };

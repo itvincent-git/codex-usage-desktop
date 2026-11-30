@@ -125,19 +125,16 @@ jobs:
             echo
 
             has_changes=false
-            version_bump_regex='^(chore(\([^)]*\))?:[[:space:]]*)?[0-9]+\.[0-9]+\.[0-9]+$'
+            release_commit_regex='^(feat|fix)(\([^)]+\))?!?:'
             while IFS= read -r subject; do
-              [[ -z "${subject}" ]] && continue
-              if [[ "${subject}" =~ ${version_bump_regex} ]]; then
-                continue
-              fi
+              [[ "${subject}" =~ ${release_commit_regex} ]] || continue
 
               has_changes=true
               echo "- ${subject}"
             done < <(git log --format=%s --reverse "${range}")
 
             if [[ "${has_changes}" == "false" ]]; then
-              echo "- No notable commit changes."
+              echo "No notable commit changes."
             fi
 
             echo
