@@ -1,4 +1,4 @@
-use std::{cell::RefCell, f64::consts::TAU, time::Instant};
+use std::{cell::RefCell, f64::consts::TAU, ptr, time::Instant};
 
 use objc2::{
     define_class, msg_send, rc::Retained, sel, AnyThread, DefinedClass, MainThreadMarker,
@@ -6,17 +6,18 @@ use objc2::{
 };
 use objc2_app_kit::{
     NSBackingStoreType, NSBezierPath, NSButton, NSCellImagePosition, NSColor, NSEvent, NSFont,
-    NSImage, NSImageScaling, NSImageView, NSLineBreakMode, NSPanel, NSStatusWindowLevel,
-    NSTextAlignment, NSTextField, NSView, NSWindowCollectionBehavior, NSWindowStyleMask,
-    NSWorkspace,
+    NSGraphicsContext, NSImage, NSImageScaling, NSImageView, NSLineBreakMode, NSPanel,
+    NSStatusWindowLevel, NSTextAlignment, NSTextField, NSView, NSWindowCollectionBehavior,
+    NSWindowStyleMask, NSWorkspace,
 };
+use objc2_core_foundation::CFRetained;
+use objc2_core_graphics::{CGContext, CGMutablePath, CGPath};
 use objc2_foundation::{NSData, NSPoint, NSRect, NSString};
+use objc2_quartz_core::{CAShapeLayer, CATransaction};
 use serde::Deserialize;
 use tauri::AppHandle;
 
-use super::geometry::{
-    center, contains, contains_rounded, inset, rect, right, top, Edge, Layout, CARD_RADIUS,
-};
+use super::geometry::{center, contains, inset, rect, right, top, Edge, Layout, FLARE};
 
 const CARD_PADDING: f64 = 14.0;
 const QUOTA_HEIGHT: f64 = 68.0;
@@ -147,12 +148,13 @@ struct ViewState {
 struct Outline {
     frame: NSRect,
     edge: Edge,
+    mark: NSPoint,
     amount: f64,
-    path: Retained<NSBezierPath>,
+    path: CFRetained<CGMutablePath>,
 }
 
 impl Outline {
-    fn new(frame: NSRect, edge: Edge, amount: f64) -> Self {
+    fn new(frame: NSRect, edge: Edge, mark: NSPoint, amount: f64) -> Self {
         let (length, depth) = if edge.vertical() {
             (frame.size.height, frame.size.width)
         } else {
@@ -164,32 +166,80 @@ impl Outline {
             Edge::Top => NSPoint::new(frame.origin.x + along, top(frame) - inward),
             Edge::Bottom => NSPoint::new(frame.origin.x + along, frame.origin.y + inward),
         };
-        let reach = (10.0 + 17.0 * amount).min(length / 2.0);
-        let curve = 0.48 + 0.20 * amount;
-        let path = NSBezierPath::bezierPath();
-        // Draw past the bezel so clipping the panel leaves no antialiased seam.
-        path.moveToPoint(from_edge(0.0, -1.0));
-        path.lineToPoint(from_edge(0.0, 0.0));
-        // Tangents parallel to the screen edge keep both ends of each shoulder smooth.
-        path.curveToPoint_controlPoint1_controlPoint2(
-            from_edge(reach, depth),
-            from_edge(reach * curve, 0.0),
-            from_edge(reach * (1.0 - curve), depth),
+        let t = amount.min(1.0);
+        let flare = (8.0 + (FLARE - 8.0) * t).min(length / 4.0);
+        let shoulder = (9.0 + 5.0 * t).min(depth / 2.0);
+        let radius = (8.0 + 6.0 * t)
+            .min(depth - shoulder)
+            .min(length / 2.0 - flare);
+        let left = flare;
+        let right = length - flare;
+        let turn = depth - radius;
+        let handle = radius * 0.552_285;
+        let path = CGMutablePath::new();
+        let line = |along, inward| {
+            let p = from_edge(along, inward);
+            // A null transform leaves the view coordinates unchanged.
+            unsafe { CGMutablePath::add_line_to_point(Some(&path), ptr::null(), p.x, p.y) };
+        };
+        let curve = |end: (f64, f64), first: (f64, f64), second: (f64, f64)| {
+            let p = from_edge(end.0, end.1);
+            let a = from_edge(first.0, first.1);
+            let b = from_edge(second.0, second.1);
+            unsafe {
+                CGMutablePath::add_curve_to_point(
+                    Some(&path),
+                    ptr::null(),
+                    a.x,
+                    a.y,
+                    b.x,
+                    b.y,
+                    p.x,
+                    p.y,
+                );
+            }
+        };
+        // The outline starts beyond the bezel so the surface meets it without a seam.
+        let start = from_edge(0.0, -1.0);
+        unsafe { CGMutablePath::move_to_point(Some(&path), ptr::null(), start.x, start.y) };
+        line(0.0, 0.0);
+        curve(
+            (left, shoulder),
+            (flare * 0.64, 0.0),
+            (left, shoulder * 0.45),
         );
-        path.lineToPoint(from_edge(length - reach, depth));
-        path.curveToPoint_controlPoint1_controlPoint2(
-            from_edge(length, 0.0),
-            from_edge(length - reach * (1.0 - curve), depth),
-            from_edge(length - reach * curve, 0.0),
+        line(left, turn);
+        curve(
+            (left + radius, depth),
+            (left, turn + handle),
+            (left + radius - handle, depth),
         );
-        path.lineToPoint(from_edge(length, -1.0));
-        path.closePath();
+        line(right - radius, depth);
+        curve(
+            (right, turn),
+            (right - radius + handle, depth),
+            (right, turn + handle),
+        );
+        line(right, shoulder);
+        curve(
+            (length, 0.0),
+            (right, shoulder * 0.45),
+            (length - flare * 0.64, 0.0),
+        );
+        line(length, -1.0);
+        CGMutablePath::close_subpath(Some(&path));
         Self {
             frame,
             edge,
+            mark,
             amount,
             path,
         }
+    }
+
+    fn contains(&self, point: NSPoint) -> bool {
+        contains(self.frame, point)
+            && unsafe { CGPath::contains_point(Some(&self.path), ptr::null(), point, false) }
     }
 }
 
@@ -202,21 +252,34 @@ define_class!(
     impl EdgeView {
         #[unsafe(method(drawRect:))]
         fn draw(&self, _dirty: NSRect) {
-            let capsule = self.ivars().outline.borrow();
-            let surface = NSColor::windowBackgroundColor();
-            let accent = NSColor::colorWithSRGBRed_green_blue_alpha(0.39, 0.40, 0.95, 1.0);
-            surface.colorWithAlphaComponent(0.94).setFill();
-            capsule.path.fill();
+            let outline = self.ivars().outline.borrow();
+            let Some(context) = NSGraphicsContext::currentContext() else { return };
+            let context = context.CGContext();
+            NSColor::windowBackgroundColor().colorWithAlphaComponent(0.90).setFill();
+            CGContext::add_path(Some(&context), Some(&outline.path));
+            CGContext::fill_path(Some(&context));
             NSColor::quaternaryLabelColor().setStroke();
-            capsule.path.setLineWidth(1.0);
-            capsule.path.stroke();
-            let point = center(capsule.frame);
-            let (width, height) = if capsule.edge.vertical() { (3.0, 22.0) } else { (22.0, 3.0) };
+            CGContext::set_line_width(Some(&context), 1.0);
+            CGContext::add_path(Some(&context), Some(&outline.path));
+            CGContext::stroke_path(Some(&context));
+            let alpha = (1.0 - outline.amount * 2.8).max(0.0);
+            let accent = NSColor::colorWithSRGBRed_green_blue_alpha(0.39, 0.40, 0.95, alpha);
+            let point = outline.mark;
+            let (width, height) = if outline.edge.vertical() { (3.0, 22.0) } else { (22.0, 3.0) };
             fill(
                 rect(point.x - width / 2.0, point.y - height / 2.0, width, height),
                 1.5,
                 &accent,
             );
+        }
+
+        #[unsafe(method_id(hitTest:))]
+        fn hit_test(&self, point: NSPoint) -> Option<Retained<NSView>> {
+            if !self.ivars().outline.borrow().contains(point) {
+                None
+            } else {
+                unsafe { msg_send![super(self), hitTest: point] }
+            }
         }
 
         #[unsafe(method(showMain:))]
@@ -240,10 +303,17 @@ define_class!(
     impl EdgeCard {
         #[unsafe(method(drawRect:))]
         fn draw(&self, _dirty: NSRect) {
-            let surface = NSColor::windowBackgroundColor().colorWithAlphaComponent(0.86);
-            surface_shape(self.bounds(), CARD_RADIUS, &surface);
             for (frame, radius, color) in &self.ivars().borrow().shapes {
                 fill(*frame, *radius, color);
+            }
+        }
+
+        #[unsafe(method_id(hitTest:))]
+        fn hit_test(&self, point: NSPoint) -> Option<Retained<NSView>> {
+            if self.alphaValue() < 0.65 {
+                None
+            } else {
+                unsafe { msg_send![super(self), hitTest: point] }
             }
         }
     }
@@ -265,18 +335,6 @@ define_class!(
 fn fill(frame: NSRect, radius: f64, color: &NSColor) {
     color.setFill();
     NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(frame, radius, radius).fill();
-}
-
-fn surface_shape(frame: NSRect, radius: f64, color: &NSColor) {
-    fill(frame, radius, color);
-    let border = NSBezierPath::bezierPathWithRoundedRect_xRadius_yRadius(
-        inset(frame, 0.5),
-        radius - 0.5,
-        radius - 0.5,
-    );
-    NSColor::quaternaryLabelColor().setStroke();
-    border.setLineWidth(1.0);
-    border.stroke();
 }
 
 struct Card<'a> {
@@ -628,6 +686,7 @@ pub(super) struct Panel {
     native: Retained<EdgePanel>,
     view: Retained<EdgeView>,
     card: Retained<EdgeCard>,
+    card_mask: Retained<CAShapeLayer>,
     controls: Controls,
     pub(super) layout: Layout,
     spring: Spring,
@@ -692,7 +751,12 @@ impl Panel {
         let view: Retained<EdgeView> = unsafe {
             msg_send![
                 super(EdgeView::alloc(mtm).set_ivars(ViewState {
-                    outline: RefCell::new(Outline::new(NSRect::new(NSPoint::ZERO, layout.capsule.size), layout.edge, 0.0)),
+                    outline: RefCell::new(Outline::new(
+                        NSRect::new(NSPoint::ZERO, layout.capsule.size),
+                        layout.edge,
+                        center(NSRect::new(NSPoint::ZERO, layout.capsule.size)),
+                        0.0,
+                    )),
                     app
                 })),
                 initWithFrame: NSRect::new(NSPoint::ZERO, layout.frame.size)
@@ -704,8 +768,16 @@ impl Panel {
                 initWithFrame: NSRect::ZERO
             ]
         };
+        view.setWantsLayer(true);
         card.setWantsLayer(true);
         view.addSubview(&card);
+        let card_mask = CAShapeLayer::layer();
+        // The dedicated mask is not attached to another layer tree.
+        unsafe {
+            card.layer()
+                .expect("layer-backed edge content")
+                .setMask(Some(&card_mask))
+        };
         native.setBackgroundColor(Some(&NSColor::clearColor()));
         native.setOpaque(false);
         native.setHasShadow(false);
@@ -729,6 +801,7 @@ impl Panel {
             native,
             view,
             card,
+            card_mask,
             controls,
             layout,
             spring: Spring::default(),
@@ -800,27 +873,33 @@ impl Panel {
 
     fn present(&self) {
         let amount = self.spring.position.clamp(0.0, 1.1);
-        let mut capsule = self.layout.animated_capsule(amount);
-        capsule.origin = self.window_point(capsule.origin);
-        let mut outline = self.view.ivars().outline.borrow_mut();
-        let changed = outline.frame != capsule
-            || outline.edge != self.layout.edge
-            || outline.amount != amount;
-        if changed {
-            *outline = Outline::new(capsule, self.layout.edge, amount);
-        }
-        drop(outline);
-        if changed {
-            self.view.setNeedsDisplay(true);
-        }
-        let t = amount.min(1.0);
+        let mut frame = self.layout.animated_outline(amount);
+        frame.origin = self.window_point(frame.origin);
+        let mark = self.window_point(center(self.layout.capsule));
+        let outline = Outline::new(frame, self.layout.edge, mark, amount);
+        CATransaction::begin();
+        CATransaction::setDisableActions(true);
         if let Some(card) = self.layout.card {
-            let position = self.layout.card_toward_edge(card, 24.0 * (1.0 - t).powi(2));
-            self.card.setFrameOrigin(self.window_point(position.origin));
+            let t = amount.min(1.0);
+            let position = self.layout.card_toward_edge(card, 14.0 * (1.0 - t).powi(2));
+            let origin = self.window_point(position.origin);
+            let fade = ((t - 0.16) / 0.64).clamp(0.0, 1.0);
+            self.card.setFrameOrigin(origin);
+            self.card.setAlphaValue(fade * fade * (3.0 - 2.0 * fade));
+            // The path is in window coordinates, so offset the mask by the content origin.
+            let bounds = self.view.bounds();
+            self.card_mask.setFrame(rect(
+                -origin.x,
+                -origin.y,
+                bounds.size.width,
+                bounds.size.height,
+            ));
+            self.card_mask.setPath(Some(&outline.path));
         }
-        let fade = ((t - 0.12) / 0.66).clamp(0.0, 1.0);
-        self.card.setAlphaValue(fade * fade * (3.0 - 2.0 * fade));
         self.card.setHidden(self.layout.card.is_none());
+        *self.view.ivars().outline.borrow_mut() = outline;
+        self.view.setNeedsDisplay(true);
+        CATransaction::commit();
     }
 
     fn window_point(&self, point: NSPoint) -> NSPoint {
@@ -831,19 +910,19 @@ impl Panel {
     }
 
     pub(super) fn on_capsule(&self, point: NSPoint) -> bool {
-        let outline = self.view.ivars().outline.borrow();
-        let point = self.window_point(point);
-        contains(outline.frame, point) && outline.path.containsPoint(point)
+        contains(self.layout.capsule, point) && self.on_surface(point)
     }
 
-    pub(super) fn on_card(&self, point: NSPoint) -> bool {
-        !self.card.isHidden()
-            && self.card.alphaValue() >= 0.65
-            && contains_rounded(self.card.frame(), CARD_RADIUS, self.window_point(point))
+    pub(super) fn on_surface(&self, point: NSPoint) -> bool {
+        self.view
+            .ivars()
+            .outline
+            .borrow()
+            .contains(self.window_point(point))
     }
 
     pub(super) fn update_mouse(&self, point: NSPoint, dragging: bool) {
-        let ignore = !dragging && !self.on_capsule(point) && !self.on_card(point);
+        let ignore = !dragging && !self.on_surface(point);
         if self.native.ignoresMouseEvents() != ignore {
             self.native.setIgnoresMouseEvents(ignore);
         }
@@ -880,9 +959,9 @@ impl Panel {
             "frame": super::rect_values(frame),
             "capsule": super::rect_values(self.layout.capsule),
             "card": self.layout.card.map(super::rect_values),
-            "drawnCapsule": global(self.view.ivars().outline.borrow().frame),
+            "outline": global(self.view.ivars().outline.borrow().frame),
             "drawnCard": has_card.then(|| global(self.card.frame())),
-            "cardOpacity": self.card.alphaValue(),
+            "cardOpacity": if has_card { self.card.alphaValue() } else { 0.0 },
             "animating": self.is_animating(),
             "reduceMotion": reduce_motion(),
             "visible": self.native.isVisible(),

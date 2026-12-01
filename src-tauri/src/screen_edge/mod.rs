@@ -237,7 +237,7 @@ impl Hover {
     fn update(
         &mut self,
         now: Instant,
-        on_capsule: bool,
+        on_surface: bool,
         nearby: bool,
         within: bool,
         pressed: bool,
@@ -249,7 +249,7 @@ impl Hover {
         }
         let delay = if self.expanded {
             (!within).then_some(CLOSE_DELAY)
-        } else if on_capsule && !pressed {
+        } else if on_surface && !pressed {
             self.expanded = true;
             None
         } else {
@@ -440,15 +440,11 @@ impl Fleet {
                 let layout = overlay.panel.layout;
                 let inside = contains(screen.frame, point);
                 let expanded = overlay.hover.expanded;
-                let on_capsule = overlay.panel.on_capsule(point);
-                let on_card = overlay.panel.on_card(point);
-                overlay.hover.update(
-                    now,
-                    inside && (on_capsule || on_card),
-                    inside && layout.near_capsule(point),
-                    inside && (layout.keeps_open(point) || on_card || on_capsule),
-                    pressed,
-                );
+                let on_surface = inside && overlay.panel.on_surface(point);
+                let nearby = inside && layout.near_capsule(point);
+                overlay
+                    .hover
+                    .update(now, on_surface, nearby, nearby || on_surface, pressed);
                 if overlay.hover.expanded != expanded {
                     let height = overlay
                         .hover
