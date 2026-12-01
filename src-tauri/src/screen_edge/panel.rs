@@ -1,4 +1,9 @@
-use std::{cell::RefCell, f64::consts::TAU, ptr, time::Instant};
+use std::{
+    cell::{Cell, RefCell},
+    f64::consts::TAU,
+    ptr,
+    time::Instant,
+};
 
 use objc2::{
     define_class, msg_send, rc::Retained, sel, AnyThread, DefinedClass, MainThreadMarker,
@@ -322,6 +327,7 @@ define_class!(
 define_class!(
     #[unsafe(super(NSButton))]
     #[thread_kind = MainThreadOnly]
+    #[ivars = Cell<bool>]
     struct EdgeButton;
 
     impl EdgeButton {
@@ -329,8 +335,30 @@ define_class!(
         fn accepts_first_mouse(&self, _event: Option<&NSEvent>) -> bool {
             true
         }
+
+        #[unsafe(method(drawRect:))]
+        fn draw(&self, dirty: NSRect) {
+            if self.isEnabled() && (self.ivars().get() || self.isHighlighted()) {
+                let alpha = if self.isHighlighted() { 0.20 } else { 0.11 };
+                fill(
+                    inset(self.bounds(), 1.0),
+                    6.0,
+                    &NSColor::labelColor().colorWithAlphaComponent(alpha),
+                );
+            }
+            unsafe { msg_send![super(self), drawRect: dirty] }
+        }
     }
 );
+
+impl EdgeButton {
+    fn set_hovered(&self, hovered: bool) {
+        if self.ivars().replace(hovered) != hovered {
+            let view: &NSView = self;
+            view.setNeedsDisplay(true);
+        }
+    }
+}
 
 fn fill(frame: NSRect, radius: f64, color: &NSColor) {
     color.setFill();
@@ -423,7 +451,7 @@ fn make_button(
     symbol: &str,
 ) -> Retained<EdgeButton> {
     let button: Retained<EdgeButton> = unsafe {
-        msg_send![super(EdgeButton::alloc(view.mtm()).set_ivars(())), initWithFrame: NSRect::ZERO]
+        msg_send![super(EdgeButton::alloc(view.mtm()).set_ivars(Cell::new(false))), initWithFrame: NSRect::ZERO]
     };
     button.setBordered(false);
     button.setAlignment(NSTextAlignment::Left);
@@ -926,6 +954,18 @@ impl Panel {
         if self.native.ignoresMouseEvents() != ignore {
             self.native.setIgnoresMouseEvents(ignore);
         }
+        let hit = if !ignore && !dragging && !self.card.isHidden() {
+            self.view.hitTest(self.window_point(point))
+        } else {
+            None
+        };
+        for button in [&self.controls.show_main, &self.controls.quit] {
+            let button_view: &NSView = button;
+            let hovered = hit
+                .as_deref()
+                .is_some_and(|view| ptr::eq(view, button_view));
+            button.set_hovered(hovered);
+        }
     }
 
     #[cfg(feature = "e2e")]
@@ -953,7 +993,17 @@ impl Panel {
         let actions: Vec<_> = [&self.controls.show_main, &self.controls.quit]
             .into_iter()
             .filter(|_| has_card)
-            .map(|button| button.title().to_string())
+            .map(|button| {
+                let mut frame = button.frame();
+                let origin = self.card.frame().origin;
+                frame.origin.x += origin.x;
+                frame.origin.y += origin.y;
+                serde_json::json!({
+                    "title": button.title().to_string(),
+                    "frame": global(frame),
+                    "hovered": button.ivars().get(),
+                })
+            })
             .collect();
         serde_json::json!({
             "frame": super::rect_values(frame),

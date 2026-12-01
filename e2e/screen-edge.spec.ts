@@ -35,7 +35,7 @@ type Inspection = {
       opaque: boolean;
       ignoresMouse: boolean;
       labels: string[];
-      actions: string[];
+      actions: { title: string; frame: Rect; hovered: boolean }[];
     };
   }[];
 };
@@ -179,10 +179,17 @@ describe("macOS Screen Edge", () => {
     ]) {
       expect(expanded.labels).toContain(label);
     }
-    expect(expanded.actions).toEqual(["Show Main Window", "Quit"]);
+    expect(expanded.actions.map(({ title }) => title)).toEqual(["Show Main Window", "Quit"]);
+    expect(expanded.actions.every(({ hovered }) => !hovered)).toBe(true);
+    for (const { title, frame } of expanded.actions) {
+      const overButton = (await inspect({ type: "pointer", ...center(frame) })).overlays[0]!.panel;
+      expect(overButton.actions.filter(({ hovered }) => hovered).map(({ title }) => title)).toEqual([title]);
+    }
     const [x, y] = expanded.outline;
     // The rounded corner stays click-through, and the surface covers the whole path to the bezel.
-    expect((await inspect({ type: "pointer", x: x + 1, y: y + 1 })).overlays[0]?.panel.ignoresMouse).toBe(true);
+    const overCorner = (await inspect({ type: "pointer", x: x + 1, y: y + 1 })).overlays[0]!.panel;
+    expect(overCorner.ignoresMouse).toBe(true);
+    expect(overCorner.actions.every(({ hovered }) => !hovered)).toBe(true);
     for (const x of [center(expanded.card!).x, hoverBand.x, screen[0] + screen[2]]) {
       const joined = (await inspect({ type: "pointer", x, y: center(panel.capsule).y })).overlays[0]!.panel;
       expect(joined.ignoresMouse).toBe(false);
