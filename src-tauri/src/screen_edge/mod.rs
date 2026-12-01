@@ -29,6 +29,7 @@ use panel::{Panel, PopoverData};
 
 const OPEN_DELAY: Duration = Duration::from_millis(300);
 const CLOSE_DELAY: Duration = Duration::from_millis(450);
+const ANIMATION_FRAME: Duration = Duration::from_nanos(1_000_000_000 / 60);
 const STATE_EVENT: &str = "screen-edge-state-changed";
 
 thread_local! {
@@ -291,6 +292,7 @@ struct Fleet {
     observer: Option<Retained<AnyObject>>,
     poll: Option<Retained<NSTimer>>,
     wake: Option<(Instant, Retained<NSTimer>)>,
+    animation: Option<Retained<NSTimer>>,
     failed: bool,
     #[cfg(feature = "e2e")]
     test_pointer: Option<NSPoint>,
@@ -375,7 +377,7 @@ impl Fleet {
             let overlay = self.overlays.entry(screen.number).or_insert_with(|| {
                 let layout = Layout::new(screen.frame, screen.cutout, edge, ratio, None);
                 Overlay {
-                    panel: Panel::new(mtm, self.app.clone(), screen.number, layout, &self.data),
+                    panel: Panel::new(mtm, self.app.clone(), screen.number, layout),
                     hover: Hover::default(),
                 }
             });
@@ -417,7 +419,7 @@ impl Fleet {
                     ratio,
                     Some(panel::card_height(&self.data)),
                 );
-                overlay.panel.render(layout, &self.data);
+                overlay.panel.render_data(layout, &self.data);
             }
         }
     }
@@ -429,6 +431,7 @@ impl Fleet {
             let Some(overlay) = self.overlays.get_mut(&screen.number) else {
                 continue;
             };
+            overlay.panel.advance(now);
             let dragging = self
                 .drag
                 .as_ref()
@@ -437,11 +440,13 @@ impl Fleet {
                 let layout = overlay.panel.layout;
                 let inside = contains(screen.frame, point);
                 let expanded = overlay.hover.expanded;
+                let on_capsule = overlay.panel.on_capsule(point);
+                let on_card = overlay.panel.on_card(point);
                 overlay.hover.update(
                     now,
-                    inside && layout.on_capsule(point),
+                    inside && (on_capsule || on_card),
                     inside && layout.near_capsule(point),
-                    inside && layout.keeps_open(point),
+                    inside && (layout.keeps_open(point) || on_card || on_capsule),
                     pressed,
                 );
                 if overlay.hover.expanded != expanded {
@@ -450,7 +455,7 @@ impl Fleet {
                         .expanded
                         .then(|| panel::card_height(&self.data));
                     let layout = Layout::new(screen.frame, screen.cutout, edge, ratio, height);
-                    overlay.panel.render(layout, &self.data);
+                    overlay.panel.transition(layout, &self.data, now);
                 }
                 if let Some(deadline) = overlay.hover.deadline {
                     next_wake =
@@ -469,6 +474,17 @@ impl Fleet {
                 });
                 (deadline, timer)
             });
+        }
+        if self
+            .overlays
+            .values()
+            .any(|overlay| overlay.panel.is_animating())
+        {
+            self.animation.get_or_insert_with(|| {
+                timer(ANIMATION_FRAME, true, || sample_pointer(false, false))
+            });
+        } else if let Some(timer) = self.animation.take() {
+            timer.invalidate();
         }
     }
 
@@ -529,13 +545,16 @@ impl Fleet {
         if let Some(timer) = self.poll.take() {
             timer.invalidate();
         }
+        if let Some(timer) = self.animation.take() {
+            timer.invalidate();
+        }
     }
 
     fn begin_drag(&mut self, mtm: MainThreadMarker, source: u32, point: NSPoint) -> bool {
         let Some(overlay) = self.overlays.get(&source) else {
             return false;
         };
-        if !overlay.panel.layout.on_capsule(point) {
+        if !overlay.panel.on_capsule(point) {
             return false;
         }
         let anchor = center(overlay.panel.layout.capsule);
@@ -706,6 +725,7 @@ pub(crate) fn setup(app: AppHandle, app_data: &Path) {
         observer: Some(observer.into()),
         poll: None,
         wake: None,
+        animation: None,
         failed: false,
         #[cfg(feature = "e2e")]
         test_pointer: None,

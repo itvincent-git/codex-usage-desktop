@@ -1,4 +1,7 @@
-use std::cell::RefCell;
+use std::{
+    cell::{Cell, RefCell},
+    time::{Duration, Instant},
+};
 
 use objc2::{
     define_class, msg_send, rc::Retained, sel, AnyThread, DefinedClass, MainThreadMarker,
@@ -8,16 +11,21 @@ use objc2_app_kit::{
     NSBackingStoreType, NSBezierPath, NSButton, NSCellImagePosition, NSColor, NSEvent, NSFont,
     NSImage, NSImageScaling, NSImageView, NSLineBreakMode, NSPanel, NSStatusWindowLevel,
     NSTextAlignment, NSTextField, NSView, NSWindowCollectionBehavior, NSWindowStyleMask,
+    NSWorkspace,
 };
 use objc2_foundation::{NSData, NSPoint, NSRect, NSString};
 use serde::Deserialize;
 use tauri::AppHandle;
 
-use super::geometry::{center, inset, rect, right, top, Layout, CAPSULE_RADIUS, CARD_RADIUS};
+use super::geometry::{
+    center, contains_rounded, inset, rect, right, top, Layout, CAPSULE_RADIUS, CARD_RADIUS,
+};
 
 const CARD_PADDING: f64 = 14.0;
 const QUOTA_HEIGHT: f64 = 68.0;
 const ACTION_HEIGHT: f64 = 30.0;
+const OPEN_MOTION: Duration = Duration::from_millis(420);
+const CLOSE_MOTION: Duration = Duration::from_millis(240);
 
 #[derive(Default, Deserialize, PartialEq)]
 pub(super) struct PopoverData {
@@ -132,14 +140,13 @@ define_class!(
 
 #[derive(Default)]
 struct Drawing {
-    capsule: NSRect,
-    card: Option<NSRect>,
     shapes: Vec<(NSRect, f64, Retained<NSColor>)>,
     labels: Vec<Retained<NSTextField>>,
 }
 
 struct ViewState {
-    drawing: RefCell<Drawing>,
+    capsule: Cell<NSRect>,
+    vertical: Cell<bool>,
     app: AppHandle,
 }
 
@@ -152,24 +159,17 @@ define_class!(
     impl EdgeView {
         #[unsafe(method(drawRect:))]
         fn draw(&self, _dirty: NSRect) {
-            let drawing = self.ivars().drawing.borrow();
+            let capsule = self.ivars().capsule.get();
             let surface = NSColor::windowBackgroundColor();
             let accent = NSColor::colorWithSRGBRed_green_blue_alpha(0.39, 0.40, 0.95, 1.0);
-            surface_shape(drawing.capsule, CAPSULE_RADIUS, &surface.colorWithAlphaComponent(0.94));
-            let point = center(drawing.capsule);
-            let vertical = drawing.capsule.size.height > drawing.capsule.size.width;
-            let (width, height) = if vertical { (3.0, 22.0) } else { (22.0, 3.0) };
+            surface_shape(capsule, CAPSULE_RADIUS, &surface.colorWithAlphaComponent(0.94));
+            let point = center(capsule);
+            let (width, height) = if self.ivars().vertical.get() { (3.0, 22.0) } else { (22.0, 3.0) };
             fill(
                 rect(point.x - width / 2.0, point.y - height / 2.0, width, height),
                 1.5,
                 &accent,
             );
-            if let Some(card) = drawing.card {
-                surface_shape(card, CARD_RADIUS, &surface.colorWithAlphaComponent(0.86));
-            }
-            for (frame, radius, color) in &drawing.shapes {
-                fill(*frame, *radius, color);
-            }
         }
 
         #[unsafe(method(showMain:))]
@@ -180,6 +180,24 @@ define_class!(
         #[unsafe(method(quit:))]
         fn quit(&self, _sender: &NSButton) {
             self.ivars().app.exit(0);
+        }
+    }
+);
+
+define_class!(
+    #[unsafe(super(NSView))]
+    #[thread_kind = MainThreadOnly]
+    #[ivars = RefCell<Drawing>]
+    struct EdgeCard;
+
+    impl EdgeCard {
+        #[unsafe(method(drawRect:))]
+        fn draw(&self, _dirty: NSRect) {
+            let surface = NSColor::windowBackgroundColor().colorWithAlphaComponent(0.86);
+            surface_shape(self.bounds(), CARD_RADIUS, &surface);
+            for (frame, radius, color) in &self.ivars().borrow().shapes {
+                fill(*frame, *radius, color);
+            }
         }
     }
 );
@@ -293,7 +311,12 @@ impl Card<'_> {
     }
 }
 
-fn make_button(view: &EdgeView, action: objc2::runtime::Sel, symbol: &str) -> Retained<EdgeButton> {
+fn make_button(
+    card: &EdgeCard,
+    view: &EdgeView,
+    action: objc2::runtime::Sel,
+    symbol: &str,
+) -> Retained<EdgeButton> {
     let button: Retained<EdgeButton> = unsafe {
         msg_send![super(EdgeButton::alloc(view.mtm()).set_ivars(())), initWithFrame: NSRect::ZERO]
     };
@@ -313,7 +336,7 @@ fn make_button(view: &EdgeView, action: objc2::runtime::Sel, symbol: &str) -> Re
         button.setTarget(Some(view));
         button.setAction(Some(action));
     }
-    view.addSubview(&button);
+    card.addSubview(&button);
     button
 }
 
@@ -324,7 +347,7 @@ struct Controls {
 }
 
 impl Controls {
-    fn new(view: &EdgeView) -> Self {
+    fn new(card: &EdgeCard, view: &EdgeView) -> Self {
         let icon = NSImageView::initWithFrame(NSImageView::alloc(view.mtm()), NSRect::ZERO);
         let image = NSImage::initWithData(
             NSImage::alloc(),
@@ -332,42 +355,31 @@ impl Controls {
         );
         icon.setImage(image.as_deref());
         icon.setImageScaling(NSImageScaling::ScaleProportionallyUpOrDown);
-        view.addSubview(&icon);
+        card.addSubview(&icon);
         Self {
             icon,
-            show_main: make_button(view, sel!(showMain:), "macwindow"),
-            quit: make_button(view, sel!(quit:), "power"),
+            show_main: make_button(card, view, sel!(showMain:), "macwindow"),
+            quit: make_button(card, view, sel!(quit:), "power"),
         }
     }
 
-    fn render(&self, view: &EdgeView, layout: Layout, data: &PopoverData) {
-        let local = |mut rect: NSRect| {
-            rect.origin.x -= layout.frame.origin.x;
-            rect.origin.y -= layout.frame.origin.y;
-            rect
-        };
-        let mut drawing = view.ivars().drawing.borrow_mut();
+    fn render(&self, view: &EdgeCard, data: &PopoverData) {
+        let mut drawing = view.ivars().borrow_mut();
         for label in drawing.labels.drain(..) {
             label.removeFromSuperview();
         }
-        drawing.capsule = local(layout.capsule);
-        drawing.card = layout.card.map(local);
         drawing.shapes.clear();
-        for control in [&*self.icon as &NSView, &*self.show_main, &*self.quit] {
-            control.setHidden(drawing.card.is_none());
-        }
-        if let Some(frame) = drawing.card {
-            self.render_card(
-                Card {
-                    view,
-                    drawing: &mut drawing,
-                    x: frame.origin.x + CARD_PADDING,
-                    width: (frame.size.width - 2.0 * CARD_PADDING).max(0.0),
-                    y: top(frame) - 12.0,
-                },
-                data,
-            );
-        }
+        let frame = view.bounds();
+        self.render_card(
+            Card {
+                view,
+                drawing: &mut drawing,
+                x: CARD_PADDING,
+                width: (frame.size.width - 2.0 * CARD_PADDING).max(0.0),
+                y: top(frame) - 12.0,
+            },
+            data,
+        );
         drop(drawing);
         view.setNeedsDisplay(true);
     }
@@ -568,18 +580,19 @@ impl Controls {
 pub(super) struct Panel {
     native: Retained<EdgePanel>,
     view: Retained<EdgeView>,
+    card: Retained<EdgeCard>,
     controls: Controls,
     pub(super) layout: Layout,
+    progress: f64,
+    motion: Option<(Instant, bool)>,
+}
+
+pub(super) fn reduce_motion() -> bool {
+    NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceMotion()
 }
 
 impl Panel {
-    pub(super) fn new(
-        mtm: MainThreadMarker,
-        app: AppHandle,
-        display: u32,
-        layout: Layout,
-        data: &PopoverData,
-    ) -> Self {
+    pub(super) fn new(mtm: MainThreadMarker, app: AppHandle, display: u32, layout: Layout) -> Self {
         // Initialize the nonactivating style at creation so WindowServer never activates the app on click.
         let native: Retained<EdgePanel> = unsafe {
             msg_send![
@@ -592,10 +605,18 @@ impl Panel {
         };
         let view: Retained<EdgeView> = unsafe {
             msg_send![
-                super(EdgeView::alloc(mtm).set_ivars(ViewState { drawing: RefCell::default(), app })),
+                super(EdgeView::alloc(mtm).set_ivars(ViewState { capsule: Cell::default(), vertical: Cell::new(layout.edge.vertical()), app })),
                 initWithFrame: NSRect::new(NSPoint::ZERO, layout.frame.size)
             ]
         };
+        let card: Retained<EdgeCard> = unsafe {
+            msg_send![
+                super(EdgeCard::alloc(mtm).set_ivars(RefCell::default())),
+                initWithFrame: NSRect::ZERO
+            ]
+        };
+        card.setWantsLayer(true);
+        view.addSubview(&card);
         native.setBackgroundColor(Some(&NSColor::clearColor()));
         native.setOpaque(false);
         native.setHasShadow(false);
@@ -614,26 +635,127 @@ impl Panel {
         unsafe { native.setReleasedWhenClosed(false) };
         native.setIgnoresMouseEvents(true);
         native.setContentView(Some(&view));
-        let controls = Controls::new(&view);
-        controls.render(&view, layout, data);
-        native.orderFrontRegardless();
-        Self {
+        let controls = Controls::new(&card, &view);
+        let panel = Self {
             native,
             view,
+            card,
             controls,
             layout,
-        }
+            progress: 0.0,
+            motion: None,
+        };
+        panel.present();
+        panel.native.orderFrontRegardless();
+        panel
     }
 
     pub(super) fn render(&mut self, layout: Layout, data: &PopoverData) {
-        self.native.setFrame_display(layout.frame, false);
+        self.motion = None;
+        self.progress = if layout.card.is_some() { 1.0 } else { 0.0 };
+        self.render_data(layout, data);
+    }
+
+    pub(super) fn render_data(&mut self, layout: Layout, data: &PopoverData) {
+        self.set_layout(layout);
+        if let Some(card) = layout.card {
+            self.card.setFrameSize(card.size);
+            self.controls.render(&self.card, data);
+        }
+        self.present();
+    }
+
+    fn set_layout(&mut self, layout: Layout) {
+        if self.layout.frame != layout.frame {
+            self.native.setFrame_display(layout.frame, false);
+        }
         self.native.setHasShadow(layout.card.is_some());
+        self.view.ivars().vertical.set(layout.edge.vertical());
         self.layout = layout;
-        self.controls.render(&self.view, layout, data);
+    }
+
+    pub(super) fn transition(&mut self, layout: Layout, data: &PopoverData, now: Instant) {
+        if reduce_motion() {
+            self.render(layout, data);
+            return;
+        }
+        self.advance(now);
+        let opening = layout.card.is_some();
+        if opening {
+            self.render_data(layout, data);
+        }
+        self.motion = Some((now, opening));
+        self.advance(now);
+    }
+
+    pub(super) fn advance(&mut self, now: Instant) {
+        let Some((last_frame, opening)) = self.motion else {
+            return;
+        };
+        let duration = if opening { OPEN_MOTION } else { CLOSE_MOTION };
+        let step = now.saturating_duration_since(last_frame).as_secs_f64() / duration.as_secs_f64();
+        self.progress = if opening {
+            (self.progress + step).min(1.0)
+        } else {
+            (self.progress - step).max(0.0)
+        };
+        let finished = self.progress == if opening { 1.0 } else { 0.0 };
+        self.motion = (!finished).then_some((now, opening));
+        if finished && !opening {
+            self.set_layout(self.layout.collapsed());
+        }
+        self.present();
+        if finished && opening {
+            self.native.invalidateShadow();
+        }
+    }
+
+    pub(super) fn is_animating(&self) -> bool {
+        self.motion.is_some()
+    }
+
+    fn present(&self) {
+        let t = self.progress;
+        // A small overshoot stretches the capsule along the edge before it settles.
+        let back = (t * 1.5).min(1.0) - 1.0;
+        let stretch = (1.0 + back * back * (2.7 * back + 1.7)).max(0.0);
+        let mut capsule = self.layout.animated_capsule(18.0 * stretch);
+        capsule.origin = self.window_point(capsule.origin);
+        if self.view.ivars().capsule.replace(capsule) != capsule {
+            self.view.setNeedsDisplay(true);
+        }
+        if let Some(card) = self.layout.card {
+            let position = self.layout.card_toward_edge(card, 24.0 * (1.0 - t).powi(3));
+            self.card.setFrameOrigin(self.window_point(position.origin));
+        }
+        let fade = ((t - 0.12) / 0.66).clamp(0.0, 1.0);
+        self.card.setAlphaValue(fade * fade * (3.0 - 2.0 * fade));
+        self.card.setHidden(self.layout.card.is_none());
+    }
+
+    fn window_point(&self, point: NSPoint) -> NSPoint {
+        NSPoint::new(
+            point.x - self.layout.frame.origin.x,
+            point.y - self.layout.frame.origin.y,
+        )
+    }
+
+    pub(super) fn on_capsule(&self, point: NSPoint) -> bool {
+        contains_rounded(
+            self.view.ivars().capsule.get(),
+            CAPSULE_RADIUS,
+            self.window_point(point),
+        )
+    }
+
+    pub(super) fn on_card(&self, point: NSPoint) -> bool {
+        !self.card.isHidden()
+            && self.card.alphaValue() >= 0.65
+            && contains_rounded(self.card.frame(), CARD_RADIUS, self.window_point(point))
     }
 
     pub(super) fn update_mouse(&self, point: NSPoint, dragging: bool) {
-        let ignore = !dragging && !self.layout.catches_click(point);
+        let ignore = !dragging && !self.on_capsule(point) && !self.on_card(point);
         if self.native.ignoresMouseEvents() != ignore {
             self.native.setIgnoresMouseEvents(ignore);
         }
@@ -642,7 +764,11 @@ impl Panel {
     #[cfg(feature = "e2e")]
     pub(super) fn show_main_button(&self) -> Option<Retained<NSButton>> {
         let button = &self.controls.show_main;
-        let hit = self.view.hitTest(center(button.frame()))?;
+        let point = center(button.frame());
+        let origin = self.card.frame().origin;
+        let hit = self
+            .view
+            .hitTest(NSPoint::new(point.x + origin.x, point.y + origin.y))?;
         let button_view: &NSView = button;
         std::ptr::eq(&*hit, button_view).then(|| button.clone().into_super())
     }
@@ -650,16 +776,27 @@ impl Panel {
     #[cfg(feature = "e2e")]
     pub(super) fn inspection(&self) -> serde_json::Value {
         let frame = self.native.frame();
-        let drawing = self.view.ivars().drawing.borrow();
+        let drawing = self.card.ivars().borrow();
+        let global = |mut rect: NSRect| {
+            rect.origin.x += frame.origin.x;
+            rect.origin.y += frame.origin.y;
+            super::rect_values(rect)
+        };
+        let has_card = !self.card.isHidden();
         let actions: Vec<_> = [&self.controls.show_main, &self.controls.quit]
             .into_iter()
-            .filter(|button| !button.isHidden())
+            .filter(|_| has_card)
             .map(|button| button.title().to_string())
             .collect();
         serde_json::json!({
             "frame": super::rect_values(frame),
             "capsule": super::rect_values(self.layout.capsule),
             "card": self.layout.card.map(super::rect_values),
+            "drawnCapsule": global(self.view.ivars().capsule.get()),
+            "drawnCard": has_card.then(|| global(self.card.frame())),
+            "cardOpacity": self.card.alphaValue(),
+            "animating": self.is_animating(),
+            "reduceMotion": reduce_motion(),
             "visible": self.native.isVisible(),
             "onActiveSpace": self.native.isOnActiveSpace(),
             "canBecomeKey": self.native.canBecomeKeyWindow(),
@@ -667,7 +804,7 @@ impl Panel {
             "opaque": self.native.isOpaque(),
             "ignoresMouse": self.native.ignoresMouseEvents(),
             "actions": actions,
-            "labels": drawing.labels.iter().map(|label| label.stringValue().to_string()).collect::<Vec<_>>(),
+            "labels": drawing.labels.iter().filter(|_| has_card).map(|label| label.stringValue().to_string()).collect::<Vec<_>>(),
         })
     }
 }

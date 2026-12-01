@@ -61,7 +61,7 @@ pub(super) fn contains(rect: NSRect, point: NSPoint) -> bool {
         && point.y <= top(rect)
 }
 
-fn contains_rounded(rect: NSRect, radius: f64, point: NSPoint) -> bool {
+pub(super) fn contains_rounded(rect: NSRect, radius: f64, point: NSPoint) -> bool {
     if !contains(rect, point) {
         return false;
     }
@@ -81,6 +81,7 @@ fn centered_in(center: f64, length: f64, min: f64, max: f64) -> f64 {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Layout {
+    pub(super) edge: Edge,
     pub(super) capsule: NSRect,
     pub(super) card: Option<NSRect>,
     pub(super) frame: NSRect,
@@ -137,6 +138,7 @@ impl Layout {
         };
         let Some(card_height) = card_height else {
             return Self {
+                edge,
                 capsule,
                 card: None,
                 frame: capsule,
@@ -152,6 +154,7 @@ impl Layout {
         let height = card_height.min(size.height - if edge.vertical() { 0.0 } else { depth + GAP });
         if width <= 0.0 || height <= 0.0 {
             return Self {
+                edge,
                 capsule,
                 card: None,
                 frame: capsule,
@@ -187,6 +190,7 @@ impl Layout {
             top(capsule).max(top(card)) - y,
         );
         Self {
+            edge,
             capsule,
             card: Some(card),
             frame,
@@ -194,15 +198,43 @@ impl Layout {
         }
     }
 
-    pub(super) fn on_capsule(self, point: NSPoint) -> bool {
-        contains_rounded(self.capsule, CAPSULE_RADIUS, point)
+    pub(super) fn collapsed(self) -> Self {
+        Self {
+            frame: self.capsule,
+            card: None,
+            bridge: None,
+            ..self
+        }
     }
 
-    pub(super) fn catches_click(self, point: NSPoint) -> bool {
-        self.on_capsule(point)
-            || self
-                .card
-                .is_some_and(|card| contains_rounded(card, CARD_RADIUS, point))
+    pub(super) fn animated_capsule(self, extra_length: f64) -> NSRect {
+        let mut capsule = self.capsule;
+        let mid = center(capsule);
+        if self.edge.vertical() {
+            capsule.size.height = (capsule.size.height + extra_length).min(self.frame.size.height);
+            capsule.origin.y = (mid.y - capsule.size.height / 2.0).clamp(
+                self.frame.origin.y,
+                (top(self.frame) - capsule.size.height).max(self.frame.origin.y),
+            );
+        } else {
+            capsule.size.width = (capsule.size.width + extra_length).min(self.frame.size.width);
+            capsule.origin.x = (mid.x - capsule.size.width / 2.0).clamp(
+                self.frame.origin.x,
+                (right(self.frame) - capsule.size.width).max(self.frame.origin.x),
+            );
+        }
+        capsule
+    }
+
+    pub(super) fn card_toward_edge(self, card: NSRect, distance: f64) -> NSRect {
+        let mut card = card;
+        match self.edge {
+            Edge::Left => card.origin.x -= distance.min(card.origin.x - self.frame.origin.x),
+            Edge::Right => card.origin.x += distance.min(right(self.frame) - right(card)),
+            Edge::Top => card.origin.y += distance.min(top(self.frame) - top(card)),
+            Edge::Bottom => card.origin.y -= distance.min(card.origin.y - self.frame.origin.y),
+        }
+        card
     }
 
     pub(super) fn near_capsule(self, point: NSPoint) -> bool {
@@ -264,9 +296,42 @@ mod tests {
             assert!(contains(screen, NSPoint::new(right(card), top(card))));
             let bridge = center(layout.bridge.unwrap());
             assert!(layout.keeps_open(bridge));
-            assert!(!layout.catches_click(bridge));
-            assert!(!layout.catches_click(card.origin));
-            assert!(layout.catches_click(center(card)));
+            assert!(!contains_rounded(card, CARD_RADIUS, bridge));
+            assert!(!contains_rounded(card, CARD_RADIUS, card.origin));
+            assert!(contains_rounded(card, CARD_RADIUS, center(card)));
+
+            let stretched = layout.animated_capsule(18.0);
+            let shifted_card = layout.card_toward_edge(card, 24.0);
+            let (depth_before, depth_after, distance) = match edge {
+                Edge::Left => (
+                    expected.origin.x,
+                    stretched.origin.x,
+                    card.origin.x - shifted_card.origin.x,
+                ),
+                Edge::Right => (
+                    right(expected),
+                    right(stretched),
+                    shifted_card.origin.x - card.origin.x,
+                ),
+                Edge::Top => (
+                    top(expected),
+                    top(stretched),
+                    shifted_card.origin.y - card.origin.y,
+                ),
+                Edge::Bottom => (
+                    expected.origin.y,
+                    stretched.origin.y,
+                    card.origin.y - shifted_card.origin.y,
+                ),
+            };
+            assert_eq!(depth_before, depth_after);
+            assert_eq!(distance, 24.0);
+            assert!(contains(layout.frame, shifted_card.origin));
+            assert!(contains(
+                layout.frame,
+                NSPoint::new(right(shifted_card), top(shifted_card))
+            ));
+            assert_eq!(layout.collapsed().frame, expected);
         }
     }
 

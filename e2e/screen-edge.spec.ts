@@ -23,6 +23,11 @@ type Inspection = {
       frame: Rect;
       capsule: Rect;
       card: Rect | null;
+      drawnCapsule: Rect;
+      drawnCard: Rect | null;
+      cardOpacity: number;
+      animating: boolean;
+      reduceMotion: boolean;
       visible: boolean;
       onActiveSpace: boolean;
       key: boolean;
@@ -152,10 +157,16 @@ describe("macOS Screen Edge", () => {
     // In the hover band the panel expands after a short dwell and the gap remains click-through.
     const gap = { x: panel.capsule[0] - 3, y: center(panel.capsule).y };
     expect((await inspect({ type: "pointer", ...gap })).overlays[0]?.panel.card).toBeNull();
-    await browser.waitUntil(async () => !!(await inspect()).overlays[0]?.panel.card);
+    await browser.waitUntil(async () => {
+      const panel = (await inspect()).overlays[0]?.panel;
+      return !!panel?.card && !panel.animating;
+    });
     const expanded = (await inspect()).overlays[0]!.panel;
     expect(expanded.ignoresMouse).toBe(true);
     expect(expanded.card?.[2]).toBe(304);
+    expect(expanded.drawnCapsule[3]).toBeGreaterThan(panel.drawnCapsule[3]);
+    expect(expanded.drawnCard).toEqual(expanded.card);
+    expect(expanded.cardOpacity).toBe(1);
     for (const label of [
       "Codex Usage", quota.account, quota.workspaceName, "plus",
       "5-hour quota", "72%", "Used 28%", "Weekly quota", "96%", "Used 4%",
@@ -176,9 +187,27 @@ describe("macOS Screen Edge", () => {
     expect((await inspect()).overlays[0]?.panel.labels).toContain("Tokens");
 
     await inspect({ type: "pointer", x: -100_000, y: -100_000 });
+    if (!panel.reduceMotion) {
+      await browser.waitUntil(async () => {
+        const closing = (await inspect()).overlays[0]!.panel;
+        return closing.animating && closing.cardOpacity > 0 && closing.cardOpacity < 1
+          && closing.drawnCard![0] > closing.card![0] && closing.ignoresMouse;
+      }, { interval: 20, timeoutMsg: "The card should slide back toward the edge and fade out" });
+    }
     await browser.waitUntil(async () => (await inspect()).overlays[0]?.panel.card === null);
+    const collapsed = (await inspect()).overlays[0]!.panel;
+    expect(collapsed.drawnCapsule).toEqual(panel.capsule);
+    expect(collapsed.frame).toEqual(panel.capsule);
+    expect(collapsed.drawnCard).toBeNull();
     const overCapsule = await inspect({ type: "pointer", ...center(panel.capsule) });
-    expect(overCapsule.overlays[0]?.panel.card).not.toBeNull();
+    const opening = overCapsule.overlays[0]!.panel;
+    expect(opening.card).not.toBeNull();
+    if (!panel.reduceMotion) {
+      expect(opening.animating).toBe(true);
+      expect(opening.drawnCapsule).toEqual(panel.capsule);
+      expect(opening.drawnCard![0]).toBeGreaterThan(opening.card![0]);
+      expect(opening.cardOpacity).toBe(0);
+    }
 
     const reduced = {
       ...popover,
@@ -194,6 +223,7 @@ describe("macOS Screen Edge", () => {
 
     const isMainVisible = () => browser.tauri.execute(({ core }) => core.invoke("plugin:window|is_visible", { label: "main" }));
     await inspect({ type: "pointer", ...center(compact.card!) });
+    await browser.waitUntil(async () => !(await inspect()).overlays[0]?.panel.animating);
     await browser.tauri.execute(({ core }) => core.invoke("plugin:window|hide", { label: "main" }));
     await browser.waitUntil(async () => !(await isMainVisible()));
     await inspect({ type: "showMain", display: initial.overlays[0]!.display });
