@@ -29,6 +29,24 @@
     "command": "Befehl",
     "percent": "Prozent"
   },
+  "screen_edge": {
+    "title": "Bildschirmrand",
+    "description": "Das Codex-Kontingent in einem kleinen schwebenden Fenster am Bildschirmrand anzeigen.",
+    "enabled": "Am Bildschirmrand anzeigen",
+    "edge": "Bildschirmkante",
+    "display": "Bildschirm",
+    "right": "Rechts",
+    "left": "Links",
+    "top": "Oben",
+    "bottom": "Unten",
+    "follow_active": "Aktivem Fenster folgen",
+    "all_displays": "Alle Bildschirme",
+    "disconnected": "Ausgewählter Bildschirm getrennt",
+    "drag_hint": "Halte die Wahltaste (⌥) gedrückt und ziehe die Kapsel entlang der Kante oder um eine Ecke.",
+    "unavailable": "Kontingent nicht verfügbar",
+    "load_error": "Die Einstellungen für den Bildschirmrand konnten nicht geladen werden.",
+    "save_error": "Die Einstellungen für den Bildschirmrand konnten nicht gespeichert werden."
+  },
   "tray": {
     "quota_5h": "5-Stunden-Kontingent",
     "quota_weekly": "Wochenkontingent",

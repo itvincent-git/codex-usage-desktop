@@ -14,6 +14,8 @@ mod overview;
 mod pricing;
 mod project_sessions;
 mod scanner;
+#[cfg(target_os = "macos")]
+mod screen_edge;
 mod session_credits;
 mod session_file;
 mod session_index;
@@ -989,10 +991,16 @@ struct TrayMenuUpdate {
     popover: Option<serde_json::Value>,
     #[cfg(target_os = "macos")]
     icon: Option<TrayIconBitmap>,
+    #[cfg(target_os = "macos")]
+    screen_edge: Option<screen_edge::ScreenEdgeData>,
 }
 
 #[tauri::command]
 fn update_tray(app: tauri::AppHandle, payload: TrayMenuUpdate) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    if let Some(data) = payload.screen_edge {
+        screen_edge::update(data);
+    }
     if let Some(data) = payload.popover {
         tray_popover::update(&app, data)?;
     }
@@ -1230,6 +1238,8 @@ pub fn run() {
             #[cfg(feature = "e2e")]
             let app_data_dir = std::env::var_os("CODEX_USAGE_TEST_DATA_DIR").map(PathBuf::from).unwrap_or(app_data_dir);
             std::fs::create_dir_all(&app_data_dir)?;
+            #[cfg(target_os = "macos")]
+            screen_edge::setup(app.handle().clone(), &app_data_dir);
             let accounts = codex_accounts::initialize(app_data_dir.join("codex-accounts"))?;
             app.manage(accounts.clone());
             let database_path = app_data_dir.join("codex-usage-desktop.db");
@@ -1387,6 +1397,12 @@ pub fn run() {
             fetch_project_day_sessions,
             fetch_session_detail,
             update_tray,
+            #[cfg(target_os = "macos")]
+            screen_edge::get_screen_edge_state,
+            #[cfg(target_os = "macos")]
+            screen_edge::set_screen_edge_settings,
+            #[cfg(all(target_os = "macos", feature = "e2e"))]
+            screen_edge::screen_edge_test,
             tray_popover::get_tray_popover,
             tray_popover::tray_popover_action
         ])
@@ -1394,6 +1410,8 @@ pub fn run() {
         .expect("error while building tauri application")
         .run(|app, event| {
             if matches!(event, tauri::RunEvent::Exit) {
+                #[cfg(target_os = "macos")]
+                screen_edge::stop();
                 app.state::<Arc<codex_accounts::AccountService>>().cancel_all_logins();
             }
             #[cfg(target_os = "macos")]

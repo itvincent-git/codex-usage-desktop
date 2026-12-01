@@ -29,6 +29,24 @@
     "command": "Command",
     "percent": "Percent"
   },
+  "screen_edge": {
+    "title": "Screen Edge",
+    "description": "Show Codex quota in a small overlay along the edge of your screen.",
+    "enabled": "Show Screen Edge",
+    "edge": "Edge",
+    "display": "Display",
+    "right": "Right",
+    "left": "Left",
+    "top": "Top",
+    "bottom": "Bottom",
+    "follow_active": "Follow active window",
+    "all_displays": "All displays",
+    "disconnected": "Selected display disconnected",
+    "drag_hint": "Hold Option (⌥) and drag the capsule to move it along an edge or around a corner.",
+    "unavailable": "Quota unavailable",
+    "load_error": "Could not load Screen Edge settings.",
+    "save_error": "Could not save Screen Edge settings."
+  },
   "tray": {
     "quota_5h": "5-hour quota",
     "quota_weekly": "Weekly quota",

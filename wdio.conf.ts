@@ -42,6 +42,12 @@ export const config: WebdriverIO.Config = {
       process.env.CODEX_USAGE_ACCOUNTS_PROCESS_FILE = join(archivedSessionsHome, "login-process.json");
       process.env.CODEX_USAGE_LOGIN_TIMEOUT_SECONDS = "5";
       buildArgs.push("--config", JSON.stringify({ identifier: "com.codexusage.desktop.e2e.accounts" }));
+    } else if (process.argv.some((arg) => arg.includes("screen-edge.spec.ts"))) {
+      archivedSessionsHome = mkdtempSync(join(tmpdir(), "codex-screen-edge-e2e-"));
+      process.env.CODEX_USAGE_SCREEN_EDGE_E2E = "1";
+      process.env.CODEX_HOME = archivedSessionsHome;
+      process.env.CODEX_USAGE_TEST_DATA_DIR = archivedSessionsHome;
+      buildArgs.push("--config", JSON.stringify({ identifier: "com.codexusage.desktop.e2e.screenedge" }));
     } else if (process.argv.some((arg) => arg.includes("session-credits.spec.ts"))) {
       archivedSessionsHome = mkdtempSync(join(tmpdir(), "codex-session-credits-e2e-"));
       process.env.CODEX_HOME = archivedSessionsHome;

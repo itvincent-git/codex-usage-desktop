@@ -43,6 +43,7 @@ import {
 import { formatCurrency, formatCurrencyShort, formatNumber } from "@/lib/formatters";
 import type { TrayQuotaIndicator, TrayMetricIndicator } from "@/lib/tray-icon";
 import type { TrayPopoverData } from "@/lib/tray-popover";
+import { screenEdgeData } from "@/lib/screen-edge";
 import type { DashboardView } from "@/components/dashboard-header";
 import { getExportDialogOptions, getExportFileName, getRangeLabel } from "@/lib/usage-dashboard";
 import tauriConfig from "../../src-tauri/tauri.conf.json";
@@ -927,6 +928,7 @@ export function useUsageDashboard(accountList: AccountList | null, keepSessionsC
       items,
       indicators,
       metrics,
+      screen_edge: document.documentElement.dataset.platform === "macos" ? screenEdgeData(trayLimits, t) : undefined,
       popover: {
         account: trayLimits?.account ?? null,
         membership: trayLimits?.membershipLevel ?? null,

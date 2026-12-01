@@ -9,6 +9,7 @@ import {
   type UpdateProgressState,
 } from "@/hooks/use-usage-dashboard";
 import { hasSubscription } from "./codex-limits-card";
+import { ScreenEdgeSettings } from "./screen-edge-settings";
 import tauriConfig from "../../src-tauri/tauri.conf.json";
 import { Trans, useTranslation } from "react-i18next";
 import { useMemo, useState } from "react";
@@ -548,6 +549,7 @@ export function SettingsPage({
             className="scroll-mt-4 space-y-4"
           >
             {generalContent}
+            {document.documentElement.dataset.platform === "macos" && <ScreenEdgeSettings />}
           </section>
           <section
             id="settings-section-menuBar"

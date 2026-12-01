@@ -29,6 +29,24 @@
     "command": "コマンド",
     "percent": "割合"
   },
+  "screen_edge": {
+    "title": "画面端のフロート表示",
+    "description": "画面の端に小さなフロートを表示して、Codex の利用枠を確認できます。",
+    "enabled": "画面端に表示",
+    "edge": "画面の端",
+    "display": "ディスプレイ",
+    "right": "右",
+    "left": "左",
+    "top": "上",
+    "bottom": "下",
+    "follow_active": "アクティブなウィンドウに追従",
+    "all_displays": "すべてのディスプレイ",
+    "disconnected": "選択したディスプレイが未接続",
+    "drag_hint": "Option（⌥）キーを押しながらカプセルをドラッグすると、画面の端や角に沿って移動できます。",
+    "unavailable": "利用枠を取得できません",
+    "load_error": "画面端の表示設定を読み込めませんでした。",
+    "save_error": "画面端の表示設定を保存できませんでした。"
+  },
   "tray": {
     "quota_5h": "5時間の上限",
     "quota_weekly": "週間の上限",

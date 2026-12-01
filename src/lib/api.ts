@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { renderTrayIcon, type TrayQuotaIndicator, type TrayMetricIndicator } from "@/lib/tray-icon";
 import type { TrayPopoverData } from "@/lib/tray-popover";
+import type { ScreenEdgeData } from "@/lib/screen-edge";
 
 export type RangeKey = "1d" | "2d" | "7d" | "14d" | "30d" | "60d" | "90d" | "180d" | "365d" | string;
 export type ExportFormat = "xlsx" | "markdown";
@@ -574,6 +575,7 @@ export type TrayMenuUpdate = {
   indicators?: TrayQuotaIndicator[];
   metrics?: TrayMetricIndicator[];
   popover?: TrayPopoverData;
+  screen_edge?: ScreenEdgeData;
 };
 
 export async function updateTray(payload: TrayMenuUpdate): Promise<void> {
