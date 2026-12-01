@@ -3,11 +3,11 @@ use serde::{Deserialize, Serialize};
 
 const CAPSULE_LENGTH: f64 = 60.0;
 const CAPSULE_DEPTH: f64 = 20.0;
+const EXPANDED_DEPTH: f64 = 28.0;
 const CARD_WIDTH: f64 = 304.0;
 const GAP: f64 = 6.0;
 const HOVER_MARGIN: f64 = 10.0;
 const CORNER_HYSTERESIS: f64 = 10.0;
-pub(super) const CAPSULE_RADIUS: f64 = 10.0;
 pub(super) const CARD_RADIUS: f64 = 14.0;
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
@@ -86,6 +86,7 @@ pub(super) struct Layout {
     pub(super) card: Option<NSRect>,
     pub(super) frame: NSRect,
     bridge: Option<NSRect>,
+    cutout: Option<NSRect>,
 }
 
 impl Layout {
@@ -143,14 +144,17 @@ impl Layout {
                 card: None,
                 frame: capsule,
                 bridge: None,
+                cutout,
             };
         };
-        let width = CARD_WIDTH.min(size.width - if edge.vertical() { width + GAP } else { 0.0 });
         let depth = if edge == Edge::Top {
-            cutout.map_or(height, |cutout| height.max(cutout.size.height))
+            cutout.map_or(EXPANDED_DEPTH, |cutout| {
+                EXPANDED_DEPTH.max(cutout.size.height)
+            })
         } else {
-            height
+            EXPANDED_DEPTH
         };
+        let width = CARD_WIDTH.min(size.width - if edge.vertical() { depth + GAP } else { 0.0 });
         let height = card_height.min(size.height - if edge.vertical() { 0.0 } else { depth + GAP });
         if width <= 0.0 || height <= 0.0 {
             return Self {
@@ -159,27 +163,43 @@ impl Layout {
                 card: None,
                 frame: capsule,
                 bridge: None,
+                cutout,
             };
         }
         let anchor = center(capsule);
         let x = centered_in(anchor.x, width, origin.x, right(screen));
         let y = centered_in(anchor.y, height, origin.y, top(screen));
         let card = match edge {
-            Edge::Left => rect(right(capsule) + GAP, y, width, height),
-            Edge::Right => rect(capsule.origin.x - GAP - width, y, width, height),
+            Edge::Left => rect(origin.x + depth + GAP, y, width, height),
+            Edge::Right => rect(right(screen) - depth - GAP - width, y, width, height),
             Edge::Top => rect(x, top(screen) - depth - GAP - height, width, height),
-            Edge::Bottom => rect(x, top(capsule) + GAP, width, height),
+            Edge::Bottom => rect(x, origin.y + depth + GAP, width, height),
         };
         let bridge = match edge {
-            Edge::Left => rect(right(capsule), capsule.origin.y, GAP, capsule.size.height),
-            Edge::Right => rect(right(card), capsule.origin.y, GAP, capsule.size.height),
+            Edge::Left => rect(
+                right(capsule),
+                capsule.origin.y,
+                card.origin.x - right(capsule),
+                capsule.size.height,
+            ),
+            Edge::Right => rect(
+                right(card),
+                capsule.origin.y,
+                capsule.origin.x - right(card),
+                capsule.size.height,
+            ),
             Edge::Top => rect(
                 capsule.origin.x,
                 top(card),
                 capsule.size.width,
                 depth - capsule.size.height + GAP,
             ),
-            Edge::Bottom => rect(capsule.origin.x, top(capsule), capsule.size.width, GAP),
+            Edge::Bottom => rect(
+                capsule.origin.x,
+                top(capsule),
+                capsule.size.width,
+                card.origin.y - top(capsule),
+            ),
         };
         let x = capsule.origin.x.min(card.origin.x);
         let y = capsule.origin.y.min(card.origin.y);
@@ -195,6 +215,7 @@ impl Layout {
             card: Some(card),
             frame,
             bridge: Some(bridge),
+            cutout,
         }
     }
 
@@ -207,8 +228,13 @@ impl Layout {
         }
     }
 
-    pub(super) fn animated_capsule(self, extra_length: f64) -> NSRect {
+    pub(super) fn animated_capsule(self, amount: f64) -> NSRect {
         let mut capsule = self.capsule;
+        if amount == 0.0 {
+            return capsule;
+        }
+        let extra_length = 40.0 * amount;
+        let extra_depth = (EXPANDED_DEPTH - CAPSULE_DEPTH) * amount;
         let mid = center(capsule);
         if self.edge.vertical() {
             capsule.size.height = (capsule.size.height + extra_length).min(self.frame.size.height);
@@ -216,12 +242,27 @@ impl Layout {
                 self.frame.origin.y,
                 (top(self.frame) - capsule.size.height).max(self.frame.origin.y),
             );
+            capsule.size.width = (capsule.size.width + extra_depth).min(self.frame.size.width);
+            if self.edge == Edge::Right {
+                capsule.origin.x = right(self.capsule) - capsule.size.width;
+            }
         } else {
-            capsule.size.width = (capsule.size.width + extra_length).min(self.frame.size.width);
-            capsule.origin.x = (mid.x - capsule.size.width / 2.0).clamp(
-                self.frame.origin.x,
-                (right(self.frame) - capsule.size.width).max(self.frame.origin.x),
-            );
+            let mut min = self.frame.origin.x;
+            let mut max = right(self.frame);
+            if let Some(cutout) = self.cutout.filter(|_| self.edge == Edge::Top) {
+                if right(self.capsule) <= cutout.origin.x - GAP {
+                    max = max.min(cutout.origin.x - GAP);
+                } else if self.capsule.origin.x >= right(cutout) + GAP {
+                    min = min.max(right(cutout) + GAP);
+                }
+            }
+            capsule.size.width = (capsule.size.width + extra_length).min(max - min);
+            capsule.origin.x =
+                (mid.x - capsule.size.width / 2.0).clamp(min, (max - capsule.size.width).max(min));
+            capsule.size.height = (capsule.size.height + extra_depth).min(self.frame.size.height);
+            if self.edge == Edge::Top {
+                capsule.origin.y = top(self.capsule) - capsule.size.height;
+            }
         }
         capsule
     }
@@ -300,7 +341,15 @@ mod tests {
             assert!(!contains_rounded(card, CARD_RADIUS, card.origin));
             assert!(contains_rounded(card, CARD_RADIUS, center(card)));
 
-            let stretched = layout.animated_capsule(18.0);
+            let stretched = layout.animated_capsule(1.0);
+            assert_eq!(
+                stretched.size.width,
+                if edge.vertical() { 28.0 } else { 100.0 }
+            );
+            assert_eq!(
+                stretched.size.height,
+                if edge.vertical() { 100.0 } else { 28.0 }
+            );
             let shifted_card = layout.card_toward_edge(card, 24.0);
             let (depth_before, depth_after, distance) = match edge {
                 Edge::Left => (
@@ -342,6 +391,7 @@ mod tests {
         let layout = Layout::new(screen, Some(cutout), Edge::Top, 0.5, Some(120.0));
         assert_eq!(right(layout.capsule), 614.0);
         assert_eq!(top(layout.capsule), 900.0);
+        assert_eq!(right(layout.animated_capsule(1.05)), 614.0);
         assert!(top(layout.card.unwrap()) < cutout.origin.y);
     }
 

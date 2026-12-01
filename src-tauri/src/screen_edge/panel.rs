@@ -1,7 +1,4 @@
-use std::{
-    cell::{Cell, RefCell},
-    time::{Duration, Instant},
-};
+use std::{cell::RefCell, f64::consts::TAU, time::Instant};
 
 use objc2::{
     define_class, msg_send, rc::Retained, sel, AnyThread, DefinedClass, MainThreadMarker,
@@ -18,14 +15,12 @@ use serde::Deserialize;
 use tauri::AppHandle;
 
 use super::geometry::{
-    center, contains_rounded, inset, rect, right, top, Layout, CAPSULE_RADIUS, CARD_RADIUS,
+    center, contains, contains_rounded, inset, rect, right, top, Edge, Layout, CARD_RADIUS,
 };
 
 const CARD_PADDING: f64 = 14.0;
 const QUOTA_HEIGHT: f64 = 68.0;
 const ACTION_HEIGHT: f64 = 30.0;
-const OPEN_MOTION: Duration = Duration::from_millis(420);
-const CLOSE_MOTION: Duration = Duration::from_millis(240);
 
 #[derive(Default, Deserialize, PartialEq)]
 pub(super) struct PopoverData {
@@ -145,9 +140,57 @@ struct Drawing {
 }
 
 struct ViewState {
-    capsule: Cell<NSRect>,
-    vertical: Cell<bool>,
+    outline: RefCell<Outline>,
     app: AppHandle,
+}
+
+struct Outline {
+    frame: NSRect,
+    edge: Edge,
+    amount: f64,
+    path: Retained<NSBezierPath>,
+}
+
+impl Outline {
+    fn new(frame: NSRect, edge: Edge, amount: f64) -> Self {
+        let (length, depth) = if edge.vertical() {
+            (frame.size.height, frame.size.width)
+        } else {
+            (frame.size.width, frame.size.height)
+        };
+        let from_edge = |along: f64, inward: f64| match edge {
+            Edge::Left => NSPoint::new(frame.origin.x + inward, frame.origin.y + along),
+            Edge::Right => NSPoint::new(right(frame) - inward, frame.origin.y + along),
+            Edge::Top => NSPoint::new(frame.origin.x + along, top(frame) - inward),
+            Edge::Bottom => NSPoint::new(frame.origin.x + along, frame.origin.y + inward),
+        };
+        let reach = (10.0 + 17.0 * amount).min(length / 2.0);
+        let curve = 0.48 + 0.20 * amount;
+        let path = NSBezierPath::bezierPath();
+        // Draw past the bezel so clipping the panel leaves no antialiased seam.
+        path.moveToPoint(from_edge(0.0, -1.0));
+        path.lineToPoint(from_edge(0.0, 0.0));
+        // Tangents parallel to the screen edge keep both ends of each shoulder smooth.
+        path.curveToPoint_controlPoint1_controlPoint2(
+            from_edge(reach, depth),
+            from_edge(reach * curve, 0.0),
+            from_edge(reach * (1.0 - curve), depth),
+        );
+        path.lineToPoint(from_edge(length - reach, depth));
+        path.curveToPoint_controlPoint1_controlPoint2(
+            from_edge(length, 0.0),
+            from_edge(length - reach * (1.0 - curve), depth),
+            from_edge(length - reach * curve, 0.0),
+        );
+        path.lineToPoint(from_edge(length, -1.0));
+        path.closePath();
+        Self {
+            frame,
+            edge,
+            amount,
+            path,
+        }
+    }
 }
 
 define_class!(
@@ -159,12 +202,16 @@ define_class!(
     impl EdgeView {
         #[unsafe(method(drawRect:))]
         fn draw(&self, _dirty: NSRect) {
-            let capsule = self.ivars().capsule.get();
+            let capsule = self.ivars().outline.borrow();
             let surface = NSColor::windowBackgroundColor();
             let accent = NSColor::colorWithSRGBRed_green_blue_alpha(0.39, 0.40, 0.95, 1.0);
-            surface_shape(capsule, CAPSULE_RADIUS, &surface.colorWithAlphaComponent(0.94));
-            let point = center(capsule);
-            let (width, height) = if self.ivars().vertical.get() { (3.0, 22.0) } else { (22.0, 3.0) };
+            surface.colorWithAlphaComponent(0.94).setFill();
+            capsule.path.fill();
+            NSColor::quaternaryLabelColor().setStroke();
+            capsule.path.setLineWidth(1.0);
+            capsule.path.stroke();
+            let point = center(capsule.frame);
+            let (width, height) = if capsule.edge.vertical() { (3.0, 22.0) } else { (22.0, 3.0) };
             fill(
                 rect(point.x - width / 2.0, point.y - height / 2.0, width, height),
                 1.5,
@@ -583,8 +630,47 @@ pub(super) struct Panel {
     card: Retained<EdgeCard>,
     controls: Controls,
     pub(super) layout: Layout,
-    progress: f64,
+    spring: Spring,
     motion: Option<(Instant, bool)>,
+}
+
+#[derive(Default)]
+struct Spring {
+    position: f64,
+    velocity: f64,
+}
+
+impl Spring {
+    fn advance(&mut self, seconds: f64, opening: bool) -> bool {
+        let (target, period, damping) = if opening {
+            (1.0, 0.58, 0.72)
+        } else {
+            (0.0, 0.42, 0.80)
+        };
+        let angular = TAU / period;
+        let decay = damping * angular;
+        let swing = (angular * angular - decay * decay).sqrt();
+        let offset = self.position - target;
+        let (sin, cos) = (swing * seconds).sin_cos();
+        let envelope = (-decay * seconds).exp();
+        // Solve the damped spring from its current position and velocity so a
+        // delayed frame or a reversed hover does not restart the movement.
+        let wave = offset * cos + (self.velocity + decay * offset) / swing * sin;
+        self.velocity = envelope
+            * (self.velocity * cos
+                - (decay * self.velocity + angular * angular * offset) / swing * sin);
+        self.position = target + envelope * wave;
+        let settled = (self.position - target).abs() < 0.002 && self.velocity.abs() < 0.035;
+        if settled || (!opening && self.position <= 0.0) {
+            *self = Self {
+                position: target,
+                velocity: 0.0,
+            };
+            true
+        } else {
+            false
+        }
+    }
 }
 
 pub(super) fn reduce_motion() -> bool {
@@ -605,7 +691,10 @@ impl Panel {
         };
         let view: Retained<EdgeView> = unsafe {
             msg_send![
-                super(EdgeView::alloc(mtm).set_ivars(ViewState { capsule: Cell::default(), vertical: Cell::new(layout.edge.vertical()), app })),
+                super(EdgeView::alloc(mtm).set_ivars(ViewState {
+                    outline: RefCell::new(Outline::new(NSRect::new(NSPoint::ZERO, layout.capsule.size), layout.edge, 0.0)),
+                    app
+                })),
                 initWithFrame: NSRect::new(NSPoint::ZERO, layout.frame.size)
             ]
         };
@@ -642,7 +731,7 @@ impl Panel {
             card,
             controls,
             layout,
-            progress: 0.0,
+            spring: Spring::default(),
             motion: None,
         };
         panel.present();
@@ -652,7 +741,10 @@ impl Panel {
 
     pub(super) fn render(&mut self, layout: Layout, data: &PopoverData) {
         self.motion = None;
-        self.progress = if layout.card.is_some() { 1.0 } else { 0.0 };
+        self.spring = Spring {
+            position: if layout.card.is_some() { 1.0 } else { 0.0 },
+            velocity: 0.0,
+        };
         self.render_data(layout, data);
     }
 
@@ -670,7 +762,6 @@ impl Panel {
             self.native.setFrame_display(layout.frame, false);
         }
         self.native.setHasShadow(layout.card.is_some());
-        self.view.ivars().vertical.set(layout.edge.vertical());
         self.layout = layout;
     }
 
@@ -679,7 +770,6 @@ impl Panel {
             self.render(layout, data);
             return;
         }
-        self.advance(now);
         let opening = layout.card.is_some();
         if opening {
             self.render_data(layout, data);
@@ -692,14 +782,8 @@ impl Panel {
         let Some((last_frame, opening)) = self.motion else {
             return;
         };
-        let duration = if opening { OPEN_MOTION } else { CLOSE_MOTION };
-        let step = now.saturating_duration_since(last_frame).as_secs_f64() / duration.as_secs_f64();
-        self.progress = if opening {
-            (self.progress + step).min(1.0)
-        } else {
-            (self.progress - step).max(0.0)
-        };
-        let finished = self.progress == if opening { 1.0 } else { 0.0 };
+        let seconds = now.saturating_duration_since(last_frame).as_secs_f64();
+        let finished = self.spring.advance(seconds, opening);
         self.motion = (!finished).then_some((now, opening));
         if finished && !opening {
             self.set_layout(self.layout.collapsed());
@@ -715,17 +799,23 @@ impl Panel {
     }
 
     fn present(&self) {
-        let t = self.progress;
-        // A small overshoot stretches the capsule along the edge before it settles.
-        let back = (t * 1.5).min(1.0) - 1.0;
-        let stretch = (1.0 + back * back * (2.7 * back + 1.7)).max(0.0);
-        let mut capsule = self.layout.animated_capsule(18.0 * stretch);
+        let amount = self.spring.position.clamp(0.0, 1.1);
+        let mut capsule = self.layout.animated_capsule(amount);
         capsule.origin = self.window_point(capsule.origin);
-        if self.view.ivars().capsule.replace(capsule) != capsule {
+        let mut outline = self.view.ivars().outline.borrow_mut();
+        let changed = outline.frame != capsule
+            || outline.edge != self.layout.edge
+            || outline.amount != amount;
+        if changed {
+            *outline = Outline::new(capsule, self.layout.edge, amount);
+        }
+        drop(outline);
+        if changed {
             self.view.setNeedsDisplay(true);
         }
+        let t = amount.min(1.0);
         if let Some(card) = self.layout.card {
-            let position = self.layout.card_toward_edge(card, 24.0 * (1.0 - t).powi(3));
+            let position = self.layout.card_toward_edge(card, 24.0 * (1.0 - t).powi(2));
             self.card.setFrameOrigin(self.window_point(position.origin));
         }
         let fade = ((t - 0.12) / 0.66).clamp(0.0, 1.0);
@@ -741,11 +831,9 @@ impl Panel {
     }
 
     pub(super) fn on_capsule(&self, point: NSPoint) -> bool {
-        contains_rounded(
-            self.view.ivars().capsule.get(),
-            CAPSULE_RADIUS,
-            self.window_point(point),
-        )
+        let outline = self.view.ivars().outline.borrow();
+        let point = self.window_point(point);
+        contains(outline.frame, point) && outline.path.containsPoint(point)
     }
 
     pub(super) fn on_card(&self, point: NSPoint) -> bool {
@@ -792,7 +880,7 @@ impl Panel {
             "frame": super::rect_values(frame),
             "capsule": super::rect_values(self.layout.capsule),
             "card": self.layout.card.map(super::rect_values),
-            "drawnCapsule": global(self.view.ivars().capsule.get()),
+            "drawnCapsule": global(self.view.ivars().outline.borrow().frame),
             "drawnCard": has_card.then(|| global(self.card.frame())),
             "cardOpacity": self.card.alphaValue(),
             "animating": self.is_animating(),
@@ -813,5 +901,28 @@ impl Drop for Panel {
     fn drop(&mut self) {
         self.native.orderOut(None);
         self.native.close();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Spring;
+
+    #[test]
+    fn retargeting_preserves_momentum() {
+        let mut spring = Spring::default();
+        assert!(!spring.advance(0.16, true));
+        let position = spring.position;
+        let velocity = spring.velocity;
+        assert!(position > 0.0 && velocity > 0.0);
+
+        assert!(!spring.advance(0.0, false));
+        assert_eq!(spring.position, position);
+        assert_eq!(spring.velocity, velocity);
+        assert!(!spring.advance(0.001, false));
+        assert!(spring.position > position);
+        assert!(spring.advance(1.0, false));
+        assert_eq!(spring.position, 0.0);
+        assert_eq!(spring.velocity, 0.0);
     }
 }

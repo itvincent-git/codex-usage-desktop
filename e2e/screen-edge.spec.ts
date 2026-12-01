@@ -155,7 +155,7 @@ describe("macOS Screen Edge", () => {
     expect(panel.capsule[0] + panel.capsule[2]).toBe(screen[0] + screen[2]);
 
     // In the hover band the panel expands after a short dwell and the gap remains click-through.
-    const gap = { x: panel.capsule[0] - 3, y: center(panel.capsule).y };
+    const gap = { x: panel.capsule[0] - 9, y: center(panel.capsule).y };
     expect((await inspect({ type: "pointer", ...gap })).overlays[0]?.panel.card).toBeNull();
     await browser.waitUntil(async () => {
       const panel = (await inspect()).overlays[0]?.panel;
@@ -165,6 +165,8 @@ describe("macOS Screen Edge", () => {
     expect(expanded.ignoresMouse).toBe(true);
     expect(expanded.card?.[2]).toBe(304);
     expect(expanded.drawnCapsule[3]).toBeGreaterThan(panel.drawnCapsule[3]);
+    expect(expanded.drawnCapsule[2]).toBeGreaterThan(panel.drawnCapsule[2]);
+    expect(expanded.drawnCapsule[0] + expanded.drawnCapsule[2]).toBe(screen[0] + screen[2]);
     expect(expanded.drawnCard).toEqual(expanded.card);
     expect(expanded.cardOpacity).toBe(1);
     for (const label of [
@@ -176,6 +178,9 @@ describe("macOS Screen Edge", () => {
       expect(expanded.labels).toContain(label);
     }
     expect(expanded.actions).toEqual(["Show Main Window", "Quit"]);
+    const [x, y] = expanded.drawnCapsule;
+    // This point is inside the rectangle but outside the curved shoulder.
+    expect((await inspect({ type: "pointer", x: x + 1, y: y + 1 })).overlays[0]?.panel.ignoresMouse).toBe(true);
     const overCard = await inspect({ type: "pointer", ...center(expanded.card!) });
     expect(overCard.overlays[0]?.panel.ignoresMouse).toBe(false);
 
@@ -199,7 +204,7 @@ describe("macOS Screen Edge", () => {
     expect(collapsed.drawnCapsule).toEqual(panel.capsule);
     expect(collapsed.frame).toEqual(panel.capsule);
     expect(collapsed.drawnCard).toBeNull();
-    const overCapsule = await inspect({ type: "pointer", ...center(panel.capsule) });
+    const overCapsule = await inspect({ type: "pointer", x: screen[0] + screen[2], y: center(panel.capsule).y });
     const opening = overCapsule.overlays[0]!.panel;
     expect(opening.card).not.toBeNull();
     if (!panel.reduceMotion) {
@@ -207,6 +212,10 @@ describe("macOS Screen Edge", () => {
       expect(opening.drawnCapsule).toEqual(panel.capsule);
       expect(opening.drawnCard![0]).toBeGreaterThan(opening.card![0]);
       expect(opening.cardOpacity).toBe(0);
+      await browser.waitUntil(async () => {
+        const moving = (await inspect()).overlays[0]!.panel;
+        return moving.animating && moving.drawnCapsule[2] > expanded.drawnCapsule[2];
+      }, { interval: 20, timeoutMsg: "The contour should overshoot its expanded depth before settling" });
     }
 
     const reduced = {
