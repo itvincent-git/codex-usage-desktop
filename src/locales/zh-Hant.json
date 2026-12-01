@@ -31,7 +31,7 @@
   },
   "screen_edge": {
     "title": "貼邊浮窗",
-    "description": "在螢幕邊緣顯示浮窗，方便查看 Codex 額度。",
+    "description": "在螢幕邊緣查看 Codex 額度和今日用量。浮窗沿用選單列右鍵選單的顯示設定。",
     "enabled": "顯示貼邊浮窗",
     "edge": "螢幕邊緣",
     "display": "顯示器",
@@ -43,7 +43,6 @@
     "all_displays": "所有顯示器",
     "disconnected": "所選顯示器已中斷連線",
     "drag_hint": "按住 Option（⌥）拖曳膠囊，可沿邊移動或繞過轉角。",
-    "unavailable": "額度無法取得",
     "load_error": "無法讀取貼邊浮窗設定。",
     "save_error": "無法儲存貼邊浮窗設定。"
   },

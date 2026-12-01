@@ -991,17 +991,13 @@ struct TrayMenuUpdate {
     popover: Option<serde_json::Value>,
     #[cfg(target_os = "macos")]
     icon: Option<TrayIconBitmap>,
-    #[cfg(target_os = "macos")]
-    screen_edge: Option<screen_edge::ScreenEdgeData>,
 }
 
 #[tauri::command]
 fn update_tray(app: tauri::AppHandle, payload: TrayMenuUpdate) -> Result<(), String> {
-    #[cfg(target_os = "macos")]
-    if let Some(data) = payload.screen_edge {
-        screen_edge::update(data);
-    }
     if let Some(data) = payload.popover {
+        #[cfg(target_os = "macos")]
+        screen_edge::update(&data);
         tray_popover::update(&app, data)?;
     }
     if let Some(tray) = app.tray_by_id("main") {

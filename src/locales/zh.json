@@ -31,7 +31,7 @@
   },
   "screen_edge": {
     "title": "贴边浮窗",
-    "description": "在屏幕边缘显示一个浮窗，方便查看 Codex 额度。",
+    "description": "在屏幕边缘查看 Codex 额度和今日用量。浮窗沿用菜单栏右键菜单的显示设置。",
     "enabled": "显示贴边浮窗",
     "edge": "屏幕边缘",
     "display": "显示器",
@@ -43,7 +43,6 @@
     "all_displays": "所有显示器",
     "disconnected": "所选显示器已断开",
     "drag_hint": "按住 Option（⌥）拖动胶囊，可沿边移动或绕过拐角。",
-    "unavailable": "额度不可用",
     "load_error": "无法读取贴边浮窗设置。",
     "save_error": "无法保存贴边浮窗设置。"
   },

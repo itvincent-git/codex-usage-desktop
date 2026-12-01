@@ -3,12 +3,12 @@ use serde::{Deserialize, Serialize};
 
 const CAPSULE_LENGTH: f64 = 60.0;
 const CAPSULE_DEPTH: f64 = 20.0;
-const CARD_WIDTH: f64 = 268.0;
+const CARD_WIDTH: f64 = 304.0;
 const GAP: f64 = 6.0;
 const HOVER_MARGIN: f64 = 10.0;
 const CORNER_HYSTERESIS: f64 = 10.0;
 pub(super) const CAPSULE_RADIUS: f64 = 10.0;
-pub(super) const CARD_RADIUS: f64 = 12.0;
+pub(super) const CARD_RADIUS: f64 = 14.0;
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]

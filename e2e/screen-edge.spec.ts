@@ -3,11 +3,13 @@ import { cleanupWdioSession, createTauriCapabilities, startWdioSession } from "@
 import { createServer } from "node:net";
 import type { CodexLimitsResponse } from "../src/lib/api";
 import type { ScreenEdgeState } from "../src/lib/screen-edge";
+import type { TrayPopoverData } from "../src/lib/tray-popover";
 
 type Rect = [x: number, y: number, width: number, height: number];
 type Point = { x: number; y: number };
 type Action =
   | { type: "inspect" }
+  | { type: "showMain"; display: number }
   | ({ type: "pointer" | "dragMove" | "dragEnd" } & Point)
   | ({ type: "dragStart"; display: number } & Point);
 type Inspection = {
@@ -28,6 +30,7 @@ type Inspection = {
       opaque: boolean;
       ignoresMouse: boolean;
       labels: string[];
+      actions: string[];
     };
   }[];
 };
@@ -48,6 +51,7 @@ async function choose(selector: string, value: string) {
   for (const option of await $$('[role="option"]')) {
     if (await option.getText() === value) {
       await option.click();
+      await $('[role="listbox"]').waitForExist({ reverse: true });
       return;
     }
   }
@@ -69,11 +73,19 @@ async function availablePort(): Promise<number> {
 }
 
 describe("macOS Screen Edge", () => {
-  it("shows live quota in a non-key panel, moves around an edge, and restores its placement on launch", async function () {
+  it("shows the menu bar data in a non-key panel and restores its dragged placement on launch", async function () {
     // The focused WDIO invocation sets up disposable app data for both launches.
     if (process.platform !== "darwin" || process.env.CODEX_USAGE_SCREEN_EDGE_E2E !== "1") this.skip();
-    await browser.execute(() => localStorage.setItem("language", "en"));
+    await browser.execute(() => {
+      localStorage.setItem("language", "en");
+      localStorage.setItem("tray_menu_show", JSON.stringify({ limit5h: true, limitWeekly: true, tokens: true, cost: true }));
+      document.documentElement.dataset.reloading = "true";
+    });
     await browser.refresh();
+    await browser.waitUntil(async () => {
+      try { return await browser.execute(() => !document.documentElement.dataset.reloading); }
+      catch { return false; }
+    }, { timeout: 90_000 });
 
     const settingsButton = $('button[aria-label="Settings"]');
     const refresh = $('button[aria-label="Check limits"]');
@@ -81,7 +93,9 @@ describe("macOS Screen Edge", () => {
     const quota: CodexLimitsResponse = {
       session: { usedPercent: 28, remainingPercent: 72, windowMinutes: 300, resetsAt: new Date(Date.now() + 90 * 60_000).toISOString() },
       weekly: { usedPercent: 4, remainingPercent: 96, windowMinutes: 10_080, resetsAt: new Date(Date.now() + 6 * 86_400_000).toISOString() },
+      account: "screen-edge@example.com",
       membershipLevel: "plus",
+      workspaceName: "Test workspace",
       updatedAt: new Date().toISOString(),
       source: "screen-edge-e2e",
     };
@@ -111,6 +125,9 @@ describe("macOS Screen Edge", () => {
       await refresh.waitForEnabled();
       return browser.execute(() => (window as unknown as { screenEdgeQuotaUsed: boolean }).screenEdgeQuotaUsed);
     }, { timeout: 30_000 });
+    const getPopover = async () => await browser.tauri.execute(({ core }) => core.invoke("get_tray_popover")) as TrayPopoverData;
+    await browser.waitUntil(async () => (await getPopover())?.account === quota.account);
+    const popover = await getPopover();
 
     await settingsButton.click();
     const enabled = $("#screen-edge-enabled");
@@ -138,26 +155,51 @@ describe("macOS Screen Edge", () => {
     await browser.waitUntil(async () => !!(await inspect()).overlays[0]?.panel.card);
     const expanded = (await inspect()).overlays[0]!.panel;
     expect(expanded.ignoresMouse).toBe(true);
-    expect(expanded.labels).toEqual(expect.arrayContaining(["5-hour quota", "72%", "Weekly quota", "96%"]));
-    expect(expanded.labels.some((label) => label.includes("left"))).toBe(true);
+    expect(expanded.card?.[2]).toBe(304);
+    for (const label of [
+      "Codex Usage", quota.account, quota.workspaceName, "plus",
+      "5-hour quota", "72%", "Used 28%", "Weekly quota", "96%", "Used 4%",
+      ...popover.quotas.map(({ resetText }) => resetText),
+      popover.labels.today, "Tokens", popover.tokens!.value, popover.labels.cost, popover.cost,
+    ]) {
+      expect(expanded.labels).toContain(label);
+    }
+    expect(expanded.actions).toEqual(["Show Main Window", "Quit"]);
     const overCard = await inspect({ type: "pointer", ...center(expanded.card!) });
     expect(overCard.overlays[0]?.panel.ignoresMouse).toBe(false);
+
+    const showCost = $("h4=Show in Dropdown Menu").$(`./../div/label[normalize-space(.)="Today's Cost"]/input`);
+    await expect(showCost).toBeSelected();
+    await showCost.click();
+    await browser.waitUntil(async () => (await getPopover()).cost === null);
+    await browser.waitUntil(async () => !(await inspect()).overlays[0]?.panel.labels.includes("Estimated cost"));
+    expect((await inspect()).overlays[0]?.panel.labels).toContain("Tokens");
+
     await inspect({ type: "pointer", x: -100_000, y: -100_000 });
     await browser.waitUntil(async () => (await inspect()).overlays[0]?.panel.card === null);
     const overCapsule = await inspect({ type: "pointer", ...center(panel.capsule) });
     expect(overCapsule.overlays[0]?.panel.card).not.toBeNull();
 
-    await browser.tauri.execute(({ core }) => core.invoke("update_tray", {
-      payload: {
-        title: "Codex Usage",
-        items: [],
-        screen_edge: {
-          unavailable: "Quota unavailable",
-          quotas: [{ label: "Monthly quota", remainingPercent: 0, resetText: "Resetting soon" }],
-        },
-      },
-    }));
-    expect((await inspect()).overlays[0]?.panel.labels).toEqual(["Monthly quota", "0%", "Resetting soon"]);
+    const reduced = {
+      ...popover,
+      quotas: [{ kind: "monthly", label: "Monthly quota", remainingPercent: 0, usedText: "Used 100%", resetText: "Resetting soon" }],
+      tokens: null,
+      cost: null,
+    } satisfies TrayPopoverData;
+    await browser.tauri.execute(({ core }, popover) => core.invoke("update_tray", { payload: { title: "Codex Usage", items: [], popover } }), reduced);
+    const compact = (await inspect()).overlays[0]!.panel;
+    expect(compact.labels).toEqual(expect.arrayContaining(["Monthly quota", "0%", "Used 100%", "Resetting soon"]));
+    expect(compact.labels).not.toContain("Today’s usage");
+    expect(compact.card![3]).toBeLessThan(expanded.card![3]);
+
+    const isMainVisible = () => browser.tauri.execute(({ core }) => core.invoke("plugin:window|is_visible", { label: "main" }));
+    await inspect({ type: "pointer", ...center(compact.card!) });
+    await browser.tauri.execute(({ core }) => core.invoke("plugin:window|hide", { label: "main" }));
+    await browser.waitUntil(async () => !(await isMainVisible()));
+    await inspect({ type: "showMain", display: initial.overlays[0]!.display });
+    await browser.waitUntil(async () => !!(await isMainVisible()));
+    expect((await inspect()).overlays[0]?.panel.card).toBeNull();
+    await inspect({ type: "pointer", ...center(panel.capsule) });
 
     // The same window remains visible when the real main window enters a fullscreen space.
     const setFullscreen = (value: boolean) => browser.tauri.execute(

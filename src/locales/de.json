@@ -31,7 +31,7 @@
   },
   "screen_edge": {
     "title": "Bildschirmrand",
-    "description": "Das Codex-Kontingent in einem kleinen schwebenden Fenster am Bildschirmrand anzeigen.",
+    "description": "Codex-Kontingent und heutigen Verbrauch am Bildschirmrand anzeigen. Das Fenster verwendet die Anzeigeeinstellungen des Menüleistenmenüs.",
     "enabled": "Am Bildschirmrand anzeigen",
     "edge": "Bildschirmkante",
     "display": "Bildschirm",
@@ -43,7 +43,6 @@
     "all_displays": "Alle Bildschirme",
     "disconnected": "Ausgewählter Bildschirm getrennt",
     "drag_hint": "Halte die Wahltaste (⌥) gedrückt und ziehe die Kapsel entlang der Kante oder um eine Ecke.",
-    "unavailable": "Kontingent nicht verfügbar",
     "load_error": "Die Einstellungen für den Bildschirmrand konnten nicht geladen werden.",
     "save_error": "Die Einstellungen für den Bildschirmrand konnten nicht gespeichert werden."
   },

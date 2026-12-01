@@ -25,7 +25,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter};
 
 use geometry::{center, contains, project, rect, top, Edge, Layout};
-use panel::Panel;
+use panel::{Panel, PopoverData};
 
 const OPEN_DELAY: Duration = Duration::from_millis(300);
 const CLOSE_DELAY: Duration = Duration::from_millis(450);
@@ -33,30 +33,6 @@ const STATE_EVENT: &str = "screen-edge-state-changed";
 
 thread_local! {
     static FLEET: RefCell<Option<Fleet>> = const { RefCell::new(None) };
-}
-
-#[derive(Clone, Debug, Deserialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct ScreenEdgeData {
-    unavailable: String,
-    quotas: Vec<Quota>,
-}
-
-#[derive(Clone, Debug, Deserialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
-struct Quota {
-    label: String,
-    remaining_percent: Option<f64>,
-    reset_text: String,
-}
-
-impl Default for ScreenEdgeData {
-    fn default() -> Self {
-        Self {
-            unavailable: "Quota unavailable".into(),
-            quotas: Vec::new(),
-        }
-    }
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
@@ -306,7 +282,7 @@ struct Fleet {
     app: AppHandle,
     path: PathBuf,
     preferences: Preferences,
-    data: ScreenEdgeData,
+    data: PopoverData,
     screens: Vec<Screen>,
     active: Option<u32>,
     overlays: HashMap<u32, Overlay>,
@@ -399,7 +375,7 @@ impl Fleet {
             let overlay = self.overlays.entry(screen.number).or_insert_with(|| {
                 let layout = Layout::new(screen.frame, screen.cutout, edge, ratio, None);
                 Overlay {
-                    panel: Panel::new(mtm, screen.number, layout, &self.data),
+                    panel: Panel::new(mtm, self.app.clone(), screen.number, layout, &self.data),
                     hover: Hover::default(),
                 }
             });
@@ -422,7 +398,7 @@ impl Fleet {
             .unwrap_or((edge, self.preferences.offsets.ratio(edge)))
     }
 
-    fn set_data(&mut self, data: ScreenEdgeData) {
+    fn set_data(&mut self, data: PopoverData) {
         if data == self.data {
             return;
         }
@@ -721,7 +697,7 @@ pub(crate) fn setup(app: AppHandle, app_data: &Path) {
         app,
         preferences: load(&path),
         path,
-        data: ScreenEdgeData::default(),
+        data: PopoverData::default(),
         screens: screen_list(mtm),
         active: None,
         overlays: HashMap::new(),
@@ -746,13 +722,31 @@ pub(crate) fn stop() {
     });
 }
 
-pub(crate) fn update(data: ScreenEdgeData) {
+pub(crate) fn update(data: &serde_json::Value) {
+    let Ok(data) = PopoverData::deserialize(data) else {
+        return;
+    };
     with_fleet(|fleet, _| {
         fleet.set_data(data);
         if fleet.preferences.enabled {
             fleet.current_pointer(false);
         }
     });
+}
+
+fn show_main(app: &AppHandle) {
+    with_fleet(|fleet, mtm| {
+        for overlay in fleet.overlays.values_mut() {
+            overlay.hover = Hover::default();
+        }
+        fleet.reconcile(mtm);
+    });
+    if let Err(error) = crate::tray_popover::tray_popover_action(
+        app.clone(),
+        crate::tray_popover::TrayPopoverAction::ShowMain,
+    ) {
+        log::warn!("Failed to show main window: {error}");
+    }
 }
 
 #[tauri::command]
@@ -802,14 +796,22 @@ pub(crate) enum TestAction {
     DragStart { display: u32, x: f64, y: f64 },
     DragMove { x: f64, y: f64 },
     DragEnd { x: f64, y: f64 },
+    ShowMain { display: u32 },
 }
 
 #[cfg(feature = "e2e")]
 #[tauri::command]
 pub(crate) fn screen_edge_test(action: TestAction) -> Result<serde_json::Value, String> {
+    if let TestAction::ShowMain { display } = action {
+        let button = with_fleet(|fleet, _| fleet.overlays.get(&display)?.panel.show_main_button())
+            .flatten()
+            .ok_or("Show Main Window button could not be clicked")?;
+        // Dispatch after releasing the fleet borrow because the action collapses the panels.
+        unsafe { button.performClick(None) };
+    }
     with_fleet(|fleet, mtm| {
         match action {
-            TestAction::Inspect => {}
+            TestAction::Inspect | TestAction::ShowMain { .. } => {}
             TestAction::Pointer { x, y } => {
                 fleet.test_pointer = Some(NSPoint::new(x, y));
                 fleet.current_pointer(false);
