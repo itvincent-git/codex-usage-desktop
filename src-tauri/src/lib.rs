@@ -14,7 +14,7 @@ mod overview;
 mod pricing;
 mod project_sessions;
 mod scanner;
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 mod screen_edge;
 mod session_credits;
 mod session_file;
@@ -1234,7 +1234,7 @@ pub fn run() {
             #[cfg(feature = "e2e")]
             let app_data_dir = std::env::var_os("CODEX_USAGE_TEST_DATA_DIR").map(PathBuf::from).unwrap_or(app_data_dir);
             std::fs::create_dir_all(&app_data_dir)?;
-            #[cfg(target_os = "macos")]
+            #[cfg(any(target_os = "macos", windows))]
             screen_edge::setup(app.handle().clone(), &app_data_dir);
             let accounts = codex_accounts::initialize(app_data_dir.join("codex-accounts"))?;
             app.manage(accounts.clone());
@@ -1393,11 +1393,15 @@ pub fn run() {
             fetch_project_day_sessions,
             fetch_session_detail,
             update_tray,
-            #[cfg(target_os = "macos")]
+            #[cfg(any(target_os = "macos", windows))]
             screen_edge::get_screen_edge_state,
-            #[cfg(target_os = "macos")]
+            #[cfg(any(target_os = "macos", windows))]
             screen_edge::set_screen_edge_settings,
-            #[cfg(all(target_os = "macos", feature = "e2e"))]
+            #[cfg(windows)]
+            screen_edge::get_screen_edge_overlay,
+            #[cfg(windows)]
+            screen_edge::set_screen_edge_card_height,
+            #[cfg(all(any(target_os = "macos", windows), feature = "e2e"))]
             screen_edge::screen_edge_test,
             tray_popover::get_tray_popover,
             tray_popover::tray_popover_action
@@ -1406,7 +1410,7 @@ pub fn run() {
         .expect("error while building tauri application")
         .run(|app, event| {
             if matches!(event, tauri::RunEvent::Exit) {
-                #[cfg(target_os = "macos")]
+                #[cfg(any(target_os = "macos", windows))]
                 screen_edge::stop();
                 app.state::<Arc<codex_accounts::AccountService>>().cancel_all_logins();
             }

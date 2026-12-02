@@ -1,8 +1,8 @@
 import { $, $$, browser, expect } from "@wdio/globals";
 import { cleanupWdioSession, createTauriCapabilities, startWdioSession } from "@wdio/tauri-service";
 import { mkdir, readFile } from "node:fs/promises";
-import { createServer } from "node:net";
 import { join } from "node:path";
+import { availablePort } from "./fixtures/available-port";
 import type { CodexLimitsResponse } from "../src/lib/api";
 import type { ScreenEdgeState } from "../src/lib/screen-edge";
 import type { TrayPopoverData } from "../src/lib/tray-popover";
@@ -64,20 +64,6 @@ async function choose(selector: string, value: string) {
     }
   }
   throw new Error(`Screen Edge option not found: ${value}`);
-}
-
-async function availablePort(): Promise<number> {
-  const socket = createServer();
-  const port = await new Promise<number>((resolve, reject) => {
-    socket.once("error", reject);
-    socket.listen(0, "127.0.0.1", () => {
-      const address = socket.address();
-      if (address && typeof address !== "string") resolve(address.port);
-      else reject(new Error("Could not allocate a port for the second Tauri app"));
-    });
-  });
-  await new Promise<void>((resolve, reject) => socket.close((error) => error ? reject(error) : resolve()));
-  return port;
 }
 
 async function reloadMain(session = browser) {
@@ -316,13 +302,19 @@ describe("macOS Screen Edge", () => {
     const isFullscreen = () => browser.tauri.execute(
       ({ core }) => core.invoke("plugin:window|is_fullscreen", { label: "main" }),
     );
+    const normalSize = await browser.execute(() => [window.innerWidth, window.innerHeight]);
     await setFullscreen(true);
     try {
       await browser.waitUntil(async () => !!(await isFullscreen()) && !!(await inspect()).overlays[0]?.panel.onActiveSpace);
       expect((await inspect()).overlays[0]?.panel.key).toBe(false);
     } finally {
       await setFullscreen(false);
-      await browser.waitUntil(async () => !(await isFullscreen()));
+      // AppKit can report that fullscreen ended before the webview finishes resizing.
+      await browser.waitUntil(async () => {
+        if (await isFullscreen()) return false;
+        const size = await browser.execute(() => [window.innerWidth, window.innerHeight]);
+        return size[0] === normalSize[0] && size[1] === normalSize[1];
+      }, { timeoutMsg: "The main webview should return to its pre-fullscreen size" });
     }
 
     await choose("#screen-edge-display", "All displays");

@@ -1,4 +1,18 @@
-use objc2_foundation::{NSPoint, NSRect, NSSize};
+#[cfg(target_os = "macos")]
+pub(super) use objc2_foundation::{NSPoint as Point, NSRect as Rect, NSSize as Size};
+
+#[cfg(windows)]
+pub(super) type Point = tauri::LogicalPosition<f64>;
+#[cfg(windows)]
+type Size = tauri::LogicalSize<f64>;
+
+#[cfg(windows)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Rect {
+    pub origin: Point,
+    pub size: Size,
+}
+
 use serde::{Deserialize, Serialize};
 
 const CAPSULE_LENGTH: f64 = 60.0;
@@ -27,26 +41,29 @@ impl Edge {
     }
 }
 
-pub(super) fn rect(x: f64, y: f64, width: f64, height: f64) -> NSRect {
-    NSRect::new(NSPoint::new(x, y), NSSize::new(width, height))
+pub(super) fn rect(x: f64, y: f64, width: f64, height: f64) -> Rect {
+    Rect {
+        origin: Point::new(x, y),
+        size: Size::new(width, height),
+    }
 }
 
-pub(super) fn right(rect: NSRect) -> f64 {
+pub(super) fn right(rect: Rect) -> f64 {
     rect.origin.x + rect.size.width
 }
 
-pub(super) fn top(rect: NSRect) -> f64 {
+pub(super) fn top(rect: Rect) -> f64 {
     rect.origin.y + rect.size.height
 }
 
-pub(super) fn center(rect: NSRect) -> NSPoint {
-    NSPoint::new(
+pub(super) fn center(rect: Rect) -> Point {
+    Point::new(
         rect.origin.x + rect.size.width / 2.0,
         rect.origin.y + rect.size.height / 2.0,
     )
 }
 
-pub(super) fn inset(rectangle: NSRect, amount: f64) -> NSRect {
+pub(super) fn inset(rectangle: Rect, amount: f64) -> Rect {
     rect(
         rectangle.origin.x + amount,
         rectangle.origin.y + amount,
@@ -55,7 +72,7 @@ pub(super) fn inset(rectangle: NSRect, amount: f64) -> NSRect {
     )
 }
 
-pub(super) fn contains(rect: NSRect, point: NSPoint) -> bool {
+pub(super) fn contains(rect: Rect, point: Point) -> bool {
     point.x >= rect.origin.x
         && point.x <= right(rect)
         && point.y >= rect.origin.y
@@ -71,20 +88,20 @@ fn centered_in(center: f64, length: f64, min: f64, max: f64) -> f64 {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Layout {
     pub(super) edge: Edge,
-    pub(super) capsule: NSRect,
-    pub(super) card: Option<NSRect>,
-    pub(super) frame: NSRect,
+    pub(super) capsule: Rect,
+    pub(super) card: Option<Rect>,
+    pub(super) frame: Rect,
 }
 
 impl Layout {
     pub(super) fn new(
-        screen: NSRect,
-        cutout: Option<NSRect>,
+        screen: Rect,
+        cutout: Option<Rect>,
         edge: Edge,
         ratio: f64,
         card_height: Option<f64>,
     ) -> Self {
-        let NSRect { origin, size } = screen;
+        let Rect { origin, size } = screen;
         let (width, height) = if edge.vertical() {
             (CAPSULE_DEPTH, CAPSULE_LENGTH)
         } else {
@@ -185,6 +202,7 @@ impl Layout {
         layout
     }
 
+    #[cfg(any(target_os = "macos", test))]
     pub(super) fn collapsed(self) -> Self {
         Self {
             frame: self.capsule,
@@ -193,7 +211,7 @@ impl Layout {
         }
     }
 
-    pub(super) fn animated_outline(self, amount: f64) -> NSRect {
+    pub(super) fn animated_outline(self, amount: f64) -> Rect {
         let Some(card) = self.card else {
             return self.capsule;
         };
@@ -206,7 +224,7 @@ impl Layout {
         rect(x, y, max_x - x, max_y - y)
     }
 
-    pub(super) fn card_toward_edge(self, card: NSRect, distance: f64) -> NSRect {
+    pub(super) fn card_toward_edge(self, card: Rect, distance: f64) -> Rect {
         let mut card = card;
         match self.edge {
             Edge::Left => card.origin.x -= distance.min(card.origin.x - self.frame.origin.x),
@@ -217,12 +235,12 @@ impl Layout {
         card
     }
 
-    pub(super) fn near_capsule(self, point: NSPoint) -> bool {
+    pub(super) fn near_capsule(self, point: Point) -> bool {
         contains(inset(self.capsule, -HOVER_MARGIN), point)
     }
 }
 
-fn outline_target(capsule: NSRect, card: NSRect, edge: Edge) -> NSRect {
+fn outline_target(capsule: Rect, card: Rect, edge: Edge) -> Rect {
     match edge {
         Edge::Left => rect(
             capsule.origin.x,
@@ -251,7 +269,7 @@ fn outline_target(capsule: NSRect, card: NSRect, edge: Edge) -> NSRect {
     }
 }
 
-pub(super) fn project(screen: NSRect, point: NSPoint, current: Edge) -> (Edge, f64) {
+pub(super) fn project(screen: Rect, point: Point, current: Edge) -> (Edge, f64) {
     let x = point.x.clamp(screen.origin.x, right(screen));
     let y = point.y.clamp(screen.origin.y, top(screen));
     let distance = |edge| match edge {
@@ -296,7 +314,7 @@ mod tests {
             assert_eq!(layout.capsule, expected);
             let card = layout.card.unwrap();
             assert!(contains(screen, card.origin));
-            assert!(contains(screen, NSPoint::new(right(card), top(card))));
+            assert!(contains(screen, Point::new(right(card), top(card))));
             assert_eq!(layout.animated_outline(0.0), expected);
             for amount in [0.25, 0.5, 1.0, 1.04] {
                 let outline = layout.animated_outline(amount);
@@ -305,7 +323,7 @@ mod tests {
                 assert!(contains(layout.frame, outline.origin));
                 assert!(contains(
                     layout.frame,
-                    NSPoint::new(right(outline), top(outline))
+                    Point::new(right(outline), top(outline))
                 ));
                 match edge {
                     Edge::Left => assert_eq!(outline.origin.x, expected.origin.x),
@@ -335,15 +353,15 @@ mod tests {
     fn drag_rounds_a_corner_and_preserves_the_edge_at_the_corner() {
         let screen = rect(-1000.0, -700.0, 1000.0, 700.0);
         assert_eq!(
-            project(screen, NSPoint::new(0.0, 0.0), Edge::Right),
+            project(screen, Point::new(0.0, 0.0), Edge::Right),
             (Edge::Right, 1.0)
         );
         assert_eq!(
-            project(screen, NSPoint::new(-400.0, 0.0), Edge::Right),
+            project(screen, Point::new(-400.0, 0.0), Edge::Right),
             (Edge::Top, 0.6)
         );
         assert_eq!(
-            project(screen, NSPoint::new(-1000.0, -350.0), Edge::Top),
+            project(screen, Point::new(-1000.0, -350.0), Edge::Top),
             (Edge::Left, 0.5)
         );
         let layout = Layout::new(screen, None, Edge::Left, 1.0, None);

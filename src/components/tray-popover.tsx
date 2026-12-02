@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
+import { listen, type EventTarget } from "@tauri-apps/api/event";
 import { LogicalSize } from "@tauri-apps/api/dpi";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { PanelRight, PanelsTopLeft, Power } from "lucide-react";
@@ -12,9 +12,10 @@ import "./tray-popover.css";
 
 const isMac = /Mac/.test(navigator.platform);
 
-export function TrayPopover() {
+export function TrayPopover({ onHeight }: { onHeight?: (height: number) => void } = {}) {
   const { t } = useTranslation();
-  const screenEdge = useScreenEdge(isMac);
+  const overlay = !!onHeight;
+  const screenEdge = useScreenEdge(!overlay && (isMac || navigator.platform.startsWith("Win")));
   const [data, setData] = useState<TrayPopoverData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const panel = useRef<HTMLElement>(null);
@@ -22,14 +23,17 @@ export function TrayPopover() {
   useEffect(() => {
     let active = true;
     let unlisten: (() => void) | undefined;
+    let receivedUpdate = false;
+    const target: EventTarget = { kind: "WebviewWindow", label: getCurrentWindow().label };
     void (async () => {
       const cleanup = await listen<TrayPopoverData>("tray-popover-updated", ({ payload }) => {
+        receivedUpdate = true;
         if (active) setData(payload);
-      });
+      }, { target });
       if (!active) { cleanup(); return; }
       unlisten = cleanup;
       const snapshot = await invoke<TrayPopoverData | null>("get_tray_popover");
-      if (active) setData(snapshot);
+      if (active && !receivedUpdate) setData(snapshot);
     })().catch((err) => { if (active) setError(String(err)); });
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") void invoke("tray_popover_action", { action: "dismiss" });
@@ -38,23 +42,27 @@ export function TrayPopover() {
         void invoke("tray_popover_action", { action: "quit" });
       }
     };
-    window.addEventListener("keydown", onKeyDown);
+    if (!overlay) window.addEventListener("keydown", onKeyDown);
     return () => {
       active = false;
       unlisten?.();
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, []);
+  }, [overlay]);
 
   useEffect(() => {
     const element = panel.current!;
     const observer = new ResizeObserver(() => {
-      void getCurrentWindow().setSize(new LogicalSize(304, Math.ceil(element.getBoundingClientRect().height)))
-        .catch((err) => setError(String(err)));
+      const height = Math.ceil(element.getBoundingClientRect().height);
+      if (onHeight) {
+        if (height > 0) onHeight(height);
+      } else {
+        void getCurrentWindow().setSize(new LogicalSize(304, height)).catch((err) => setError(String(err)));
+      }
     });
     observer.observe(element);
     return () => observer.disconnect();
-  }, []);
+  }, [onHeight]);
 
   async function showMain() {
     try {

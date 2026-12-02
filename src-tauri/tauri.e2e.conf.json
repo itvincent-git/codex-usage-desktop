@@ -8,9 +8,10 @@
       "capabilities": [
         "default",
         "tray",
+        "screen-edge",
         {
           "identifier": "e2e",
-          "windows": ["main", "tray"],
+          "windows": ["main", "tray", "screen-edge-*"],
           "permissions": ["wdio:default", "wdio-webdriver:default", "core:window:allow-set-focus", "core:window:allow-set-focusable", "core:window:allow-hide", "core:window:allow-set-theme", "core:window:allow-set-fullscreen"]
         }
       ]

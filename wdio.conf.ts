@@ -2,6 +2,7 @@ import { createTauriCapabilities } from "@wdio/tauri-service";
 import { browser } from "@wdio/globals";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startCreditsFixture } from "./e2e/fixtures/session-credits-server";
@@ -9,7 +10,6 @@ import { startAccountsFixture } from "./e2e/fixtures/codex-accounts";
 
 const binaryName = process.platform === "win32" ? "codex-usage-desktop.exe" : "codex-usage-desktop";
 const appBinaryPath = `./src-tauri/target/debug/${binaryName}`;
-const pnpmCommand = process.platform === "win32" ? "pnpm.cmd" : "pnpm";
 let archivedSessionsHome: string | undefined;
 let creditsFixture: Awaited<ReturnType<typeof startCreditsFixture>> | undefined;
 let accountsFixture: Awaited<ReturnType<typeof startAccountsFixture>> | undefined;
@@ -42,7 +42,7 @@ export const config: WebdriverIO.Config = {
       process.env.CODEX_USAGE_ACCOUNTS_PROCESS_FILE = join(archivedSessionsHome, "login-process.json");
       process.env.CODEX_USAGE_LOGIN_TIMEOUT_SECONDS = "5";
       buildArgs.push("--config", JSON.stringify({ identifier: "com.codexusage.desktop.e2e.accounts" }));
-    } else if (process.argv.some((arg) => arg.includes("screen-edge.spec.ts"))) {
+    } else if (process.argv.some((arg) => arg.includes("screen-edge.spec.ts") || arg.includes("screen-edge-windows.spec.ts"))) {
       archivedSessionsHome = mkdtempSync(join(tmpdir(), "codex-screen-edge-e2e-"));
       process.env.CODEX_USAGE_SCREEN_EDGE_E2E = "1";
       process.env.CODEX_HOME = archivedSessionsHome;
@@ -67,9 +67,14 @@ export const config: WebdriverIO.Config = {
     }
     const started = Date.now();
     console.log("[e2e] Building the native test app...");
-    const result = spawnSync(pnpmCommand, buildArgs, {
-      stdio: "inherit",
-    });
+    // Invoke the Tauri CLI directly on Windows so cmd.exe cannot strip the JSON config's quotes.
+    const result = process.platform === "win32"
+      ? spawnSync(process.execPath, [
+        createRequire(import.meta.url).resolve("@tauri-apps/cli/tauri.js"),
+        "build", "--debug", "--no-bundle", "--features", "e2e", "--config", "src-tauri/tauri.e2e.conf.json",
+        ...buildArgs.slice(1),
+      ], { stdio: "inherit" })
+      : spawnSync("pnpm", buildArgs, { stdio: "inherit" });
 
     if (result.status !== 0) {
       await creditsFixture?.close();

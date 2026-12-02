@@ -4,8 +4,9 @@ import "./i18n";
 import "./styles.css";
 import { isTauri } from "@tauri-apps/api/core";
 
-if (isTauri() && navigator.platform.startsWith("Mac")) {
-  document.documentElement.dataset.platform = "macos";
+if (isTauri()) {
+  if (navigator.platform.startsWith("Mac")) document.documentElement.dataset.platform = "macos";
+  if (navigator.platform.startsWith("Win")) document.documentElement.dataset.platform = "windows";
 }
 
 async function renderApp() {
@@ -15,7 +16,9 @@ async function renderApp() {
 
   const App = window.location.hash === "#tray"
     ? (await import("./components/tray-popover")).TrayPopover
-    : (await import("./App")).default;
+    : window.location.hash === "#screen-edge"
+      ? (await import("./components/screen-edge-overlay")).ScreenEdgeOverlay
+      : (await import("./App")).default;
 
   ReactDOM.createRoot(document.getElementById("root")!).render(
     <React.StrictMode>

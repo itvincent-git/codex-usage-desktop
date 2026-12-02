@@ -1,0 +1,35 @@
+.screen-edge-overlay {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+}
+
+.screen-edge-surface {
+  position: absolute;
+  inset: 0;
+}
+
+.screen-edge-mark {
+  position: absolute;
+  width: 22px;
+  height: 3px;
+  transform: translate(-50%, -50%);
+  border-radius: 999px;
+  background: #7778f2;
+}
+
+.screen-edge-overlay:is([data-edge="left"], [data-edge="right"]) .screen-edge-mark {
+  width: 3px;
+  height: 22px;
+}
+
+.screen-edge-card {
+  position: absolute;
+  width: 304px;
+  overflow: auto;
+}
+
+.screen-edge-card .tray-popover {
+  background: transparent;
+  border-color: transparent;
+}
