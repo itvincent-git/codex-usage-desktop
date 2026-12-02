@@ -18,8 +18,8 @@ use windows_sys::Win32::{
     UI::{
         Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_MBUTTON, VK_MENU, VK_RBUTTON},
         WindowsAndMessaging::{
-            GetCursorPos, GetForegroundWindow, KillTimer, SetTimer, SetWindowPos, SWP_NOACTIVATE,
-            SWP_NOZORDER,
+            GetCursorPos, GetForegroundWindow, KillTimer, SetTimer, SetWindowPos, ShowWindow,
+            SWP_NOACTIVATE, SWP_NOZORDER, SW_SHOWNOACTIVATE,
         },
     },
 };
@@ -67,28 +67,31 @@ impl Screen {
 
     // Shared layout uses a bottom-left origin. Win32 uses physical pixels from the top-left.
     fn bounds(&self) -> Rect {
+        let [left, top, right, bottom] = self.work;
         rect(
             0.0,
             0.0,
-            f64::from(self.work[2] - self.work[0]) / self.scale,
-            f64::from(self.work[3] - self.work[1]) / self.scale,
+            f64::from(right - left) / self.scale,
+            f64::from(bottom - top) / self.scale,
         )
     }
 
     fn point(&self, point: POINT) -> Point {
+        let [left, _, _, bottom] = self.work;
         Point::new(
-            f64::from(point.x - self.work[0]) / self.scale,
-            f64::from(self.work[3] - point.y) / self.scale,
+            f64::from(point.x - left) / self.scale,
+            f64::from(bottom - point.y) / self.scale,
         )
     }
 
     fn physical(&self, rect: Rect) -> RECT {
+        let [left, _, _, bottom] = self.work;
         let pixels = |value: f64| (value * self.scale).round() as i32;
         RECT {
-            left: self.work[0] + pixels(rect.origin.x),
-            top: self.work[3] - pixels(top(rect)),
-            right: self.work[0] + pixels(right(rect)),
-            bottom: self.work[3] - pixels(rect.origin.y),
+            left: left + pixels(rect.origin.x),
+            top: bottom - pixels(top(rect)),
+            right: left + pixels(right(rect)),
+            bottom: bottom - pixels(rect.origin.y),
         }
     }
 }
@@ -99,7 +102,8 @@ fn active_display() -> Option<String> {
     // The first field of MONITORINFOEXW is MONITORINFO. cbSize requests the device name as well.
     let found = unsafe {
         let monitor = MonitorFromWindow(GetForegroundWindow(), MONITOR_DEFAULTTONULL);
-        !monitor.is_null() && GetMonitorInfoW(monitor, &mut info.monitorInfo) != 0
+        !monitor.is_null()
+            && GetMonitorInfoW(monitor, (&mut info as *mut MONITORINFOEXW).cast()) != 0
     };
     found.then(|| {
         String::from_utf16_lossy(&info.szDevice)
@@ -230,7 +234,10 @@ impl Panel {
         self.layout = Some(layout);
         self.window
             .emit_to(self.window.label(), LAYOUT_EVENT, web_layout(layout))?;
-        self.window.show()?;
+        if !self.window.is_visible()? {
+            // Tauri's Windows show() can activate a newly created window.
+            unsafe { ShowWindow(hwnd, SW_SHOWNOACTIVATE) };
+        }
         Ok(())
     }
 }
@@ -250,11 +257,10 @@ fn on_shape(shape: Rect, radius: f64, point: Point) -> bool {
     let radius = radius
         .min(shape.size.width / 2.0)
         .min(shape.size.height / 2.0);
-    let x = point
-        .x
-        .clamp(shape.origin.x + radius, right(shape) - radius);
-    let y = point.y.clamp(shape.origin.y + radius, top(shape) - radius);
-    (point.x - x).hypot(point.y - y) <= radius
+    let anchor = center(shape);
+    let dx = ((point.x - anchor.x).abs() - (shape.size.width / 2.0 - radius)).max(0.0);
+    let dy = ((point.y - anchor.y).abs() - (shape.size.height / 2.0 - radius)).max(0.0);
+    dx.hypot(dy) <= radius
 }
 
 struct Drag {
@@ -353,6 +359,15 @@ impl Fleet {
     }
 
     fn reconcile(&mut self) {
+        if self.preferences.enabled && self.timer == 0 {
+            self.timer = unsafe { SetTimer(null_mut(), 0, POLL_INTERVAL_MS, Some(on_timer)) };
+            if self.timer == 0 {
+                self.report_failure(io::Error::last_os_error());
+            }
+        } else if !self.preferences.enabled {
+            self.stop_timer();
+            self.left_down = false;
+        }
         let screens = self.selected().to_vec();
         self.panels
             .retain(|id, _| screens.iter().any(|screen| &screen.id == id));
@@ -515,6 +530,14 @@ impl Fleet {
         }
     }
 
+    fn stop_timer(&mut self) {
+        if self.timer != 0 {
+            // The main thread owns the timer.
+            unsafe { KillTimer(null_mut(), self.timer) };
+            self.timer = 0;
+        }
+    }
+
     fn poll(&mut self) {
         let now = Instant::now();
         if now >= self.refresh_at {
@@ -543,13 +566,16 @@ impl Fleet {
 
 impl Drop for Fleet {
     fn drop(&mut self) {
-        // The main thread owns this timer and drops the fleet on exit.
-        unsafe { KillTimer(null_mut(), self.timer) };
+        self.stop_timer();
     }
 }
 
-unsafe extern "system" fn on_timer(_: HWND, _: u32, _: usize, _: u32) {
-    with_fleet(Fleet::poll);
+unsafe extern "system" fn on_timer(_: HWND, _: u32, timer: usize, _: u32) {
+    with_fleet(|fleet| {
+        if fleet.timer == timer {
+            fleet.poll();
+        }
+    });
 }
 
 fn with_fleet<T>(work: impl FnOnce(&mut Fleet) -> T) -> Option<T> {
@@ -558,7 +584,6 @@ fn with_fleet<T>(work: impl FnOnce(&mut Fleet) -> T) -> Option<T> {
 
 pub(crate) fn setup(app: AppHandle, app_data: &Path) {
     let path = app_data.join("screen-edge.json");
-    let timer = unsafe { SetTimer(null_mut(), 0, POLL_INTERVAL_MS, Some(on_timer)) };
     let mut fleet = Fleet {
         app,
         preferences: load(&path),
@@ -571,9 +596,9 @@ pub(crate) fn setup(app: AppHandle, app_data: &Path) {
         next_label: 0,
         drag: None,
         left_down: false,
-        timer,
+        timer: 0,
         refresh_at: Instant::now() + DISPLAY_REFRESH,
-        failed: timer == 0,
+        failed: false,
     };
     fleet.refresh_displays();
     fleet.reconcile();

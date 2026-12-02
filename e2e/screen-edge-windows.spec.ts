@@ -1,6 +1,7 @@
 import { $, $$, browser, expect } from "@wdio/globals";
 import { cleanupWdioSession, createTauriCapabilities, startWdioSession } from "@wdio/tauri-service";
 import { join } from "node:path";
+import { availablePort } from "./fixtures/available-port";
 import type { ScreenEdge, ScreenEdgeState } from "../src/lib/screen-edge";
 import type { TrayPopoverData } from "../src/lib/tray-popover";
 
@@ -165,7 +166,7 @@ describe("Windows Screen Edge", () => {
 
     const second = await startWdioSession(
       createTauriCapabilities("./src-tauri/target/debug/codex-usage-desktop.exe", { driverProvider: "embedded", appArgs: ["--hidden"] }),
-      { logLevel: "error" },
+      { embeddedPort: await availablePort(), logLevel: "error" },
     );
     try {
       await second.switchToWindow("main");

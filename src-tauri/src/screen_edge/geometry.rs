@@ -2,46 +2,17 @@
 pub(super) use objc2_foundation::{NSPoint as Point, NSRect as Rect, NSSize as Size};
 
 #[cfg(windows)]
-pub(super) use windows_geometry::{Point, Rect, Size};
+pub(super) type Point = tauri::LogicalPosition<f64>;
+#[cfg(windows)]
+type Size = tauri::LogicalSize<f64>;
 
 #[cfg(windows)]
-mod windows_geometry {
-    #[derive(Clone, Copy, Debug, PartialEq)]
-    pub struct Point {
-        pub x: f64,
-        pub y: f64,
-    }
-
-    impl Point {
-        pub fn new(x: f64, y: f64) -> Self {
-            Self { x, y }
-        }
-    }
-
-    #[derive(Clone, Copy, Debug, PartialEq)]
-    pub struct Size {
-        pub width: f64,
-        pub height: f64,
-    }
-
-    impl Size {
-        pub fn new(width: f64, height: f64) -> Self {
-            Self { width, height }
-        }
-    }
-
-    #[derive(Clone, Copy, Debug, PartialEq)]
-    pub struct Rect {
-        pub origin: Point,
-        pub size: Size,
-    }
-
-    impl Rect {
-        pub fn new(origin: Point, size: Size) -> Self {
-            Self { origin, size }
-        }
-    }
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct Rect {
+    pub origin: Point,
+    pub size: Size,
 }
+
 use serde::{Deserialize, Serialize};
 
 const CAPSULE_LENGTH: f64 = 60.0;
@@ -71,7 +42,10 @@ impl Edge {
 }
 
 pub(super) fn rect(x: f64, y: f64, width: f64, height: f64) -> Rect {
-    Rect::new(Point::new(x, y), Size::new(width, height))
+    Rect {
+        origin: Point::new(x, y),
+        size: Size::new(width, height),
+    }
 }
 
 pub(super) fn right(rect: Rect) -> f64 {

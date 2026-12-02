@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/windows-screen-edge.yml'
       - 'e2e/screen-edge-windows.spec.ts'
+      - 'e2e/fixtures/available-port.ts'
       - 'wdio.conf.ts'
       - 'src/**'
       - 'src-tauri/**'

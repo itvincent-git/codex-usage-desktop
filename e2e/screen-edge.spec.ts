@@ -1,8 +1,8 @@
 import { $, $$, browser, expect } from "@wdio/globals";
 import { cleanupWdioSession, createTauriCapabilities, startWdioSession } from "@wdio/tauri-service";
 import { mkdir, readFile } from "node:fs/promises";
-import { createServer } from "node:net";
 import { join } from "node:path";
+import { availablePort } from "./fixtures/available-port";
 import type { CodexLimitsResponse } from "../src/lib/api";
 import type { ScreenEdgeState } from "../src/lib/screen-edge";
 import type { TrayPopoverData } from "../src/lib/tray-popover";
@@ -64,20 +64,6 @@ async function choose(selector: string, value: string) {
     }
   }
   throw new Error(`Screen Edge option not found: ${value}`);
-}
-
-async function availablePort(): Promise<number> {
-  const socket = createServer();
-  const port = await new Promise<number>((resolve, reject) => {
-    socket.once("error", reject);
-    socket.listen(0, "127.0.0.1", () => {
-      const address = socket.address();
-      if (address && typeof address !== "string") resolve(address.port);
-      else reject(new Error("Could not allocate a port for the second Tauri app"));
-    });
-  });
-  await new Promise<void>((resolve, reject) => socket.close((error) => error ? reject(error) : resolve()));
-  return port;
 }
 
 async function reloadMain(session = browser) {
