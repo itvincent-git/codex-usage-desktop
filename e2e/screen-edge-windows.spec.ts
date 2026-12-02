@@ -65,9 +65,10 @@ function touchesEdge(edge: ScreenEdge, [x, y, w, h]: Rect, [left, top, width, he
 
 async function traceMotion(label: string, pointer: Point, opening: boolean) {
   return browser.tauri.execute(async ({ core }, label, pointer, opening) => {
-    const surface = document.querySelector(".screen-edge-surface")!;
-    const card = document.querySelector(".screen-edge-card")!;
-    const mark = document.querySelector(".screen-edge-mark")!;
+    const surface = document.querySelector(".screen-edge-surface");
+    const card = document.querySelector(".screen-edge-card");
+    const mark = document.querySelector(".screen-edge-mark");
+    if (!surface || !card || !mark) throw new Error(`Screen Edge content is missing in ${location.href}`);
     const frames = [];
     await core.invoke("screen_edge_test", { action: { type: "move", ...pointer } });
     const deadline = performance.now() + 3_000;
@@ -84,7 +85,7 @@ async function traceMotion(label: string, pointer: Point, opening: boolean) {
       if (!overlay.animating && !!overlay.card === opening && frames.at(-1)!.cardOpacity === Number(opening)) break;
     } while (performance.now() < deadline);
     return frames;
-  }, label, pointer, opening);
+  }, { windowLabel: label }, label, pointer, opening);
 }
 
 async function choose(selector: string, label: string) {
