@@ -1,5 +1,5 @@
 import { $, $$, browser, expect } from "@wdio/globals";
-import { cleanupWdioSession, createTauriCapabilities, startWdioSession } from "@wdio/tauri-service";
+import { cleanupWdioSession, createTauriCapabilities, startWdioSession, withExecuteOptions } from "@wdio/tauri-service";
 import { join } from "node:path";
 import { availablePort } from "./fixtures/available-port";
 import type { ScreenEdge, ScreenEdgeState } from "../src/lib/screen-edge";
@@ -85,7 +85,7 @@ async function traceMotion(label: string, pointer: Point, opening: boolean) {
       if (!overlay.animating && !!overlay.card === opening && frames.at(-1)!.cardOpacity === Number(opening)) break;
     } while (performance.now() < deadline);
     return frames;
-  }, { windowLabel: label }, label, pointer, opening);
+  }, withExecuteOptions({ windowLabel: label }), label, pointer, opening);
 }
 
 async function choose(selector: string, label: string) {
