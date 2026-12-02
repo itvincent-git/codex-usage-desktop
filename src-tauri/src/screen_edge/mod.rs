@@ -49,6 +49,7 @@ enum DisplayMode {
 #[serde(default, rename_all = "camelCase")]
 struct Preferences {
     enabled: bool,
+    intro_dismissed: bool,
     edge: Edge,
     display: DisplayMode,
     offsets: Offsets,
@@ -207,10 +208,12 @@ fn selected_screens<'a>(
 }
 
 #[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct ScreenEdgeState {
     settings: Preferences,
     displays: Vec<DisplayChoice>,
     failed: bool,
+    show_intro: bool,
 }
 
 #[derive(Clone, Serialize)]
@@ -220,10 +223,13 @@ struct DisplayChoice {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct SettingsChange {
     enabled: Option<bool>,
     edge: Option<Edge>,
     display: Option<DisplayMode>,
+    #[serde(default)]
+    dismiss_intro: bool,
 }
 
 #[derive(Default)]
@@ -311,12 +317,16 @@ impl Fleet {
                 })
                 .collect(),
             failed: self.failed,
+            show_intro: !self.preferences.enabled && !self.preferences.intro_dismissed,
         }
     }
 
     fn emit_state(&self) {
-        if let Err(error) = self.app.emit_to("main", STATE_EVENT, self.state()) {
-            log::warn!("Failed to notify Screen Edge settings: {error}");
+        let state = self.state();
+        for target in ["main", "tray"] {
+            if let Err(error) = self.app.emit_to(target, STATE_EVENT, &state) {
+                log::warn!("Failed to notify Screen Edge settings: {error}");
+            }
         }
     }
 
@@ -783,6 +793,7 @@ pub(crate) fn set_screen_edge_settings(change: SettingsChange) -> Result<ScreenE
         if let Some(display) = change.display {
             next.display = display;
         }
+        next.intro_dismissed |= change.dismiss_intro || next.enabled || fleet.preferences.enabled;
         fleet.save_preferences(next)?;
         fleet.drag = None;
         fleet.refresh_active(mtm);

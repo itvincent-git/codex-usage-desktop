@@ -15,4 +15,5 @@ export type ScreenEdgeState = {
   settings: ScreenEdgeSettings;
   displays: { id: string; name: string }[];
   failed: boolean;
+  showIntro: boolean;
 };

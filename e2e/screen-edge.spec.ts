@@ -1,6 +1,8 @@
 import { $, $$, browser, expect } from "@wdio/globals";
 import { cleanupWdioSession, createTauriCapabilities, startWdioSession } from "@wdio/tauri-service";
+import { mkdir, readFile } from "node:fs/promises";
 import { createServer } from "node:net";
+import { join } from "node:path";
 import type { CodexLimitsResponse } from "../src/lib/api";
 import type { ScreenEdgeState } from "../src/lib/screen-edge";
 import type { TrayPopoverData } from "../src/lib/tray-popover";
@@ -77,24 +79,66 @@ async function availablePort(): Promise<number> {
   return port;
 }
 
+async function reloadMain(session = browser) {
+  await session.execute(() => { document.documentElement.dataset.reloading = "true"; });
+  await session.refresh();
+  await session.waitUntil(async () => {
+    try { return await session.execute(() => !document.documentElement.dataset.reloading); }
+    catch { return false; }
+  }, { timeout: 90_000 });
+  await session.$('button[aria-label="Settings"]').waitForDisplayed({ timeout: 90_000 });
+}
+
 describe("macOS Screen Edge", () => {
+  it("remembers a dismissed dashboard introduction and offers activation in the menu bar", async function () {
+    if (process.platform !== "darwin" || process.env.CODEX_USAGE_SCREEN_EDGE_E2E !== "1") this.skip();
+    const introDataDir = join(process.env.CODEX_USAGE_TEST_DATA_DIR!, "intro-dismissal");
+    await mkdir(introDataDir);
+    const session = await startWdioSession(
+      createTauriCapabilities("./src-tauri/target/debug/codex-usage-desktop", { driverProvider: "embedded", logLevel: "error" }),
+      { embeddedPort: await availablePort(), logLevel: "error", env: { CODEX_USAGE_TEST_DATA_DIR: introDataDir } },
+    );
+    try {
+      await session.switchToWindow("main");
+      await session.execute(() => { localStorage.setItem("language", "en"); });
+      await reloadMain(session);
+      const intro = session.$('section[aria-labelledby="screen-edge-intro-title"]');
+      await intro.waitForDisplayed({ timeout: 90_000 });
+      expect((await inspect({ type: "inspect" }, session)).overlays).toHaveLength(0);
+      await intro.$("button=Got it").click();
+      await intro.waitForExist({ reverse: true });
+      const preferences = JSON.parse(await readFile(join(introDataDir, "screen-edge.json"), "utf8"));
+      expect(preferences).toMatchObject({ enabled: false, introDismissed: true });
+      await reloadMain(session);
+      expect((await inspect({ type: "inspect" }, session)).state.showIntro).toBe(false);
+      await expect(intro).not.toExist();
+
+      await session.tauri.execute(({ core }) => core.invoke("tray_popover_action", { action: "rightClick" }));
+      await session.switchToWindow("tray");
+      const enable = session.$("button=Enable Screen Edge");
+      await enable.waitForEnabled();
+      await enable.click();
+      await session.waitUntil(async () => {
+        const { state, overlays } = await inspect({ type: "inspect" }, session);
+        return state.settings.enabled && overlays.length === 1;
+      });
+      await enable.waitForExist({ reverse: true });
+    } finally {
+      await cleanupWdioSession(session);
+    }
+  }).timeout(150_000);
+
   it("shows the menu bar data in a non-key panel and restores its dragged placement on launch", async function () {
     // The focused WDIO invocation sets up disposable app data for both launches.
     if (process.platform !== "darwin" || process.env.CODEX_USAGE_SCREEN_EDGE_E2E !== "1") this.skip();
     await browser.execute(() => {
       localStorage.setItem("language", "en");
       localStorage.setItem("tray_menu_show", JSON.stringify({ limit5h: true, limitWeekly: true, tokens: true, cost: true }));
-      document.documentElement.dataset.reloading = "true";
     });
-    await browser.refresh();
-    await browser.waitUntil(async () => {
-      try { return await browser.execute(() => !document.documentElement.dataset.reloading); }
-      catch { return false; }
-    }, { timeout: 90_000 });
+    await reloadMain();
 
     const settingsButton = $('button[aria-label="Settings"]');
     const refresh = $('button[aria-label="Check limits"]');
-    await settingsButton.waitForDisplayed({ timeout: 90_000 });
     const quota: CodexLimitsResponse = {
       session: { usedPercent: 28, remainingPercent: 72, windowMinutes: 300, resetsAt: new Date(Date.now() + 90 * 60_000).toISOString() },
       weekly: { usedPercent: 4, remainingPercent: 96, windowMinutes: 10_080, resetsAt: new Date(Date.now() + 6 * 86_400_000).toISOString() },
@@ -134,13 +178,16 @@ describe("macOS Screen Edge", () => {
     await browser.waitUntil(async () => (await getPopover())?.account === quota.account);
     const popover = await getPopover();
 
+    const intro = $('[aria-labelledby="screen-edge-intro-title"]');
+    await expect(intro).toBeDisplayed();
+    expect((await inspect()).overlays).toHaveLength(0);
+    await inspect({ type: "pointer", x: -100_000, y: -100_000 });
+    await intro.$("button=Try it").click();
+    await intro.waitForExist({ reverse: true });
     await settingsButton.click();
     const enabled = $("#screen-edge-enabled");
     const edge = $("#screen-edge-edge");
     await enabled.waitForEnabled();
-    expect((await inspect()).overlays).toHaveLength(0);
-    await inspect({ type: "pointer", x: -100_000, y: -100_000 });
-    await enabled.click();
     await expect(enabled).toBeSelected();
     const initial = await inspect();
     expect(initial.overlays).toHaveLength(1);
@@ -324,5 +371,6 @@ describe("macOS Screen Edge", () => {
     await enabled.click();
     await expect(enabled).not.toBeSelected();
     expect((await inspect()).overlays).toHaveLength(0);
+    expect((await inspect()).state.showIntro).toBe(false);
   }).timeout(180_000);
 });

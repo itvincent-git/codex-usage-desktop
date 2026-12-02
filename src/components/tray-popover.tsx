@@ -3,14 +3,18 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { LogicalSize } from "@tauri-apps/api/dpi";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { PanelsTopLeft, Power } from "lucide-react";
+import { PanelRight, PanelsTopLeft, Power } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import appIcon from "../../src-tauri/icons/icon.png";
+import { useScreenEdge } from "@/hooks/use-screen-edge";
 import type { TrayPopoverData } from "@/lib/tray-popover";
 import "./tray-popover.css";
 
 const isMac = /Mac/.test(navigator.platform);
 
 export function TrayPopover() {
+  const { t } = useTranslation();
+  const screenEdge = useScreenEdge(isMac);
   const [data, setData] = useState<TrayPopoverData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const panel = useRef<HTMLElement>(null);
@@ -96,8 +100,14 @@ export function TrayPopover() {
         </div>
       </section> : null}
       {error ? <p className="tray-error" role="alert">{error}</p> : null}
+      {screenEdge.state && screenEdge.error ? <p className="tray-error" role="alert">{t("screen_edge.save_error")}</p> : null}
       <footer className="tray-actions">
         <button type="button" onClick={() => void showMain()}><PanelsTopLeft aria-hidden="true" /><span>{data?.labels.showMain ?? "Show Main Window"}</span></button>
+        {screenEdge.state?.settings.enabled === false ? (
+          <button type="button" disabled={screenEdge.busy} onClick={() => void screenEdge.update({ enabled: true })}>
+            <PanelRight aria-hidden="true" /><span>{data?.labels.enableScreenEdge ?? t("screen_edge.enable_action")}</span>
+          </button>
+        ) : null}
         <button type="button" onClick={() => void invoke("tray_popover_action", { action: "quit" }).catch((err) => setError(String(err)))}><Power aria-hidden="true" /><span>{data?.labels.quit ?? "Quit"}</span>{isMac ? <kbd>⌘Q</kbd> : null}</button>
       </footer>
     </main>

@@ -1,58 +1,14 @@
-import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
-import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import type { ScreenEdge, ScreenEdgeSettings as Settings, ScreenEdgeState } from "@/lib/screen-edge";
+import { useScreenEdge } from "@/hooks/use-screen-edge";
+import type { ScreenEdge } from "@/lib/screen-edge";
 
 const edges = ["right", "left", "top", "bottom"] as const;
 
 export function ScreenEdgeSettings() {
   const { t } = useTranslation();
-  const [state, setState] = useState<ScreenEdgeState | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-    let receivedEvent = false;
-    let unlisten: (() => void) | undefined;
-    void (async () => {
-      const cleanup = await listen<ScreenEdgeState>("screen-edge-state-changed", ({ payload }) => {
-        if (!active) return;
-        receivedEvent = true;
-        setState(payload);
-      });
-      if (!active) {
-        cleanup();
-        return;
-      }
-      unlisten = cleanup;
-      const snapshot = await invoke<ScreenEdgeState>("get_screen_edge_state");
-      if (active && !receivedEvent) setState(snapshot);
-    })().catch((error) => {
-      console.warn("Failed to read Screen Edge settings", error);
-      if (active) setError(true);
-    });
-    return () => {
-      active = false;
-      unlisten?.();
-    };
-  }, []);
-
-  async function update(change: Partial<Settings>) {
-    setBusy(true);
-    setError(false);
-    try {
-      await invoke("set_screen_edge_settings", { change });
-    } catch (error) {
-      console.warn("Failed to save Screen Edge settings", error);
-      setError(true);
-    } finally {
-      setBusy(false);
-    }
-  }
+  const { state, busy, error, update } = useScreenEdge();
 
   const settings = state?.settings;
   const display = settings?.display;

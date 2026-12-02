@@ -30,6 +30,11 @@
     "percent": "佔比"
   },
   "screen_edge": {
+    "intro_title": "試試貼邊浮窗",
+    "intro_description": "將滑鼠移到螢幕邊緣，就能查看 Codex 剩餘額度與今日用量。",
+    "try": "試試看",
+    "dismiss_intro": "知道了",
+    "enable_action": "開啟貼邊浮窗",
     "title": "貼邊浮窗",
     "description": "在螢幕邊緣查看 Codex 額度和今日用量。浮窗沿用選單列右鍵選單的顯示設定。",
     "enabled": "顯示貼邊浮窗",

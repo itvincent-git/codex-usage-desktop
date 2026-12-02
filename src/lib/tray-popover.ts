@@ -17,6 +17,7 @@ export type TrayPopoverData = {
     cost: string;
     unavailable: string;
     showMain: string;
+    enableScreenEdge: string;
     quit: string;
   };
 };

@@ -30,6 +30,11 @@
     "percent": "Percent"
   },
   "screen_edge": {
+    "intro_title": "Try Screen Edge",
+    "intro_description": "Hover over the edge of your screen to see your remaining Codex quota and today’s usage.",
+    "try": "Try it",
+    "dismiss_intro": "Got it",
+    "enable_action": "Enable Screen Edge",
     "title": "Screen Edge",
     "description": "See your Codex quota and today’s usage at the edge of your screen. The overlay follows your menu bar display settings.",
     "enabled": "Show Screen Edge",

@@ -30,6 +30,11 @@
     "percent": "Prozent"
   },
   "screen_edge": {
+    "intro_title": "Bildschirmrandanzeige ausprobieren",
+    "intro_description": "Bewege den Mauszeiger an den Bildschirmrand, um dein verbleibendes Codex-Kontingent und den heutigen Verbrauch zu sehen.",
+    "try": "Ausprobieren",
+    "dismiss_intro": "Verstanden",
+    "enable_action": "Bildschirmrandanzeige aktivieren",
     "title": "Bildschirmrand",
     "description": "Codex-Kontingent und heutigen Verbrauch am Bildschirmrand anzeigen. Das Fenster verwendet die Anzeigeeinstellungen des Menüleistenmenüs.",
     "enabled": "Am Bildschirmrand anzeigen",

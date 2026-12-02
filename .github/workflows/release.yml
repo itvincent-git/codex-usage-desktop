@@ -125,6 +125,12 @@ jobs:
             echo
 
             has_changes=false
+            while IFS= read -r note; do
+              [[ -n "${note}" ]] || continue
+              has_changes=true
+              echo "- ${note}"
+            done < <(git log --format='%(trailers:key=Release-note,valueonly)' --reverse "${range}")
+
             release_commit_regex='^(feat|fix)(\([^)]+\))?!?:'
             while IFS= read -r subject; do
               [[ "${subject}" =~ ${release_commit_regex} ]] || continue

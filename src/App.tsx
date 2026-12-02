@@ -1,6 +1,7 @@
 import { AccountsPage } from "@/components/accounts-page";
 import { UsageRecoveryCard } from "@/components/usage-recovery-card";
 import { ScanWaitNotice } from "@/components/scan-wait-notice";
+import { ScreenEdgeIntro } from "@/components/screen-edge-intro";
 import { CodexForecastCard } from "@/components/codex-forecast-card";
 import { CodexLimitsCard } from "@/components/codex-limits-card";
 import { CodexSidebarAccounts } from "@/components/codex-sidebar-accounts";
@@ -502,6 +503,7 @@ export default function App() {
             </div>
           ) : null}
 
+          {view === "dashboard" && document.documentElement.dataset.platform === "macos" ? <ScreenEdgeIntro /> : null}
           <ScanWaitNotice active={view !== "accounts" && (isLoading || isScanning)} diagnostics={diagnostics} />
           {showRecovery && view !== "settings" && view !== "accounts" ? (
             <UsageRecoveryCard

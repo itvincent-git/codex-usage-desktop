@@ -30,6 +30,11 @@
     "percent": "백분율"
   },
   "screen_edge": {
+    "intro_title": "화면 가장자리 표시 사용해 보기",
+    "intro_description": "화면 가장자리에 마우스를 올리면 Codex 잔여 한도와 오늘의 사용량을 확인할 수 있어요.",
+    "try": "사용해 보기",
+    "dismiss_intro": "확인",
+    "enable_action": "화면 가장자리 표시 켜기",
     "title": "화면 가장자리",
     "description": "화면 가장자리에서 Codex 한도와 오늘 사용량을 확인합니다. 플로팅 창에는 메뉴 막대의 우클릭 메뉴와 같은 표시 설정이 적용됩니다.",
     "enabled": "화면 가장자리에 표시",

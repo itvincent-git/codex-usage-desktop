@@ -940,6 +940,7 @@ export function useUsageDashboard(accountList: AccountList | null, keepSessionsC
           cost: t("tray.estimated_cost"),
           unavailable: t("limits.unavailable"),
           showMain: t("settings.menu_bar_show_main"),
+          enableScreenEdge: t("screen_edge.enable_action"),
           quit: t("settings.menu_bar_quit"),
         },
       },
