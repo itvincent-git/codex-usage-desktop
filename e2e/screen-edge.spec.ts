@@ -302,13 +302,19 @@ describe("macOS Screen Edge", () => {
     const isFullscreen = () => browser.tauri.execute(
       ({ core }) => core.invoke("plugin:window|is_fullscreen", { label: "main" }),
     );
+    const normalSize = await browser.execute(() => [window.innerWidth, window.innerHeight]);
     await setFullscreen(true);
     try {
       await browser.waitUntil(async () => !!(await isFullscreen()) && !!(await inspect()).overlays[0]?.panel.onActiveSpace);
       expect((await inspect()).overlays[0]?.panel.key).toBe(false);
     } finally {
       await setFullscreen(false);
-      await browser.waitUntil(async () => !(await isFullscreen()));
+      // AppKit can report that fullscreen ended before the webview finishes resizing.
+      await browser.waitUntil(async () => {
+        if (await isFullscreen()) return false;
+        const size = await browser.execute(() => [window.innerWidth, window.innerHeight]);
+        return size[0] === normalSize[0] && size[1] === normalSize[1];
+      }, { timeoutMsg: "The main webview should return to its pre-fullscreen size" });
     }
 
     await choose("#screen-edge-display", "All displays");
