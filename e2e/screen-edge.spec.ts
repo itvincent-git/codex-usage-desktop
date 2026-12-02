@@ -37,6 +37,7 @@ type Inspection = {
       opaque: boolean;
       ignoresMouse: boolean;
       labels: string[];
+      truncatedLabels: string[];
       actions: { title: string; frame: Rect; hovered: boolean }[];
     };
   }[];
@@ -141,7 +142,7 @@ describe("macOS Screen Edge", () => {
     const refresh = $('button[aria-label="Check limits"]');
     const quota: CodexLimitsResponse = {
       session: { usedPercent: 28, remainingPercent: 72, windowMinutes: 300, resetsAt: new Date(Date.now() + 90 * 60_000).toISOString() },
-      weekly: { usedPercent: 4, remainingPercent: 96, windowMinutes: 10_080, resetsAt: new Date(Date.now() + 6 * 86_400_000).toISOString() },
+      weekly: { usedPercent: 0, remainingPercent: 100, windowMinutes: 10_080, resetsAt: new Date(Date.now() + 6 * 86_400_000).toISOString() },
       account: "screen-edge@example.com",
       membershipLevel: "plus",
       workspaceName: "Test workspace",
@@ -220,12 +221,13 @@ describe("macOS Screen Edge", () => {
     expect(expanded.cardOpacity).toBe(1);
     for (const label of [
       "Codex Usage", quota.account, quota.workspaceName, "plus",
-      "5-hour quota", "72%", "Used 28%", "Weekly quota", "96%", "Used 4%",
+      "5-hour quota", "72%", "Used 28%", "Weekly quota", "100%", "Used 0%",
       ...popover.quotas.map(({ resetText }) => resetText),
       popover.labels.today, "Tokens", popover.tokens!.value, popover.labels.cost, popover.cost,
     ]) {
       expect(expanded.labels).toContain(label);
     }
+    expect(expanded.truncatedLabels).not.toContain("100%");
     expect(expanded.actions.map(({ title }) => title)).toEqual(["Show Main Window", "Quit"]);
     expect(expanded.actions.every(({ hovered }) => !hovered)).toBe(true);
     for (const { title, frame } of expanded.actions) {

@@ -579,10 +579,16 @@ impl Controls {
             let row = card.row(QUOTA_HEIGHT);
             let y = top(row);
             let color = if quota.kind == "5h" { &green } else { &purple };
+            let label_x = card.x + 12.0;
+            let remaining_width = 63.0;
+            let remaining_x = right(row) - remaining_width;
+            let value_width = 60.0;
+            let gap = 3.0;
+            let value_x = remaining_x - gap - value_width;
             card.shape(rect(card.x, y - 22.0, 6.0, 6.0), 3.0, color.clone());
             card.label(
                 &quota.label,
-                rect(card.x + 12.0, y - 27.0, (card.width - 126.0).max(0.0), 18.0),
+                rect(label_x, y - 27.0, (value_x - gap - label_x).max(0.0), 18.0),
                 &section_font,
                 &primary,
                 NSTextAlignment::Left,
@@ -592,22 +598,16 @@ impl Controls {
                 .map(|percent| percent.clamp(0.0, 100.0));
             let value =
                 remaining.map_or_else(|| "—".into(), |percent| format!("{:.0}%", percent.round()));
-            let remaining_width = 63.0;
             card.label(
                 &value,
-                rect(right(row) - remaining_width - 54.0, y - 29.0, 51.0, 23.0),
+                rect(value_x, y - 29.0, value_width, 23.0),
                 &value_font,
                 &primary,
                 NSTextAlignment::Right,
             );
             card.label(
                 &data.labels.remaining,
-                rect(
-                    right(row) - remaining_width,
-                    y - 26.0,
-                    remaining_width,
-                    15.0,
-                ),
+                rect(remaining_x, y - 26.0, remaining_width, 15.0),
                 &detail_font,
                 &secondary,
                 NSTextAlignment::Right,
@@ -1022,6 +1022,10 @@ impl Panel {
             "ignoresMouse": self.native.ignoresMouseEvents(),
             "actions": actions,
             "labels": drawing.labels.iter().filter(|_| has_card).map(|label| label.stringValue().to_string()).collect::<Vec<_>>(),
+            "truncatedLabels": drawing.labels.iter()
+                .filter(|label| has_card && label.intrinsicContentSize().width > label.frame().size.width)
+                .map(|label| label.stringValue().to_string())
+                .collect::<Vec<_>>(),
         })
     }
 }
