@@ -20,8 +20,15 @@ pub struct TrayPopoverState(pub Mutex<Option<Value>>);
 
 pub fn update(app: &tauri::AppHandle, data: Value) -> Result<(), String> {
     *app.state::<TrayPopoverState>().0.lock().unwrap() = Some(data.clone());
-    app.emit_to("tray", "tray-popover-updated", data)
-        .map_err(|error| error.to_string())
+    #[cfg(windows)]
+    let result = app.emit_filter("tray-popover-updated", data, |target| {
+        matches!(target, tauri::EventTarget::Any)
+            || matches!(target, tauri::EventTarget::WebviewWindow { label }
+                if label == "tray" || label.starts_with("screen-edge-"))
+    });
+    #[cfg(not(windows))]
+    let result = app.emit_to("tray", "tray-popover-updated", data);
+    result.map_err(|error| error.to_string())
 }
 
 #[tauri::command]

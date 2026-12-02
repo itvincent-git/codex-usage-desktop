@@ -68,7 +68,7 @@ export function ScreenEdgeSettings() {
                 </Select>
               </div>
             </div>
-            <p className="text-sm text-muted-foreground">{t("screen_edge.drag_hint")}</p>
+            <p className="text-sm text-muted-foreground">{t(document.documentElement.dataset.platform === "windows" ? "screen_edge.drag_hint_windows" : "screen_edge.drag_hint")}</p>
           </>
         )}
         {(error || state?.failed) && (

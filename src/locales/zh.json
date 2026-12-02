@@ -48,6 +48,7 @@
     "all_displays": "所有显示器",
     "disconnected": "所选显示器已断开",
     "drag_hint": "按住 Option（⌥）拖动胶囊，可沿边移动或绕过拐角。",
+    "drag_hint_windows": "按住 Alt 拖动胶囊，可沿边移动或绕过拐角。",
     "load_error": "无法读取贴边浮窗设置。",
     "save_error": "无法保存贴边浮窗设置。"
   },

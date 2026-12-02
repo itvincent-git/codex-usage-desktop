@@ -1,0 +1,33 @@
+.screen-edge-overlay {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+}
+
+.screen-edge-capsule {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: #202329;
+  user-select: none;
+}
+
+.screen-edge-capsule::after {
+  content: "";
+  width: 22px;
+  height: 3px;
+  border-radius: 999px;
+  background: #bea5ff;
+}
+
+.screen-edge-overlay:is([data-edge="left"], [data-edge="right"]) .screen-edge-capsule::after {
+  width: 3px;
+  height: 22px;
+}
+
+.screen-edge-card {
+  position: absolute;
+  overflow: auto;
+  border-radius: 14px;
+}

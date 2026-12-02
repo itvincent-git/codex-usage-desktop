@@ -549,7 +549,7 @@ export function SettingsPage({
             className="scroll-mt-4 space-y-4"
           >
             {generalContent}
-            {document.documentElement.dataset.platform === "macos" && <ScreenEdgeSettings />}
+            {["macos", "windows"].includes(document.documentElement.dataset.platform ?? "") && <ScreenEdgeSettings />}
           </section>
           <section
             id="settings-section-menuBar"

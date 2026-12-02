@@ -503,7 +503,7 @@ export default function App() {
             </div>
           ) : null}
 
-          {view === "dashboard" && document.documentElement.dataset.platform === "macos" ? <ScreenEdgeIntro /> : null}
+          {view === "dashboard" && ["macos", "windows"].includes(document.documentElement.dataset.platform ?? "") ? <ScreenEdgeIntro /> : null}
           <ScanWaitNotice active={view !== "accounts" && (isLoading || isScanning)} diagnostics={diagnostics} />
           {showRecovery && view !== "settings" && view !== "accounts" ? (
             <UsageRecoveryCard

@@ -48,6 +48,7 @@
     "all_displays": "Alle Bildschirme",
     "disconnected": "Ausgewählter Bildschirm getrennt",
     "drag_hint": "Halte die Wahltaste (⌥) gedrückt und ziehe die Kapsel entlang der Kante oder um eine Ecke.",
+    "drag_hint_windows": "Halte Alt gedrückt und ziehe die Kapsel entlang der Kante oder um eine Ecke.",
     "load_error": "Die Einstellungen für den Bildschirmrand konnten nicht geladen werden.",
     "save_error": "Die Einstellungen für den Bildschirmrand konnten nicht gespeichert werden."
   },

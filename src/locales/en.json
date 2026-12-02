@@ -48,6 +48,7 @@
     "all_displays": "All displays",
     "disconnected": "Selected display disconnected",
     "drag_hint": "Hold Option (⌥) and drag the capsule to move it along an edge or around a corner.",
+    "drag_hint_windows": "Hold Alt and drag the capsule to move it along an edge or around a corner.",
     "load_error": "Could not load Screen Edge settings.",
     "save_error": "Could not save Screen Edge settings."
   },

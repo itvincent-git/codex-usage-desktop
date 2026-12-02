@@ -48,6 +48,7 @@
     "all_displays": "所有顯示器",
     "disconnected": "所選顯示器已中斷連線",
     "drag_hint": "按住 Option（⌥）拖曳膠囊，可沿邊移動或繞過轉角。",
+    "drag_hint_windows": "按住 Alt 拖曳膠囊，可沿邊移動或繞過轉角。",
     "load_error": "無法讀取貼邊浮窗設定。",
     "save_error": "無法儲存貼邊浮窗設定。"
   },

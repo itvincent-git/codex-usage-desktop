@@ -9,7 +9,6 @@ import { startAccountsFixture } from "./e2e/fixtures/codex-accounts";
 
 const binaryName = process.platform === "win32" ? "codex-usage-desktop.exe" : "codex-usage-desktop";
 const appBinaryPath = `./src-tauri/target/debug/${binaryName}`;
-const pnpmCommand = process.platform === "win32" ? "pnpm.cmd" : "pnpm";
 let archivedSessionsHome: string | undefined;
 let creditsFixture: Awaited<ReturnType<typeof startCreditsFixture>> | undefined;
 let accountsFixture: Awaited<ReturnType<typeof startAccountsFixture>> | undefined;
@@ -42,7 +41,7 @@ export const config: WebdriverIO.Config = {
       process.env.CODEX_USAGE_ACCOUNTS_PROCESS_FILE = join(archivedSessionsHome, "login-process.json");
       process.env.CODEX_USAGE_LOGIN_TIMEOUT_SECONDS = "5";
       buildArgs.push("--config", JSON.stringify({ identifier: "com.codexusage.desktop.e2e.accounts" }));
-    } else if (process.argv.some((arg) => arg.includes("screen-edge.spec.ts"))) {
+    } else if (process.argv.some((arg) => arg.includes("screen-edge.spec.ts") || arg.includes("screen-edge-windows.spec.ts"))) {
       archivedSessionsHome = mkdtempSync(join(tmpdir(), "codex-screen-edge-e2e-"));
       process.env.CODEX_USAGE_SCREEN_EDGE_E2E = "1";
       process.env.CODEX_HOME = archivedSessionsHome;
@@ -67,7 +66,9 @@ export const config: WebdriverIO.Config = {
     }
     const started = Date.now();
     console.log("[e2e] Building the native test app...");
-    const result = spawnSync(pnpmCommand, buildArgs, {
+    // Windows cannot spawn pnpm.cmd directly. Run the same pnpm CLI through Node.
+    const pnpmCli = process.platform === "win32" ? process.env.npm_execpath : undefined;
+    const result = spawnSync(pnpmCli ? process.execPath : "pnpm", pnpmCli ? [pnpmCli, ...buildArgs] : buildArgs, {
       stdio: "inherit",
     });
 
