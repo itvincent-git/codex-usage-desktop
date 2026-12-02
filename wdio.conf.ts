@@ -2,6 +2,7 @@ import { createTauriCapabilities } from "@wdio/tauri-service";
 import { browser } from "@wdio/globals";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startCreditsFixture } from "./e2e/fixtures/session-credits-server";
@@ -66,11 +67,14 @@ export const config: WebdriverIO.Config = {
     }
     const started = Date.now();
     console.log("[e2e] Building the native test app...");
-    // Windows cannot spawn pnpm.cmd directly. Run the same pnpm CLI through Node.
-    const pnpmCli = process.platform === "win32" ? process.env.npm_execpath : undefined;
-    const result = spawnSync(pnpmCli ? process.execPath : "pnpm", pnpmCli ? [pnpmCli, ...buildArgs] : buildArgs, {
-      stdio: "inherit",
-    });
+    // Invoke the Tauri CLI directly on Windows so cmd.exe cannot strip the JSON config's quotes.
+    const result = process.platform === "win32"
+      ? spawnSync(process.execPath, [
+        createRequire(import.meta.url).resolve("@tauri-apps/cli/tauri.js"),
+        "build", "--debug", "--no-bundle", "--features", "e2e", "--config", "src-tauri/tauri.e2e.conf.json",
+        ...buildArgs.slice(1),
+      ], { stdio: "inherit" })
+      : spawnSync("pnpm", buildArgs, { stdio: "inherit" });
 
     if (result.status !== 0) {
       await creditsFixture?.close();
