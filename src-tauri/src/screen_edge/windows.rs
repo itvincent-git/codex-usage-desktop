@@ -518,9 +518,9 @@ impl Fleet {
                 .resizable(false)
                 .skip_taskbar(true)
                 .always_on_top(true)
-                .build()
-                .map(Panel::new);
+                .build();
                 let _ = app.run_on_main_thread(move || {
+                    let result = result.map(Panel::new);
                     with_fleet(|fleet| {
                         fleet.pending.remove(&screen.id);
                         if !fleet
