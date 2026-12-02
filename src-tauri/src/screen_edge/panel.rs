@@ -21,8 +21,8 @@ use objc2_quartz_core::{CAShapeLayer, CATransaction};
 use serde::Deserialize;
 use tauri::AppHandle;
 
+use super::super::motion::{accent_opacity, card_opacity, Segment, Spring, Surface};
 use super::geometry::{center, contains, inset, rect, right, top, Edge, Layout};
-use super::motion::{accent_opacity, card_opacity, Segment, Spring, Surface};
 
 const CARD_PADDING: f64 = 14.0;
 const QUOTA_HEIGHT: f64 = 68.0;
