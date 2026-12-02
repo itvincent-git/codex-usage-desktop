@@ -1,4 +1,8 @@
 {
+  "8.0.0": {
+    "zh": "- fix(updater): show only features and fixes in release notes\n- feat: add macOS screen edge quota overlay\n- feat: align Screen Edge with the menu bar popover\n- fix: enable AppKit layout in regular macOS builds\n- feat: animate the macOS screen edge overlay\n- feat: morph the screen edge outline on hover\n- feat: morph the screen edge into the usage panel\n- fix: highlight screen edge actions on hover\n- feat(screen-edge): add dashboard and menu bar entry points",
+    "en": "- fix(updater): show only features and fixes in release notes\n- feat: add macOS screen edge quota overlay\n- feat: align Screen Edge with the menu bar popover\n- fix: enable AppKit layout in regular macOS builds\n- feat: animate the macOS screen edge overlay\n- feat: morph the screen edge outline on hover\n- feat: morph the screen edge into the usage panel\n- fix: highlight screen edge actions on hover\n- feat(screen-edge): add dashboard and menu bar entry points"
+  },
   "7.3.0": {
     "zh": "- chore(homebrew): update cask to 7.2.0\n- fix(tray): sync current account quota with sidebar\n- feat(sessions): add raw Markdown view\n- fix(sessions): align Markdown and JSONL controls\n- fix(sessions): add icon to Markdown toggle\n- chore: add allowBuilds for edgedriver & geckodriver",
     "en": "- chore(homebrew): update cask to 7.2.0\n- fix(tray): sync current account quota with sidebar\n- feat(sessions): add raw Markdown view\n- fix(sessions): align Markdown and JSONL controls\n- fix(sessions): add icon to Markdown toggle\n- chore: add allowBuilds for edgedriver & geckodriver"
