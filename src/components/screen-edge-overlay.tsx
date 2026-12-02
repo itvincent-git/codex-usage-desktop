@@ -6,7 +6,14 @@ import { TrayPopover } from "./tray-popover";
 import "./screen-edge-overlay.css";
 
 type Bounds = [left: number, top: number, width: number, height: number];
-type OverlayLayout = { edge: ScreenEdge; capsule: Bounds; card: Bounds | null };
+type OverlayLayout = {
+  edge: ScreenEdge;
+  path: string;
+  mark: [left: number, top: number];
+  accentOpacity: number;
+  card: Bounds | null;
+  cardOpacity: number;
+};
 
 function position([left, top, width, height]: Bounds) {
   return { left, top, width, height };
@@ -45,9 +52,15 @@ export function ScreenEdgeOverlay() {
 
   return (
     <div className="screen-edge-overlay" data-edge={layout?.edge}>
-      {layout && <div className="screen-edge-capsule" style={position(layout.capsule)} aria-hidden="true" />}
-      <div className="screen-edge-card" hidden={!layout?.card} style={layout?.card ? position(layout.card) : undefined}>
-        <TrayPopover onHeight={reportHeight} />
+      <div className="screen-edge-surface tray-popover-windows" style={{ clipPath: layout ? `path("${layout.path}")` : "inset(100%)" }}>
+        {layout && <div className="screen-edge-mark" aria-hidden="true" style={{ left: layout.mark[0], top: layout.mark[1], opacity: layout.accentOpacity }} />}
+        <div
+          className="screen-edge-card"
+          inert={!layout?.card || layout.cardOpacity < 0.65}
+          style={{ ...(layout?.card ? position(layout.card) : {}), opacity: layout?.cardOpacity ?? 0 }}
+        >
+          <TrayPopover onHeight={reportHeight} />
+        </div>
       </div>
     </div>
   );

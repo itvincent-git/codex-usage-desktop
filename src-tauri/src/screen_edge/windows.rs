@@ -1,6 +1,7 @@
 use std::{
     cell::RefCell,
     collections::{HashMap, HashSet},
+    fmt::Write,
     io,
     path::{Path, PathBuf},
     ptr::null_mut,
@@ -12,29 +13,29 @@ use tauri::{AppHandle, Emitter, Monitor, WebviewUrl, WebviewWindow, WebviewWindo
 use windows_sys::Win32::{
     Foundation::{HWND, POINT, RECT},
     Graphics::Gdi::{
-        CombineRgn, CreateRoundRectRgn, DeleteObject, GetMonitorInfoW, MonitorFromWindow,
-        SetWindowRgn, HRGN, MONITORINFOEXW, MONITOR_DEFAULTTONULL, RGN_OR,
+        CreatePolygonRgn, DeleteObject, GetMonitorInfoW, MonitorFromWindow, PtInRegion,
+        SetWindowRgn, HRGN, MONITORINFOEXW, MONITOR_DEFAULTTONULL, WINDING,
     },
     UI::{
         Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_MBUTTON, VK_MENU, VK_RBUTTON},
         WindowsAndMessaging::{
             GetCursorPos, GetForegroundWindow, KillTimer, SetTimer, SetWindowPos, ShowWindow,
-            SWP_NOACTIVATE, SWP_NOZORDER, SW_SHOWNOACTIVATE,
+            SystemParametersInfoW, SPI_GETCLIENTAREAANIMATION, SWP_NOACTIVATE, SWP_NOZORDER,
+            SW_SHOWNOACTIVATE,
         },
     },
 };
 
-use super::geometry::{center, project, rect, right, top, Edge, Layout, Point, Rect};
+use super::geometry::{center, contains, project, rect, right, top, Edge, Layout, Point, Rect};
+use super::motion::{accent_opacity, card_opacity, Segment, Spring, Surface};
 use super::settings::{
     emit_state, load, save, DisplayChoice, DisplayMode, Hover, Preferences, ScreenEdgeState,
     SettingsChange,
 };
 
-const POLL_INTERVAL_MS: u32 = 25;
+const POLL_INTERVAL_MS: u32 = 16;
 const DISPLAY_REFRESH: Duration = Duration::from_millis(500);
 const LAYOUT_EVENT: &str = "screen-edge-layout";
-const CAPSULE_RADIUS: f64 = 10.0;
-const CARD_RADIUS: f64 = 14.0;
 
 thread_local! {
     static FLEET: RefCell<Option<Fleet>> = const { RefCell::new(None) };
@@ -112,51 +113,87 @@ fn active_display() -> Option<String> {
     })
 }
 
-#[derive(Clone, Copy, Serialize)]
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct OverlayLayout {
     edge: Edge,
-    capsule: [f64; 4],
+    path: String,
+    mark: [f64; 2],
+    accent_opacity: f64,
     card: Option<[f64; 4]>,
+    card_opacity: f64,
 }
 
-fn web_layout(layout: Layout) -> OverlayLayout {
-    let relative = |rect: Rect| {
-        [
-            rect.origin.x - layout.frame.origin.x,
-            top(layout.frame) - top(rect),
-            rect.size.width,
-            rect.size.height,
-        ]
+fn surface_geometry(surface: &Surface, layout: Layout, scale: f64) -> (String, Vec<POINT>) {
+    let to_client =
+        |point: Point| Point::new(point.x - layout.frame.origin.x, top(layout.frame) - point.y);
+    let to_pixel = |point: Point| POINT {
+        x: (point.x * scale).round() as i32,
+        y: (point.y * scale).round() as i32,
     };
-    OverlayLayout {
-        edge: layout.edge,
-        capsule: relative(layout.capsule),
-        card: layout.card.map(relative),
+    let mut previous = to_client(surface.start);
+    let mut path = format!("M {:.3} {:.3}", previous.x, previous.y);
+    let mut polygon = vec![to_pixel(previous)];
+    for segment in &surface.segments {
+        match *segment {
+            Segment::Line(end) => {
+                let end = to_client(end);
+                let _ = write!(path, " L {:.3} {:.3}", end.x, end.y);
+                polygon.push(to_pixel(end));
+                previous = end;
+            }
+            Segment::Curve { end, first, second } => {
+                let end = to_client(end);
+                let first = to_client(first);
+                let second = to_client(second);
+                let _ = write!(
+                    path,
+                    " C {:.3} {:.3} {:.3} {:.3} {:.3} {:.3}",
+                    first.x, first.y, second.x, second.y, end.x, end.y
+                );
+                // GDI hit regions use integer vertices. Sample the same Bézier WebView2 draws.
+                for step in 1..=8 {
+                    let t = f64::from(step) / 8.0;
+                    let v = 1.0 - t;
+                    let blend = |a, b, c, d| {
+                        v * v * v * a + 3.0 * v * v * t * b + 3.0 * v * t * t * c + t * t * t * d
+                    };
+                    polygon.push(to_pixel(Point::new(
+                        blend(previous.x, first.x, second.x, end.x),
+                        blend(previous.y, first.y, second.y, end.y),
+                    )));
+                }
+                previous = end;
+            }
+        }
     }
+    path.push_str(" Z");
+    (path, polygon)
 }
 
 struct Region(HRGN);
 
 impl Region {
-    fn rounded(screen: &Screen, frame: RECT, shape: Rect, radius: f64) -> io::Result<Self> {
-        let shape = screen.physical(shape);
-        let diameter = (2.0 * radius * screen.scale).round() as i32;
-        // Win32 copies the coordinates into a new region owned by the caller.
-        let region = unsafe {
-            CreateRoundRectRgn(
-                shape.left - frame.left,
-                shape.top - frame.top,
-                shape.right - frame.left,
-                shape.bottom - frame.top,
-                diameter,
-                diameter,
-            )
-        };
+    fn polygon(vertices: &[POINT]) -> io::Result<Self> {
+        let region = unsafe { CreatePolygonRgn(vertices.as_ptr(), vertices.len() as i32, WINDING) };
         if region.is_null() {
             return Err(io::Error::last_os_error());
         }
         Ok(Self(region))
     }
+}
+
+fn reduce_motion() -> bool {
+    let mut enabled = 1i32;
+    let success = unsafe {
+        SystemParametersInfoW(
+            SPI_GETCLIENTAREAANIMATION,
+            0,
+            (&mut enabled as *mut i32).cast(),
+            0,
+        )
+    };
+    success != 0 && enabled == 0
 }
 
 impl Drop for Region {
@@ -172,6 +209,11 @@ struct Panel {
     layout: Option<Layout>,
     hover: Hover,
     card_height: f64,
+    spring: Spring,
+    motion: Option<Instant>,
+    region: Option<(RECT, Region)>,
+    presentation: Option<OverlayLayout>,
+    drawn_amount: f64,
 }
 
 impl Panel {
@@ -182,6 +224,11 @@ impl Panel {
             layout: None,
             hover: Hover::default(),
             card_height: 350.0,
+            spring: Spring::default(),
+            motion: None,
+            region: None,
+            presentation: None,
+            drawn_amount: 0.0,
         }
     }
 
@@ -195,45 +242,133 @@ impl Panel {
         edge: Edge,
         ratio: f64,
     ) -> Result<(), Box<dyn std::error::Error>> {
-        let height = self.hover.expanded.then_some(self.card_height);
-        let layout = Layout::new(screen.bounds(), None, edge, ratio, height);
-        if self.screen.as_ref() == Some(screen) && self.layout == Some(layout) {
+        // Reserve the same client area throughout a hover so the outline never
+        // jumps while WebView2 adjusts to a new window origin or size.
+        let layout = Layout::new(screen.bounds(), None, edge, ratio, Some(self.card_height));
+        let same_screen = self.screen.as_ref() == Some(screen);
+        if !same_screen
+            || self.layout.is_none_or(|previous| {
+                previous.edge != layout.edge || previous.capsule != layout.capsule
+            })
+        {
+            self.snap();
+        }
+        if same_screen && self.layout == Some(layout) && self.drawn_amount == self.spring.position {
             return Ok(());
         }
+        self.present(screen, layout)
+    }
+
+    fn snap(&mut self) {
+        self.motion = None;
+        self.spring = Spring::at_rest(self.hover.expanded);
+    }
+
+    fn transition(
+        &mut self,
+        screen: &Screen,
+        layout: Layout,
+        now: Instant,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        if reduce_motion() {
+            self.snap();
+            self.present(screen, layout)?;
+        } else {
+            self.motion = Some(now);
+        }
+        Ok(())
+    }
+
+    fn advance(&mut self, screen: &Screen, now: Instant) -> Result<(), Box<dyn std::error::Error>> {
+        let (Some(last), Some(layout)) = (self.motion, self.layout) else {
+            return Ok(());
+        };
+        let opening = self.hover.expanded;
+        let seconds = now.saturating_duration_since(last).as_secs_f64();
+        let finished = self.spring.advance(seconds, opening);
+        self.motion = (!finished).then_some(now);
+        self.present(screen, layout)
+    }
+
+    fn on_surface(&self, cursor: POINT) -> bool {
+        self.region.as_ref().is_some_and(|(frame, region)| {
+            cursor.x >= frame.left
+                && cursor.x < frame.right
+                && cursor.y >= frame.top
+                && cursor.y < frame.bottom
+                && unsafe { PtInRegion(region.0, cursor.x - frame.left, cursor.y - frame.top) != 0 }
+        })
+    }
+
+    fn present(
+        &mut self,
+        screen: &Screen,
+        layout: Layout,
+    ) -> Result<(), Box<dyn std::error::Error>> {
         let frame = screen.physical(layout.frame);
         let hwnd = self.hwnd()?;
-        // Position first so WebView2 uses the target monitor's DPI before we size the client area.
-        self.window
-            .set_position(tauri::PhysicalPosition::new(frame.left, frame.top))?;
-        let capsule = Region::rounded(screen, frame, layout.capsule, CAPSULE_RADIUS)?;
-        if let Some(card) = layout.card {
-            let card = Region::rounded(screen, frame, card, CARD_RADIUS)?;
-            if unsafe { CombineRgn(capsule.0, capsule.0, card.0, RGN_OR) } == 0 {
-                return Err(io::Error::last_os_error().into());
-            }
+        let amount = self.spring.position.clamp(0.0, 1.1);
+        let outline = layout.animated_outline(amount);
+        let surface = Surface::new(outline, layout.edge, amount);
+        let (path, polygon) = surface_geometry(&surface, layout, screen.scale);
+        let region = Region::polygon(&polygon)?;
+        // Keep a copy for hover sampling. Windows owns the region passed to SetWindowRgn.
+        let hit_region = Region::polygon(&polygon)?;
+
+        let same_screen = self.screen.as_ref() == Some(screen);
+        if !same_screen {
+            // Move first so WebView2 uses the target monitor's DPI before we size its client area.
+            self.window
+                .set_position(tauri::PhysicalPosition::new(frame.left, frame.top))?;
         }
-        // A window region clips drawing and hit testing to the pill and card. Clicks in
-        // the rest of the transparent window go to the desktop or the app underneath.
         unsafe {
-            if SetWindowPos(
-                hwnd,
-                null_mut(),
-                frame.left,
-                frame.top,
-                frame.right - frame.left,
-                frame.bottom - frame.top,
-                SWP_NOACTIVATE | SWP_NOZORDER,
-            ) == 0
-                || SetWindowRgn(hwnd, capsule.0, 1) == 0
+            if (!same_screen
+                || self
+                    .layout
+                    .is_none_or(|previous| previous.frame != layout.frame))
+                && SetWindowPos(
+                    hwnd,
+                    null_mut(),
+                    frame.left,
+                    frame.top,
+                    frame.right - frame.left,
+                    frame.bottom - frame.top,
+                    SWP_NOACTIVATE | SWP_NOZORDER,
+                ) == 0
             {
                 return Err(io::Error::last_os_error().into());
             }
+            if SetWindowRgn(hwnd, region.0, 1) == 0 {
+                return Err(io::Error::last_os_error().into());
+            }
         }
-        std::mem::forget(capsule);
+        std::mem::forget(region);
+        self.region = Some((frame, hit_region));
         self.screen = Some(screen.clone());
         self.layout = Some(layout);
+
+        let mark = center(layout.capsule);
+        let t = amount.min(1.0);
+        let presentation = OverlayLayout {
+            edge: layout.edge,
+            path,
+            mark: [mark.x - layout.frame.origin.x, top(layout.frame) - mark.y],
+            accent_opacity: accent_opacity(amount),
+            card: layout.card.map(|card| {
+                let card = layout.card_toward_edge(card, 14.0 * (1.0 - t).powi(2));
+                [
+                    card.origin.x - layout.frame.origin.x,
+                    top(layout.frame) - top(card),
+                    card.size.width,
+                    card.size.height,
+                ]
+            }),
+            card_opacity: card_opacity(t),
+        };
         self.window
-            .emit_to(self.window.label(), LAYOUT_EVENT, web_layout(layout))?;
+            .emit_to(self.window.label(), LAYOUT_EVENT, &presentation)?;
+        self.presentation = Some(presentation);
+        self.drawn_amount = self.spring.position;
         if !self.window.is_visible()? {
             // Tauri's Windows show() can activate a newly created window.
             unsafe { ShowWindow(hwnd, SW_SHOWNOACTIVATE) };
@@ -248,19 +383,6 @@ impl Drop for Panel {
             log::warn!("Failed to close Screen Edge window: {error}");
         }
     }
-}
-
-fn on_shape(shape: Rect, radius: f64, point: Point) -> bool {
-    if !super::geometry::contains(shape, point) {
-        return false;
-    }
-    let radius = radius
-        .min(shape.size.width / 2.0)
-        .min(shape.size.height / 2.0);
-    let anchor = center(shape);
-    let dx = ((point.x - anchor.x).abs() - (shape.size.width / 2.0 - radius)).max(0.0);
-    let dy = ((point.y - anchor.y).abs() - (shape.size.height / 2.0 - radius)).max(0.0);
-    dx.hypot(dy) <= radius
 }
 
 struct Drag {
@@ -460,7 +582,7 @@ impl Fleet {
                     continue;
                 };
                 let point = screen.point(cursor);
-                if on_shape(layout.capsule, CAPSULE_RADIUS, point) {
+                if contains(layout.capsule, point) && self.panels[&screen.id].on_surface(cursor) {
                     let anchor = center(layout.capsule);
                     self.drag = Some(Drag {
                         source: screen.id.clone(),
@@ -469,6 +591,7 @@ impl Fleet {
                     });
                     for panel in self.panels.values_mut() {
                         panel.hover = Hover::default();
+                        panel.snap();
                     }
                     self.place_panels();
                     break;
@@ -506,27 +629,32 @@ impl Fleet {
             self.place_panels();
             return;
         }
-        let mut changed = false;
+        let mut error = None;
         for screen in &self.screens {
             let Some(panel) = self.panels.get_mut(&screen.id) else {
                 continue;
             };
+            if let Err(failed) = panel.advance(screen, now) {
+                error = Some(failed);
+            }
             let Some(layout) = panel.layout else { continue };
             let point = screen.point(cursor);
-            let inside = super::geometry::contains(screen.bounds(), point);
-            let nearby = inside && layout.near_capsule(point);
-            let on_capsule = on_shape(layout.capsule, CAPSULE_RADIUS, point);
-            let on_card = layout
-                .card
-                .is_some_and(|card| on_shape(card, CARD_RADIUS, point));
+            let nearby = contains(screen.bounds(), point) && layout.near_capsule(point);
+            let on_surface = panel.on_surface(cursor);
+            let can_open =
+                on_surface && (contains(layout.capsule, point) || panel.motion.is_some());
             let expanded = panel.hover.expanded;
             panel
                 .hover
-                .update(now, on_capsule, nearby, nearby || on_card, pressed);
-            changed |= expanded != panel.hover.expanded;
+                .update(now, can_open, nearby, nearby || on_surface, pressed);
+            if expanded != panel.hover.expanded {
+                if let Err(failed) = panel.transition(screen, layout, now) {
+                    error = Some(failed);
+                }
+            }
         }
-        if changed {
-            self.place_panels();
+        if let Some(error) = error {
+            self.report_failure(error);
         }
     }
 
@@ -635,7 +763,7 @@ pub(crate) fn get_screen_edge_overlay(window: WebviewWindow) -> Option<OverlayLa
             .panels
             .values()
             .find(|panel| panel.window.label() == window.label())?;
-        panel.layout.map(web_layout)
+        panel.presentation.clone()
     })
     .flatten()
 }

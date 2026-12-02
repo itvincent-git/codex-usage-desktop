@@ -1,4 +1,5 @@
 mod geometry;
+mod motion;
 mod settings;
 
 #[cfg(target_os = "macos")]

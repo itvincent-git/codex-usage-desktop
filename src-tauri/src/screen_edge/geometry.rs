@@ -211,7 +211,6 @@ impl Layout {
         }
     }
 
-    #[cfg(any(target_os = "macos", test))]
     pub(super) fn animated_outline(self, amount: f64) -> Rect {
         let Some(card) = self.card else {
             return self.capsule;
@@ -225,7 +224,6 @@ impl Layout {
         rect(x, y, max_x - x, max_y - y)
     }
 
-    #[cfg(target_os = "macos")]
     pub(super) fn card_toward_edge(self, card: Rect, distance: f64) -> Rect {
         let mut card = card;
         match self.edge {

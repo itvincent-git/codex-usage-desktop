@@ -1,7 +1,7 @@
 use serde::Deserialize;
 use serde_json::{json, Value};
 use windows_sys::Win32::{
-    Graphics::Gdi::{CreateRectRgn, GetWindowRgn, PtInRegion},
+    Graphics::Gdi::{CreateRectRgn, GetRgnBox, GetWindowRgn, PtInRegion},
     UI::{
         Input::KeyboardAndMouse::{
             SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT, KEYEVENTF_KEYUP,
@@ -9,7 +9,8 @@ use windows_sys::Win32::{
         },
         WindowsAndMessaging::{
             GetAncestor, GetWindowLongW, GetWindowRect, IsWindowVisible, SetCursorPos,
-            WindowFromPoint, GA_ROOT, GWL_EXSTYLE, WS_EX_NOACTIVATE, WS_EX_TOPMOST,
+            WindowFromPoint, GA_ROOT, GWL_EXSTYLE, SPI_SETCLIENTAREAANIMATION, WS_EX_NOACTIVATE,
+            WS_EX_TOPMOST,
         },
     },
 };
@@ -23,6 +24,7 @@ pub(crate) enum TestAction {
     Move { x: i32, y: i32 },
     Hit { x: i32, y: i32 },
     DragButton { down: bool },
+    Animations { enabled: bool },
 }
 
 fn rect_values(rect: RECT) -> [i32; 4] {
@@ -85,6 +87,12 @@ pub(crate) fn screen_edge_test(action: TestAction) -> Result<Value, String> {
                 }
             }
             TestAction::DragButton { down } => drag_button(down)?,
+            TestAction::Animations { enabled } => {
+                // Change the interactive CI session only. Do not update the user's profile.
+                if unsafe { SystemParametersInfoW(SPI_SETCLIENTAREAANIMATION, 0, usize::from(enabled) as *mut _, 0) } == 0 {
+                    return Err(io::Error::last_os_error().to_string());
+                }
+            }
             TestAction::Inspect | TestAction::Hit { .. } => {}
         }
         let overlays = fleet
@@ -106,14 +114,22 @@ pub(crate) fn screen_edge_test(action: TestAction) -> Result<Value, String> {
                         GetForegroundWindow() == hwnd,
                     )
                 };
+                let region = Region(unsafe { CreateRectRgn(0, 0, 0, 0) });
+                let mut outline = RECT::default();
+                // Read the applied region, including the intermediate frames of the animation.
+                if unsafe { GetWindowRgn(hwnd, region.0) == 0 || GetRgnBox(region.0, &mut outline) == 0 } {
+                    return None;
+                }
+                let outline = RECT {
+                    left: (frame.left + outline.left).max(frame.left),
+                    top: (frame.top + outline.top).max(frame.top),
+                    right: (frame.left + outline.right).min(frame.right),
+                    bottom: (frame.top + outline.bottom).min(frame.bottom),
+                };
                 let hits = if let TestAction::Hit { x, y } = action {
                     let point = POINT { x, y };
-                    let region = Region(unsafe { CreateRectRgn(0, 0, 0, 0) });
                     Some(json!({
-                        "inRegion": unsafe {
-                            GetWindowRgn(hwnd, region.0) != 0
-                                && PtInRegion(region.0, x - frame.left, y - frame.top) != 0
-                        },
+                        "inRegion": unsafe { PtInRegion(region.0, x - frame.left, y - frame.top) != 0 },
                         "onWindow": unsafe { GetAncestor(WindowFromPoint(point), GA_ROOT) == hwnd },
                     }))
                 } else {
@@ -125,8 +141,11 @@ pub(crate) fn screen_edge_test(action: TestAction) -> Result<Value, String> {
                     "label": panel.window.label(),
                     "work": [left, top, right - left, bottom - top],
                     "frame": rect_values(frame),
+                    "outline": rect_values(outline),
                     "capsule": rect_values(screen.physical(layout.capsule)),
-                    "card": layout.card.map(|card| rect_values(screen.physical(card))),
+                    "card": layout.card.filter(|_| panel.hover.expanded || panel.motion.is_some())
+                        .map(|card| rect_values(screen.physical(card))),
+                    "animating": panel.motion.is_some(),
                     "visible": visible,
                     "focused": focused,
                     "noActivate": style & WS_EX_NOACTIVATE != 0,
@@ -139,6 +158,7 @@ pub(crate) fn screen_edge_test(action: TestAction) -> Result<Value, String> {
             "pid": std::process::id(),
             "state": fleet.state(),
             "dragging": fleet.drag.is_some(),
+            "animationsEnabled": !reduce_motion(),
             "overlays": overlays,
         }))
     })

@@ -4,30 +4,32 @@
   overflow: hidden;
 }
 
-.screen-edge-capsule {
+.screen-edge-surface {
   position: absolute;
-  display: grid;
-  place-items: center;
-  border-radius: 10px;
-  background: #202329;
-  user-select: none;
+  inset: 0;
 }
 
-.screen-edge-capsule::after {
-  content: "";
+.screen-edge-mark {
+  position: absolute;
   width: 22px;
   height: 3px;
+  transform: translate(-50%, -50%);
   border-radius: 999px;
-  background: #bea5ff;
+  background: #7778f2;
 }
 
-.screen-edge-overlay:is([data-edge="left"], [data-edge="right"]) .screen-edge-capsule::after {
+.screen-edge-overlay:is([data-edge="left"], [data-edge="right"]) .screen-edge-mark {
   width: 3px;
   height: 22px;
 }
 
 .screen-edge-card {
   position: absolute;
+  width: 304px;
   overflow: auto;
-  border-radius: 14px;
+}
+
+.screen-edge-card .tray-popover {
+  background: transparent;
+  border-color: transparent;
 }

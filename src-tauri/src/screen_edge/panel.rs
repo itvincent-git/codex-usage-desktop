@@ -1,6 +1,5 @@
 use std::{
     cell::{Cell, RefCell},
-    f64::consts::TAU,
     ptr,
     time::Instant,
 };
@@ -22,7 +21,8 @@ use objc2_quartz_core::{CAShapeLayer, CATransaction};
 use serde::Deserialize;
 use tauri::AppHandle;
 
-use super::geometry::{center, contains, inset, rect, right, top, Edge, Layout, FLARE};
+use super::geometry::{center, contains, inset, rect, right, top, Edge, Layout};
+use super::motion::{accent_opacity, card_opacity, Segment, Spring, Surface};
 
 const CARD_PADDING: f64 = 14.0;
 const QUOTA_HEIGHT: f64 = 68.0;
@@ -160,79 +160,35 @@ struct Outline {
 
 impl Outline {
     fn new(frame: NSRect, edge: Edge, mark: NSPoint, amount: f64) -> Self {
-        let (length, depth) = if edge.vertical() {
-            (frame.size.height, frame.size.width)
-        } else {
-            (frame.size.width, frame.size.height)
-        };
-        let from_edge = |along: f64, inward: f64| match edge {
-            Edge::Left => NSPoint::new(frame.origin.x + inward, frame.origin.y + along),
-            Edge::Right => NSPoint::new(right(frame) - inward, frame.origin.y + along),
-            Edge::Top => NSPoint::new(frame.origin.x + along, top(frame) - inward),
-            Edge::Bottom => NSPoint::new(frame.origin.x + along, frame.origin.y + inward),
-        };
-        let t = amount.min(1.0);
-        let flare = (8.0 + (FLARE - 8.0) * t).min(length / 4.0);
-        let shoulder = (9.0 + 5.0 * t).min(depth / 2.0);
-        let radius = (8.0 + 6.0 * t)
-            .min(depth - shoulder)
-            .min(length / 2.0 - flare);
-        let left = flare;
-        let right = length - flare;
-        let turn = depth - radius;
-        let handle = radius * 0.552_285;
+        let surface = Surface::new(frame, edge, amount);
         let path = CGMutablePath::new();
-        let line = |along, inward| {
-            let p = from_edge(along, inward);
-            // A null transform leaves the view coordinates unchanged.
-            unsafe { CGMutablePath::add_line_to_point(Some(&path), ptr::null(), p.x, p.y) };
-        };
-        let curve = |end: (f64, f64), first: (f64, f64), second: (f64, f64)| {
-            let p = from_edge(end.0, end.1);
-            let a = from_edge(first.0, first.1);
-            let b = from_edge(second.0, second.1);
-            unsafe {
-                CGMutablePath::add_curve_to_point(
-                    Some(&path),
-                    ptr::null(),
-                    a.x,
-                    a.y,
-                    b.x,
-                    b.y,
-                    p.x,
-                    p.y,
-                );
+        // A null transform leaves the coordinates in the view's space.
+        unsafe {
+            CGMutablePath::move_to_point(
+                Some(&path),
+                ptr::null(),
+                surface.start.x,
+                surface.start.y,
+            );
+            for segment in surface.segments {
+                match segment {
+                    Segment::Line(p) => {
+                        CGMutablePath::add_line_to_point(Some(&path), ptr::null(), p.x, p.y);
+                    }
+                    Segment::Curve { end, first, second } => CGMutablePath::add_curve_to_point(
+                        Some(&path),
+                        ptr::null(),
+                        first.x,
+                        first.y,
+                        second.x,
+                        second.y,
+                        end.x,
+                        end.y,
+                    ),
+                }
             }
-        };
-        // The outline starts beyond the bezel so the surface meets it without a seam.
-        let start = from_edge(0.0, -1.0);
-        unsafe { CGMutablePath::move_to_point(Some(&path), ptr::null(), start.x, start.y) };
-        line(0.0, 0.0);
-        curve(
-            (left, shoulder),
-            (flare * 0.64, 0.0),
-            (left, shoulder * 0.45),
-        );
-        line(left, turn);
-        curve(
-            (left + radius, depth),
-            (left, turn + handle),
-            (left + radius - handle, depth),
-        );
-        line(right - radius, depth);
-        curve(
-            (right, turn),
-            (right - radius + handle, depth),
-            (right, turn + handle),
-        );
-        line(right, shoulder);
-        curve(
-            (length, 0.0),
-            (right, shoulder * 0.45),
-            (length - flare * 0.64, 0.0),
-        );
-        line(length, -1.0);
-        CGMutablePath::close_subpath(Some(&path));
+            CGMutablePath::close_subpath(Some(&path));
+        }
         Self {
             frame,
             edge,
@@ -267,7 +223,7 @@ define_class!(
             CGContext::set_line_width(Some(&context), 1.0);
             CGContext::add_path(Some(&context), Some(&outline.path));
             CGContext::stroke_path(Some(&context));
-            let alpha = (1.0 - outline.amount * 2.8).max(0.0);
+            let alpha = accent_opacity(outline.amount);
             let accent = NSColor::colorWithSRGBRed_green_blue_alpha(0.39, 0.40, 0.95, alpha);
             let point = outline.mark;
             let (width, height) = if outline.edge.vertical() { (3.0, 22.0) } else { (22.0, 3.0) };
@@ -721,45 +677,6 @@ pub(super) struct Panel {
     motion: Option<(Instant, bool)>,
 }
 
-#[derive(Default)]
-struct Spring {
-    position: f64,
-    velocity: f64,
-}
-
-impl Spring {
-    fn advance(&mut self, seconds: f64, opening: bool) -> bool {
-        let (target, period, damping) = if opening {
-            (1.0, 0.58, 0.72)
-        } else {
-            (0.0, 0.42, 0.80)
-        };
-        let angular = TAU / period;
-        let decay = damping * angular;
-        let swing = (angular * angular - decay * decay).sqrt();
-        let offset = self.position - target;
-        let (sin, cos) = (swing * seconds).sin_cos();
-        let envelope = (-decay * seconds).exp();
-        // Solve the damped spring from its current position and velocity so a
-        // delayed frame or a reversed hover does not restart the movement.
-        let wave = offset * cos + (self.velocity + decay * offset) / swing * sin;
-        self.velocity = envelope
-            * (self.velocity * cos
-                - (decay * self.velocity + angular * angular * offset) / swing * sin);
-        self.position = target + envelope * wave;
-        let settled = (self.position - target).abs() < 0.002 && self.velocity.abs() < 0.035;
-        if settled || (!opening && self.position <= 0.0) {
-            *self = Self {
-                position: target,
-                velocity: 0.0,
-            };
-            true
-        } else {
-            false
-        }
-    }
-}
-
 pub(super) fn reduce_motion() -> bool {
     NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceMotion()
 }
@@ -842,10 +759,7 @@ impl Panel {
 
     pub(super) fn render(&mut self, layout: Layout, data: &PopoverData) {
         self.motion = None;
-        self.spring = Spring {
-            position: if layout.card.is_some() { 1.0 } else { 0.0 },
-            velocity: 0.0,
-        };
+        self.spring = Spring::at_rest(layout.card.is_some());
         self.render_data(layout, data);
     }
 
@@ -911,9 +825,8 @@ impl Panel {
             let t = amount.min(1.0);
             let position = self.layout.card_toward_edge(card, 14.0 * (1.0 - t).powi(2));
             let origin = self.window_point(position.origin);
-            let fade = ((t - 0.16) / 0.64).clamp(0.0, 1.0);
             self.card.setFrameOrigin(origin);
-            self.card.setAlphaValue(fade * fade * (3.0 - 2.0 * fade));
+            self.card.setAlphaValue(card_opacity(t));
             // The path is in window coordinates, so offset the mask by the content origin.
             let bounds = self.view.bounds();
             self.card_mask.setFrame(rect(
@@ -1034,28 +947,5 @@ impl Drop for Panel {
     fn drop(&mut self) {
         self.native.orderOut(None);
         self.native.close();
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::Spring;
-
-    #[test]
-    fn retargeting_preserves_momentum() {
-        let mut spring = Spring::default();
-        assert!(!spring.advance(0.16, true));
-        let position = spring.position;
-        let velocity = spring.velocity;
-        assert!(position > 0.0 && velocity > 0.0);
-
-        assert!(!spring.advance(0.0, false));
-        assert_eq!(spring.position, position);
-        assert_eq!(spring.velocity, velocity);
-        assert!(!spring.advance(0.001, false));
-        assert!(spring.position > position);
-        assert!(spring.advance(1.0, false));
-        assert_eq!(spring.position, 0.0);
-        assert_eq!(spring.velocity, 0.0);
     }
 }
