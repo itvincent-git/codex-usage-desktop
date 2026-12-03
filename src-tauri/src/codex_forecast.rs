@@ -1,3 +1,4 @@
+use crate::http_diagnostics::{describe_json_error, describe_request_error};
 use crate::types::{CodexForecastAlert, CodexForecastPost, CodexQuotaForecastResponse};
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
@@ -22,8 +23,9 @@ struct Forecast {
 }
 
 fn parse(body: &str) -> Result<CodexQuotaForecastResponse, String> {
-    let response: Forecast = serde_json::from_str(body)
-        .map_err(|error| format!("Failed to parse forecast JSON: {error}"))?;
+    let response: Forecast = serde_json::from_str(body).map_err(|error| {
+        format!("Failed to parse forecast response: {}", describe_json_error(&error))
+    })?;
     Ok(CodexQuotaForecastResponse {
         updated_at: response.updated_at,
         last_reset_at: response.last_reset_at,
@@ -141,11 +143,16 @@ pub fn fetch(locale: &str) -> Result<CodexQuotaForecastResponse, String> {
         .get_or_fetch(locale, Instant::now(), || {
             let (mut result, delay) = request(FORECAST_URL, locale);
             if let Ok(data) = &mut result {
+                let started = Instant::now();
                 match request_feed(FEED_URL) {
                     Ok(feed) => attach_feed(data, feed),
                     Err(error) => {
                         data.evidence_stale = true;
-                        log::warn!("Failed to load reset signal feed: {error}");
+                        log::warn!(
+                            "Failed to load reset signal feed. elapsedMs={} error={}",
+                            started.elapsed().as_millis(),
+                            describe_request_error(error)
+                        );
                     }
                 }
             }
@@ -179,13 +186,15 @@ fn request(url: &str, locale: &str) -> (Result<CodexQuotaForecastResponse, Strin
             .timeout(Duration::from_secs(6))
             .user_agent(USER_AGENT)
             .build()
-            .map_err(|error| format!("Failed to build forecast HTTP client: {error}"))?;
+            .map_err(|error| {
+                format!("Failed to build forecast HTTP client: {}", describe_request_error(error))
+            })?;
         let response = client
             .get(url)
             .query(&[("locale", locale)])
             .header("Accept", "application/json")
             .send()
-            .map_err(|error| format!("Forecast request failed: {error}"))?;
+            .map_err(|error| format!("Forecast request failed: {}", describe_request_error(error)))?;
         let status = response.status();
         if status == reqwest::StatusCode::TOO_MANY_REQUESTS {
             delay = retry_delay(
@@ -199,13 +208,20 @@ fn request(url: &str, locale: &str) -> (Result<CodexQuotaForecastResponse, Strin
         if !status.is_success() {
             return Err(format!("Forecast endpoint returned status {status}"));
         }
-        let body = response
-            .text()
-            .map_err(|error| format!("Failed to read forecast response: {error}"))?;
+        let body = response.text().map_err(|error| {
+            format!(
+                "Failed to read forecast response. status={} error={}",
+                status.as_u16(),
+                describe_request_error(error)
+            )
+        })?;
         parse(&body)
     })();
     if let Err(error) = &result {
-        log::warn!("{error}");
+        log::warn!(
+            "Failed to fetch Codex Reset forecast. locale={locale} elapsedMs={} error={error}",
+            started.elapsed().as_millis()
+        );
     }
     (result, delay)
 }

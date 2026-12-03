@@ -469,6 +469,7 @@ dependencies = [
  "dirs 7.0.0",
  "iana-time-zone",
  "log",
+ "native-tls",
  "objc2",
  "objc2-app-kit",
  "objc2-core-foundation",

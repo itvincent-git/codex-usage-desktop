@@ -3,6 +3,7 @@ use crate::codex_auth::parse_codex_auth;
 use crate::codex_auth::CodexAuth;
 use crate::{
     codex_environment::{selected_codex_environment, CodexEnvironment, CodexRuntime},
+    http_diagnostics::describe_request_error,
     types::{
         CodexCredits, CodexLimitWindow, CodexLimitsResponse, CodexResetCredit,
         CodexWindowActivationResponse, CodexWindowActivationStatus,
@@ -559,8 +560,7 @@ fn fetch_oauth_usage(auth: &CodexAuth) -> Result<OAuthUsageResponse, String> {
         request = request.header("ChatGPT-Account-Id", account_id);
     }
 
-    let response = send_account_request(request, auth, "limits")?;
-    response.json::<OAuthUsageResponse>().map_err(|_| "accountResponseInvalid".into())
+    read_account_json(send_account_request(request, auth, "limits")?, "limits")
 }
 
 pub(crate) fn auth_cache_key(auth: &CodexAuth) -> String {
@@ -576,41 +576,78 @@ pub(crate) fn account_endpoint(url: &str) -> String {
     url.to_owned()
 }
 
-pub(crate) fn send_account_request(request: reqwest::blocking::RequestBuilder, auth: &CodexAuth, endpoint: &str) -> Result<reqwest::blocking::Response, String> {
+pub(crate) fn send_account_request(
+    request: reqwest::blocking::RequestBuilder,
+    auth: &CodexAuth,
+    endpoint: &str,
+) -> Result<reqwest::blocking::Response, String> {
     let key = format!("{}:{endpoint}", auth_cache_key(auth));
     let cooldowns = HTTP_COOLDOWNS.get_or_init(Default::default);
-    if cooldowns.lock().unwrap().get(&key).is_some_and(|until| *until > Instant::now()) {
+    if cooldowns
+        .lock()
+        .unwrap()
+        .get(&key)
+        .is_some_and(|until| *until > Instant::now())
+    {
         return Err("accountRateLimited".into());
     }
     let started = Instant::now();
     let response = request.send().map_err(|error| {
-        log_account_network_error(endpoint, started.elapsed(), error);
+        log::warn!(
+            "ChatGPT {endpoint} request failed. phase=send elapsedMs={} error={}",
+            started.elapsed().as_millis(),
+            describe_request_error(error)
+        );
         "accountNetworkError"
     })?;
     let status = response.status();
+    if status.is_success() {
+        return Ok(response);
+    }
+    let elapsed_ms = started.elapsed().as_millis();
     if status.as_u16() == 429 {
-        let retry = response.headers().get("Retry-After").and_then(|h| h.to_str().ok()).and_then(|s| s.parse::<u64>().ok().or_else(|| chrono::DateTime::parse_from_rfc2822(s).ok().map(|d| (d.timestamp() - Utc::now().timestamp()).max(1) as u64))).unwrap_or(300);
-        cooldowns.lock().unwrap().insert(key, Instant::now() + Duration::from_secs(retry.min(86400 * 365)));
+        let retry = response
+            .headers()
+            .get("Retry-After")
+            .and_then(|header| header.to_str().ok())
+            .and_then(|value| {
+                value.parse::<u64>().ok().or_else(|| {
+                    chrono::DateTime::parse_from_rfc2822(value)
+                        .ok()
+                        .map(|date| (date.timestamp() - Utc::now().timestamp()).max(1) as u64)
+                })
+            })
+            .unwrap_or(300)
+            .min(86400 * 365);
+        cooldowns
+            .lock()
+            .unwrap()
+            .insert(key, Instant::now() + Duration::from_secs(retry));
+        log::warn!("ChatGPT {endpoint} request failed. phase=response status=429 elapsedMs={elapsed_ms} retryAfterSecs={retry}");
         return Err("accountRateLimited".into());
     }
-    if status.as_u16() == 401 { return Err("accountUnauthorized".into()); }
-    if !status.is_success() { return Err(format!("accountHttpError:{}", status.as_u16())); }
-    Ok(response)
+    let status = status.as_u16();
+    log::warn!("ChatGPT {endpoint} request failed. phase=response status={status} elapsedMs={elapsed_ms}");
+    if status == 401 {
+        return Err("accountUnauthorized".into());
+    }
+    Err(format!("accountHttpError:{status}"))
 }
 
-fn log_account_network_error(endpoint: &str, elapsed: Duration, error: reqwest::Error) {
-    // Keep transport causes (DNS, proxy, TLS, timeout) without logging request URLs or credentials.
-    let error = error.without_url();
-    let mut details = error.to_string();
-    let mut source = std::error::Error::source(&error);
-    while let Some(cause) = source {
-        details.push_str(&format!(": {cause}"));
-        source = cause.source();
-    }
-    log::warn!(
-        "ChatGPT {endpoint} request failed after {elapsed:?} (timeout={}, connect={}, request={}, builder={}): {details}",
-        error.is_timeout(), error.is_connect(), error.is_request(), error.is_builder()
-    );
+fn read_account_json<T: serde::de::DeserializeOwned>(
+    response: reqwest::blocking::Response,
+    endpoint: &str,
+) -> Result<T, String> {
+    let status = response.status().as_u16();
+    let started = Instant::now();
+    response.json().map_err(|error| {
+        log::warn!(
+            "ChatGPT {endpoint} response read failed. phase=body status={status} elapsedMs={} error={}",
+            started.elapsed().as_millis(),
+            describe_request_error(error)
+        );
+        "accountResponseInvalid".into()
+    })
 }
 
 /// Each endpoint uses the same credential snapshot and reports its own failure.
@@ -620,7 +657,7 @@ pub(crate) fn fetch_account_parts(auth: &CodexAuth) -> (CodexLimitsResponse, Has
     let (account, mut membership_level) = decode_jwt_info(&auth.access_token);
     let mut response = match fetch_oauth_usage(auth).and_then(|usage| {
         membership_level = usage.plan_type.clone().filter(|plan| !plan.trim().is_empty()).or(membership_level.take());
-        make_oauth_snapshot(usage, Err("accountResponseUnavailable".into()))
+        parse_oauth_limits(usage)
     }) {
         Ok(limits) => make_response(limits, AccountSnapshot { account, membership_level, subscription }),
         Err(e) => {
@@ -664,8 +701,10 @@ fn fetch_oauth_reset_credits_uncached(
         request = request.header("ChatGPT-Account-Id", account_id);
     }
 
-    let response = send_account_request(request, auth, "resetCredits")?;
-    let details = response.json::<OAuthResetCreditsResponse>().map_err(|_| "accountResponseInvalid")?;
+    let details: OAuthResetCreditsResponse = read_account_json(
+        send_account_request(request, auth, "resetCredits")?,
+        "resetCredits",
+    )?;
     Ok(OAuthResetCreditsSnapshot {
         available_count: details.available_count,
         credits: normalize_oauth_reset_credits(details.credits),
@@ -701,15 +740,12 @@ fn add_oauth_reset_credits(
     limits: &mut LimitsSnapshot,
     reset_credits: Result<OAuthResetCreditsSnapshot, String>,
 ) {
-    match reset_credits {
-        Ok(details) => {
-            limits.reset_credits_available_count = details
-                .available_count
-                .or(limits.reset_credits_available_count)
-                .or_else(|| Some(details.credits.len() as i64));
-            limits.reset_credits = Some(details.credits);
-        }
-        Err(error) => log::warn!("Codex reset credit details unavailable: {error}"),
+    if let Ok(details) = reset_credits {
+        limits.reset_credits_available_count = details
+            .available_count
+            .or(limits.reset_credits_available_count)
+            .or_else(|| Some(details.credits.len() as i64));
+        limits.reset_credits = Some(details.credits);
     }
 }
 
@@ -876,8 +912,7 @@ fn fetch_subscription_info(auth: &CodexAuth) -> Result<SubscriptionInfo, String>
         request = request.header("ChatGPT-Account-Id", account_id);
     }
 
-    let response = send_account_request(request, auth, "subscription")?;
-    let value = response.json::<Value>().map_err(|_| "accountResponseInvalid")?;
+    let value = read_account_json(send_account_request(request, auth, "subscription")?, "subscription")?;
     if subscription_account_value(&value, auth.account_id.as_deref()).is_none() { return Err("accountWorkspaceMissing".into()); }
     Ok(parse_subscription_info(&value, auth.account_id.as_deref()))
 }

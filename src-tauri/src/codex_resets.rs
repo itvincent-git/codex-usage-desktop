@@ -1,3 +1,4 @@
+use crate::http_diagnostics::{describe_json_error, describe_request_error};
 use crate::types::{CodexResetAnnouncement, CodexResetSource};
 use chrono::{DateTime, Duration as ChronoDuration, Utc};
 use serde::Deserialize;
@@ -115,12 +116,16 @@ fn request(url: &str) -> (Result<Vec<CodexResetAnnouncement>, String>, Duration)
             .timeout(Duration::from_secs(6))
             .user_agent(USER_AGENT)
             .build()
-            .map_err(|error| format!("Failed to build Codex Reset HTTP client: {error}"))?;
+            .map_err(|error| {
+                format!("Failed to build Codex Reset HTTP client: {}", describe_request_error(error))
+            })?;
         let response = client
             .get(url)
             .header("Accept", "application/json")
             .send()
-            .map_err(|error| format!("Codex Reset timeline request failed: {error}"))?;
+            .map_err(|error| {
+                format!("Codex Reset timeline request failed: {}", describe_request_error(error))
+            })?;
         let status = response.status();
         if status == reqwest::StatusCode::TOO_MANY_REQUESTS {
             delay = retry_delay(
@@ -134,9 +139,13 @@ fn request(url: &str) -> (Result<Vec<CodexResetAnnouncement>, String>, Duration)
         if !status.is_success() {
             return Err(format!("Codex Reset timeline returned status {status}"));
         }
-        let body = response
-            .text()
-            .map_err(|error| format!("Failed to read Codex Reset timeline: {error}"))?;
+        let body = response.text().map_err(|error| {
+            format!(
+                "Failed to read Codex Reset timeline. status={} error={}",
+                status.as_u16(),
+                describe_request_error(error)
+            )
+        })?;
         parse_timeline(&body)
     })();
     match &result {
@@ -154,8 +163,9 @@ fn request(url: &str) -> (Result<Vec<CodexResetAnnouncement>, String>, Duration)
 }
 
 fn parse_timeline(body: &str) -> Result<Vec<CodexResetAnnouncement>, String> {
-    let timeline: Timeline = serde_json::from_str(body)
-        .map_err(|error| format!("Failed to parse Codex Reset timeline JSON: {error}"))?;
+    let timeline: Timeline = serde_json::from_str(body).map_err(|error| {
+        format!("Failed to parse Codex Reset timeline: {}", describe_json_error(&error))
+    })?;
     let mut resets = Vec::new();
     for event in timeline.events {
         let reset_type = match event.group.as_str() {

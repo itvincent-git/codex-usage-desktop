@@ -10,6 +10,7 @@ mod codex_resets;
 mod date;
 mod db;
 mod exporter;
+mod http_diagnostics;
 mod overview;
 mod pricing;
 mod project_sessions;
