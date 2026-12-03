@@ -33,17 +33,15 @@ Monitor:
 - Available reset credits
 - Quota-reset forecasts when available
 
-You can also show limit information directly in the **macOS menu bar or Windows system tray**, with customizable text and countdown units, so you don't need to keep the dashboard open.
+On macOS, show remaining quota, reset countdowns, today's tokens, and estimated cost in the **menu bar**. On Windows, hover over the **system tray icon** for the quota summary. You can customize the display and countdown units.
 
 Live limits use your existing local Codex login.
 
-![Codex quota and reset countdowns in the macOS menu bar](docs/menubar.jpg)
+On either platform, **right-click** the icon to open a panel with quota progress, reset times, today's tokens, and estimated cost. From the panel, you can open the main window or quit the app.
 
-The menu bar can also show today's token usage and estimated cost. On macOS, right-click the menu bar widget to open a compact panel with 5-hour and weekly quota progress, reset times, today's tokens, and estimated cost. You can open the main window or quit the app directly from this panel.
+![English demo showing Codex quota in the macOS menu bar and opening the usage panel with a right-click](docs/menu-bar-demo.gif)
 
-<img src="docs/menubar-menu.jpg" alt="macOS menu bar right-click panel with remaining quotas, reset times, and today's usage" width="436" />
-
-*Menu bar screenshots use illustrative account and usage data.*
+*Recorded on macOS with illustrative account and usage data.*
 
 ### Understand quota resets
 
