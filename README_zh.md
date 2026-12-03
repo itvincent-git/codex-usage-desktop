@@ -2,7 +2,7 @@
 
 从 macOS 菜单栏、Windows 系统托盘或 **贴边浮窗（Screen Edge）**，随时查看 Codex 还剩多少额度，以及 5 小时和每周额度何时重置。
 
-按模型、项目和会话追踪 Token 用量、预估成本和订阅额度消耗。多个 Codex 账号也可以放在一起比较剩余额度，然后一键切换。
+**按模型、项目和会话查看 Codex 订阅额度消耗**，也能追踪 Token 用量和预估成本。多个 Codex 账号也可以放在一起比较剩余额度，然后一键切换。
 
 **[下载 Windows x64 版](https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-windows-x64-setup.exe)** · **[下载 Mac 版（Apple 芯片）](https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-macos-arm64.dmg)** · **[下载 Mac 版（Intel）](https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-macos-x64.dmg)**
 
@@ -40,13 +40,19 @@
 
 ![Codex Usage Desktop 看板显示 5 小时与每周剩余额度、最近一次重置、可用的重置次数和重置预测](docs/dashboard.jpg)
 
-## 看清 Codex 订阅额度花在哪里
+## 按模型、项目和会话查看 Codex 订阅额度消耗
 
-![英文动图演示按模型、项目和会话查看 Codex 订阅额度消耗](docs/quota-usage-demo.gif)
+每周额度降得比预期快？从模型、项目和会话三个角度，查看各自消耗了多少 **5 小时额度和每周额度**。消耗量以对应额度的百分比显示。
 
-如果每周额度降得比预期快，可以先看看哪些模型和项目用得最多，再打开具体会话，了解当时做了什么。
+![英文动图放大模型总消耗、项目当天消耗和单个会话消耗，展示各自用掉的 5 小时与每周额度百分比](docs/quota-usage-demo.gif)
 
-### 追踪 Token、预估成本和订阅额度消耗
+- 在 **模型（Model）** 页比较所选时段内各模型的总额度消耗和每百万 Token 的额度消耗。
+- 在 **项目（Project）** 页点击一个项目并展开某一天，查看该项目当天消耗的额度，也可以继续打开当天的会话。
+- 在 **会话（Sessions）** 页打开一条会话，在详情顶部查看这次任务用掉的额度，以及观察到的剩余额度变化。
+
+额度消耗根据本地会话日志中的额度快照估算。模型归属使用仅包含单一模型的会话，多个会话并行时可能影响归属结果。动图使用示例用量数据。
+
+## Codex Token 用量和预估成本
 
 看板显示 Token 总量、输入、输出和缓存 Token、缓存命中率、预估成本和日均用量。你可以自定义日期范围，对比每日和每月趋势。
 
@@ -58,7 +64,7 @@
 - 月份
 - 会话
 
-当本地日志包含额度数据时，可以按 **模型、项目和会话** 查看估算消耗了多少 5 小时和每周订阅额度。美元成本则根据模型定价和 Token 数量单独估算。
+美元成本根据模型定价和 Token 数量估算。
 
 ### 对比不同项目的用量
 
@@ -69,12 +75,6 @@
 - 点击项目查看每天消耗了多少 5 小时和每周额度，也可以搜索按日期分组的会话并查看活动详情
 
 ![展示每日趋势、Token 构成与预估成本的项目用量分析仪表盘](docs/project-usage-detail.webp)
-
-### 对比不同模型的额度消耗
-
-查看所选时段内各模型对 5 小时和周额度的估算消耗，包括总消耗和每百万 Token 的消耗。这些估算来自仅使用单一模型的会话快照，同时进行的会话可能影响归属结果。
-
-![各模型对 5 小时和周额度的估算消耗](docs/model-quota-consumption.webp)
 
 ### 看懂每一段 Codex 会话
 

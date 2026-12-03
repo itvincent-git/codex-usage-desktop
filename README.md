@@ -2,7 +2,7 @@
 
 See your remaining Codex quota and when your 5-hour and weekly limits reset. Check from the macOS menu bar, the Windows system tray, or **Screen Edge** by hovering at the edge of your screen.
 
-Track token usage, estimated costs, and how much subscription quota you used by model, project, and session. Compare and switch between saved Codex accounts in the same desktop app.
+**See how much Codex subscription quota you used by model, project, and session.** Track tokens and estimated costs, and compare and switch between saved Codex accounts in the same app.
 
 **[Download for Windows x64](https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-windows-x64-setup.exe)** · **[Download for Mac (Apple Silicon)](https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-macos-arm64.dmg)** · **[Download for Mac (Intel)](https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-macos-x64.dmg)**
 
@@ -55,17 +55,23 @@ See:
 - Daily quota balance changes observed in session logs
 - Reset-credit details and expiration times when available
 
-## See where your Codex quota goes
+## Track Codex subscription quota by model, project, and session
 
-![English demo comparing Codex model quota, project usage, and session usage](docs/quota-usage-demo.gif)
+If your weekly quota drops faster than expected, check how much of your **5-hour and weekly quotas** each model, project, or session used. Usage is shown as a percentage of the corresponding quota.
 
-If your weekly quota drops faster than expected, check which models and projects used the most, then open a specific session to see where it went.
+![Demo zooming in on 5-hour and weekly quota percentages used by a model, a project on one day, and a single session](docs/quota-usage-demo.gif)
 
-![Codex Usage Desktop dashboard with token trends and estimated costs](docs/dashboard.jpg)
+- In **Model**, compare total quota used over the selected period and quota used per million tokens.
+- In **Project**, open a project and expand a day to see how much quota the project used that day. You can open the day’s sessions from there.
+- In **Sessions**, open an entry to see how much quota that task used and the observed change in remaining quota at the top of its details.
 
-### Track tokens, costs, and subscription quota
+Quota consumption is estimated from snapshots in local session logs. Model estimates use single-model sessions, and concurrent sessions can affect attribution. The demo uses sample data.
+
+## Track Codex tokens and estimated costs
 
 The dashboard shows total, input, output, and cached tokens, cache hit rate, estimated costs, and average daily usage. Choose a custom date range to compare daily and monthly trends.
+
+![Codex Usage Desktop dashboard with token trends and estimated costs](docs/dashboard.jpg)
 
 Break usage down by:
 
@@ -75,7 +81,7 @@ Break usage down by:
 - Month
 - Session
 
-See estimated subscription quota consumed by model, project, and session where local logs have quota data. The USD cost estimate uses model pricing and token counts.
+The USD cost estimate uses model pricing and token counts.
 
 ### Compare projects
 
@@ -88,12 +94,6 @@ In the Project view, you can:
 - Click a project to open detailed analytics and searchable sessions grouped by day. Check the 5-hour and weekly quota consumed on each day, then open a session to inspect its activity.
 
 ![Project usage dashboard with daily trends, token composition, and estimated costs](docs/project-usage-detail.webp)
-
-### Compare models
-
-For each model, see estimated 5-hour and weekly quota consumption over the selected period, both in total and per million tokens. These estimates come from single-model session snapshots and may be affected by concurrent sessions.
-
-![Estimated model quota consumption for 5-hour and weekly limits](docs/model-quota-consumption.webp)
 
 ### Understand individual Codex sessions
 
