@@ -1,88 +1,67 @@
-# Codex Usage Desktop — OpenAI Codex 用量追踪与额度监控
+# Codex Usage Desktop — OpenAI Codex 额度监控与用量追踪
 
-> **看清 Codex Token 用在哪里、额度还剩多少、何时重置——一个本地桌面应用就够了。**
+在 macOS 菜单栏或 Windows 系统托盘，随时查看 Codex 剩余额度，以及 5 小时和每周额度何时重置。也可以把鼠标移到屏幕边缘，展开 **贴边浮窗（Screen Edge）** 查看这些信息。
 
-**[下载 Windows x64 版](https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-windows-x64-setup.exe)** · **[Apple 芯片版](https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-macos-arm64.dmg)** · **[Intel Mac 版](https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-macos-x64.dmg)** · [English README](README.md) · [日本語](README_ja.md) · [繁體中文](README_zh-TW.md) · [한국어](README_ko.md) · [Deutsch](README_de.md)
+按模型、项目和会话追踪 Token 用量、预估成本和订阅额度消耗。多个 Codex 账号也可以放在一起比较剩余额度，然后一键切换。
 
-⭐ 如果 Codex Usage Desktop 对你有帮助，欢迎[为项目点亮 **Star**](https://github.com/itvincent-git/codex-usage-desktop)。
+**[下载 Windows x64 版](https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-windows-x64-setup.exe)** · **[下载 Mac 版（Apple 芯片）](https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-macos-arm64.dmg)** · **[下载 Mac 版（Intel）](https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-macos-x64.dmg)**
 
-## 不用再猜，Codex 额度去哪了
+⭐ 如果 Codex Usage Desktop 帮你看清了 Codex 用量，欢迎 **[在 GitHub 上给项目点个 Star](https://github.com/itvincent-git/codex-usage-desktop)**，支持项目继续维护。
 
-如果你每天都在使用 Codex，你可能也想知道：
+[安装指南](#安装与快速开始) · [Homebrew](#homebrew)
 
-- **我的 5 小时或周额度还剩多少？**
-- **额度什么时候重置？**
-- **哪个项目或会话消耗了最多 Token？**
-- **今天的用量和昨天相比怎么样？**
-- **哪些模型消耗的 Token 最多、预估成本最高？**
-- **每个模型消耗了多少 5 小时和周额度？**
-- **一段很长的 Codex 会话里，到底发生了什么？**
+[English](README.md) · [日本語](README_ja.md) · [繁體中文](README_zh-TW.md) · [한국어](README_ko.md) · [Deutsch](README_de.md)
 
-Codex Usage Desktop 将电脑上已有的 Codex 会话数据整理成清晰的原生看板，帮你回答这些问题。
+**无需 API Key，会话日志留在你的设备上。**
 
-**无需 API Key，无需额外注册账号，不上传会话日志。安装并打开即可。**
+## 查看 Codex 剩余额度和重置时间
 
-![Codex Usage Desktop 用量看板](docs/dashboard.jpg)
+![英文动图演示将鼠标移到屏幕边缘，展开贴边浮窗查看 Codex 剩余额度、重置时间和今日用量](docs/screen-edge-demo.gif)
 
-## 你可以做什么
+在 macOS 和 Windows 上，打开 **设置 → 贴边浮窗**。把鼠标移到屏幕边缘的指示条附近，面板就会展开，显示剩余额度、重置时间和今日用量。鼠标移开后，面板会自动收起。
 
-### 📊 一眼看清 Codex 用量
+### macOS 菜单栏与 Windows 系统托盘
 
-不用翻阅 JSONL 日志，就能了解自己的使用情况。
-
-查看：
-
-- Token 总量与预估成本
-- 输入、输出和缓存 Token 用量
-- 缓存命中率
-- 每日和每月趋势
-- 日均用量
-- 自定义日期范围
-
-快速判断用量是否在增长，以及 Token 都花在了哪里。
-
-### ⏱ 在触及上限前，掌握剩余额度
-
-工作时随时关注当前 Codex 额度。
-
-监控：
+工作时可以随时查看这些额度信息。
 
 - 实时 **5 小时额度**
-- **周度或月度额度**
+- **每周或每月额度**
 - 剩余额度
 - 重置时间与倒计时
 - 可用重置次数
 - 可用时的额度重置预测
 
-你还可以将额度信息直接显示在 **macOS 菜单栏或 Windows 系统托盘**，自定义显示文案和倒计时单位，不必一直打开看板。
+在 macOS 上，可以把剩余额度、重置倒计时、今日 Token 用量和预估成本直接显示在 **菜单栏**，并自定义显示内容和倒计时单位。在 Windows 上，把鼠标停在 **系统托盘图标** 上即可看到额度摘要。实时额度使用本机已有的 Codex 登录状态。
 
-实时额度使用本机已有的 Codex 登录状态。
+macOS 和 Windows 都支持**右键点击图标**打开用量面板。面板会显示 5 小时和每周额度进度、重置时间、今日 Token 用量和预估成本，也可以从这里打开主窗口或退出应用。
 
-![macOS 菜单栏中的 Codex 额度与重置倒计时](docs/menubar.jpg)
+![英文动图演示 macOS 菜单栏显示 Codex 剩余额度和重置倒计时，以及右键打开用量面板](docs/menu-bar-demo.gif)
 
-菜单栏还可以显示今日 Token 用量和预估成本。在 macOS 上，右键点击菜单栏组件，即可打开紧凑面板，查看 5 小时与每周额度进度、重置时间、今日 Token 用量和预估成本，也可以直接打开主窗口或退出应用。
+*动图录制于 macOS，使用示例账号和用量数据。*
 
-<img src="docs/menubar-menu.jpg" alt="macOS 菜单栏右键面板，显示剩余额度、重置时间和今日用量" width="436" />
+### 了解额度重置情况
 
-*菜单栏截图中的账户和用量均为示例数据。*
+在额度看板中，还可以查看以下信息。
 
-### 👤 多个 Codex 账号，集中查看、随时切换
+- 最近一次官方 Token 重置公告
+- 近期重置事件
+- 最近 30 天的重置公告记录
+- 会话日志中记录的每日剩余额度变化
+- 可用的重置次数详情和到期时间
 
-使用多个 Codex 账号？在一个页面看清各账号还剩多少额度、何时重置，方便决定接下来用哪个账号。
+## 看清 Codex 订阅额度花在哪里
 
-- 集中保存多个账号，并排对比剩余额度、重置时间和订阅状态
-- 后台自动更新各账号额度，不必来回切换登录才能查看
-- 一键切换到已保存的账号，省去每次重新登录的操作
+![英文动图演示按模型、项目和会话查看 Codex 订阅额度消耗](docs/quota-usage-demo.gif)
 
-切换后需重启相关 Codex 客户端以加载新账号。支持的版本与使用条件见[账号切换详情](docs/codex-accounts.md)。
+如果每周额度降得比预期快，可以先看看哪些模型和项目用得最多，再打开具体会话，了解当时做了什么。
 
-![已保存的 Codex 账号、剩余额度与订阅状态](docs/accounts.png)
+![Codex Usage Desktop 看板中的 Token 用量趋势和预估成本](docs/dashboard.jpg)
 
-*截图中的账号信息、订阅日期及用量均为示例数据。*
+### 追踪 Token、预估成本和订阅额度消耗
 
-### 🔍 找出 Token 消耗来源
+看板显示 Token 总量、输入、输出和缓存 Token、缓存命中率、预估成本和日均用量。你可以自定义日期范围，对比每日和每月趋势。
 
-按以下维度拆分用量：
+用量可以按以下维度查看。
 
 - 项目
 - 模型
@@ -90,23 +69,25 @@ Codex Usage Desktop 将电脑上已有的 Codex 会话数据整理成清晰的�
 - 月份
 - 会话
 
-看清**具体是哪个项目、模型或会话消耗了 Token**，了解用量背后的原因。
+当本地日志包含额度数据时，可以按 **模型、项目和会话** 查看估算消耗了多少 5 小时和每周订阅额度。美元成本则根据模型定价和 Token 数量单独估算。
 
-在项目视图中，你可以：
+### 对比不同项目的用量
 
 - 并排对比各项目的每日 Token 用量与预估成本趋势
 - 查看非缓存输入、缓存输入、输出及缓存命中率，通过条形图比较各项目的 Token 总量与预估成本
 - 按项目名称、最近使用时间、Token 用量（总量、输入、缓存或输出）或预估成本升序／降序排列
 - 通过名称和标识识别 Codex 项目，同时查看对应的目录路径
-- 点击项目打开详细分析，搜索按日期分组的会话，再打开具体会话查看活动详情
+- 点击项目查看每天消耗了多少 5 小时和每周额度，也可以搜索按日期分组的会话并查看活动详情
 
 ![展示每日趋势、Token 构成与预估成本的项目用量分析仪表盘](docs/project-usage-detail.webp)
+
+### 对比不同模型的额度消耗
 
 查看所选时段内各模型对 5 小时和周额度的估算消耗，包括总消耗和每百万 Token 的消耗。这些估算来自仅使用单一模型的会话快照，同时进行的会话可能影响归属结果。
 
 ![各模型对 5 小时和周额度的估算消耗](docs/model-quota-consumption.webp)
 
-### 💬 看懂每一段 Codex 会话
+### 看懂每一段 Codex 会话
 
 从汇总图表深入到具体会话，了解数字背后的活动。
 
@@ -134,68 +115,25 @@ Codex Usage Desktop 将电脑上已有的 Codex 会话数据整理成清晰的�
 
 该数值表示整个会话从 credits 余额中扣除的数量，不受当前所选日期范围限制，也不同于根据 Token 计算的美元估算费用。它可能包含赠送 credits 和余额调整；负数可能表示退款或调整。数据可能延迟或不完整，无法获取时显示 `—`，不代表零消耗；缓存值会带有标记，可点击**刷新会话 credits**请求更新。
 
-### 🔄 了解额度重置情况
+## 对比和切换多个 Codex 账号
 
-Codex 的额度规则与重置情况可能随时间变化。Codex Usage Desktop 帮你看清这些变化。
+![英文动图演示并排对比多个 Codex 账号的剩余额度和重置时间，再一键切换账号](docs/account-switching-demo.gif)
 
-查看：
+使用多个 Codex 账号？在一个页面看清各账号还剩多少额度、何时重置，方便决定接下来用哪个账号。
 
-- 最近一次官方 Token 重置公告
-- 近期重置事件
-- 最近 30 天的重置公告记录
-- 会话日志中观测到的每日剩余额度变化
-- 可用时的重置次数详情与到期时间
+- 集中保存多个账号，并排对比剩余额度、重置时间和订阅状态
+- 在后台刷新各账号额度，省去逐个登录查询的步骤
+- 一键切换到已保存的账号，省去每次重新登录的操作
 
-### 💻 适合日常常驻使用
+切换后需重启相关 Codex 客户端以加载新账号。支持的版本和使用条件见[账号切换说明](docs/codex-accounts.md)。
 
-Codex Usage Desktop 随时可用，尽量减少打扰：
+![已保存的 Codex 账号、剩余额度与订阅状态](docs/accounts.png)
 
-- 原生 macOS 与 Windows 应用
-- macOS 菜单栏 / Windows 系统托盘
-- 开机启动
-- 自动检查更新
-- English、简体中文、繁體中文、日本語、한국어和Deutsch
-- Windows WSL Codex 会话检测
-- 浅色与深色主题
+*动图和截图中的账号信息、订阅日期及用量均为示例数据。*
 
-### 📤 导出你的用量数据
+## 安装与快速开始
 
-需要在其他工具里分析或分享用量？
-
-将当前看板选定的时间范围导出为：
-
-- **Excel（`.xlsx`）**
-- **Markdown（`.md`）**
-
-## 默认保护隐私
-
-Codex 会话可能包含敏感的提示词、代码、命令和项目信息。
-
-Codex Usage Desktop 将这些数据留在你的电脑上。
-
-- 会话日志**只在本地读取**
-- 应用**绝不上传会话日志**
-- 无需 OpenAI 或 LiteLLM API Key
-- 无需注册 Codex Usage Desktop 账号
-- 聚合统计存储在本地 SQLite 数据库
-- 项目**免费开源**
-
-你的 Codex 数据始终属于你。实时额度及其他网络请求的详情见[隐私与网络访问](#隐私与网络访问)。
-
-## 零配置上手
-
-已经在使用 Codex CLI？那就可以开始探索用量了。
-
-1. 安装 Codex Usage Desktop。
-2. 打开应用。
-3. 已有的 Codex 会话会被自动检测并建立索引。
-4. 开始查看 Token、额度、项目、模型和会话。
-
-不用部署分析服务器，不用配置数据库，也不用粘贴 API Key。
-
-**安装即用。**
-
-## 安装
+<a name="安装"></a>
 
 ### Windows 10/11 x64
 
@@ -248,13 +186,40 @@ curl -fsSL https://raw.githubusercontent.com/itvincent-git/codex-usage-desktop/m
 
 脚本不会关闭或绕过 Gatekeeper。
 
-## 快速开始
+### 快速开始
 
 1. 正常使用 Codex CLI，确保 `~/.codex`（Windows 上为 `%USERPROFILE%\.codex`）下已有会话日志。
 2. 打开 Codex Usage Desktop，应用会扫描本地日志并建立本地 SQLite 索引。
-3. 选择时间范围，或打开模型、项目、按日、按月、会话页面探索用量。
+3. 在 **设置 → 贴边浮窗** 中开启屏幕边缘显示，也可以打开模型、项目、按日、按月或会话页面查看用量。
 
-查看实时账户额度需要本机 Codex CLI 已完成登录。如有需要，请先运行 `codex auth login`，然后刷新看板。
+打开应用即可查看本地用量，无需部署分析服务器或配置数据库。查看实时账号额度需要本机 Codex CLI 已完成登录。如有需要，请先运行 `codex login`，然后刷新看板。
+
+## 更多功能
+
+### 日常桌面使用
+
+- 原生 macOS 与 Windows 应用
+- 登录系统时自动启动
+- 自动检查更新
+- 支持简体中文、繁體中文、English、日本語、한국어和 Deutsch
+- 支持识别 Windows WSL 中的 Codex 会话
+- 浅色与深色主题
+
+### 导出用量数据
+
+可以将看板当前选定日期范围内的用量导出为 **Excel（`.xlsx`）** 或 **Markdown（`.md`）**，方便分享或进一步分析。
+
+## 默认保护隐私
+
+Codex 会话可能包含敏感的提示词、代码、命令和项目信息。Codex Usage Desktop 将这些数据留在你的电脑上。
+
+- 会话日志**只在本地读取**，应用**不会上传会话日志**
+- 无需 OpenAI 或 LiteLLM API Key
+- 无需注册 Codex Usage Desktop 账号
+- 聚合统计存储在本地 SQLite 数据库
+- 项目**免费开源**
+
+实时额度及其他网络请求的详情见[隐私与网络访问](#隐私与网络访问)。
 
 ## 隐私与网络访问
 
