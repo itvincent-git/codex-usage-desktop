@@ -2,7 +2,7 @@
 
 See your remaining Codex quota and when your 5-hour and weekly limits reset. Check from the macOS menu bar, the Windows system tray, or **Screen Edge** by hovering at the edge of your screen.
 
-**See how much Codex subscription quota you used by model, project, and session.** Track tokens and estimated costs, and compare and switch between saved Codex accounts in the same app.
+**See how much Codex subscription quota you used by model, project, and session.** Track token usage and estimated costs, compare remaining quota across saved accounts, and switch accounts in one click.
 
 **[Download for Windows x64](https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-windows-x64-setup.exe)** · **[Download for Mac (Apple Silicon)](https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-macos-arm64.dmg)** · **[Download for Mac (Intel)](https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-macos-x64.dmg)**
 
@@ -16,28 +16,13 @@ See your remaining Codex quota and when your 5-hour and weekly limits reset. Che
 
 ## Check your Codex quota and reset times
 
-![Screen Edge opens on hover to show remaining Codex quota, reset times, and today's usage](docs/screen-edge-demo.gif)
+The menu bar or system tray panel and Screen Edge share display settings. Both show the **remaining percentage and reset time for 5-hour, weekly, or monthly quotas**, as well as today’s token usage and estimated cost. You can open the main window or quit the app from either panel. Live quota checks use your existing local Codex login.
 
 On macOS and Windows, enable **Screen Edge** in **Settings → Screen Edge**. Hover near the indicator at the edge of your screen to see the quota panel. It folds back when you move away.
 
-### macOS menu bar and Windows system tray
+![Screen Edge opens on hover to show remaining Codex quota, reset times, and today's usage](docs/screen-edge-demo.gif)
 
-Keep your current Codex quota visible while you work.
-
-Monitor:
-
-- Live **5-hour limits**
-- **Weekly or monthly limits**
-- Remaining quota
-- Reset times and countdowns
-- Available reset credits
-- Quota-reset forecasts when available
-
-On macOS, show remaining quota, reset countdowns, today's tokens, and estimated cost in the **menu bar**. On Windows, hover over the **system tray icon** for the quota summary. You can customize the display and countdown units.
-
-Live limits use your existing local Codex login.
-
-On either platform, **right-click** the icon to open a panel with quota progress, reset times, today's tokens, and estimated cost. From the panel, you can open the main window or quit the app.
+Right-click the **macOS menu bar icon or Windows system tray icon** to open the panel. On macOS, you can display the quota summary directly in the menu bar and customize what it shows and which units the countdown uses. On Windows, hover over the system tray icon to see the quota summary.
 
 ![English demo showing Codex quota in the macOS menu bar and opening the usage panel with a right-click](docs/menu-bar-demo.gif)
 
@@ -45,15 +30,15 @@ On either platform, **right-click** the icon to open a panel with quota progress
 
 ### Understand quota resets
 
-Codex quota behavior can change over time. Codex Usage Desktop helps make those changes visible.
-
-See:
+The quota dashboard also shows the following.
 
 - Latest official token-reset announcement
 - Recent reset events
 - 30-day reset announcement history
 - Daily quota balance changes observed in session logs
-- Reset-credit details and expiration times when available
+- Available reset credits, expiration times, and quota-reset forecasts
+
+![Codex Usage Desktop dashboard showing remaining 5-hour and weekly quota, the latest reset, available reset credits, and the reset forecast status](docs/dashboard.jpg)
 
 ## Track Codex subscription quota by model, project, and session
 
@@ -71,9 +56,7 @@ Quota consumption is estimated from snapshots in local session logs. Model estim
 
 The dashboard shows total, input, output, and cached tokens, cache hit rate, estimated costs, and average daily usage. Choose a custom date range to compare daily and monthly trends.
 
-![Codex Usage Desktop dashboard with token trends and estimated costs](docs/dashboard.jpg)
-
-Break usage down by:
+Choose a view to break down your usage.
 
 - Project
 - Model
@@ -84,8 +67,6 @@ Break usage down by:
 The USD cost estimate uses model pricing and token counts.
 
 ### Compare projects
-
-In the Project view, you can:
 
 - Compare daily token and estimated cost trends side by side for each project
 - See non-cached input, cached input, output, and cache hit rate, with bars comparing token totals and estimated costs across projects
@@ -103,17 +84,11 @@ Search sessions by title, project, and model, then open any session to inspect i
 
 ![Session list with token usage, estimated costs, and quota consumption](docs/session-detail-list.jpg)
 
-Depending on what is recorded in the local logs, session views can show:
+Session views can show the following when your local logs contain the data.
 
-- Token and estimated cost usage
+- Token usage and estimated cost
 - Estimated 5-hour and weekly quota consumption
 - Remaining quota changes
-- Commands and tool activity
-- Web searches and results
-- Patch and diff activity
-- Long-running commands
-- Subagent hierarchy
-- Session replay timeline
 
 This makes it easier to understand both **what Codex did** and **how much usage that work consumed**.
 
@@ -125,7 +100,7 @@ These values report credits debited from the balance over the session's lifetime
 
 ## Compare and switch Codex accounts
 
-![English demo comparing remaining quota across saved Codex accounts and switching to another account](docs/account-switching-demo.gif)
+![English demo comparing remaining quota and reset times across saved Codex accounts, then switching accounts in one click](docs/account-switching-demo.gif)
 
 Use more than one Codex account? See which accounts have quota left and when their limits reset, then choose the account for your next session.
 
@@ -204,10 +179,7 @@ There is no analytics server or database to configure. Live account limits requi
 
 ### Built for daily desktop use
 
-Codex Usage Desktop is designed to stay out of your way:
-
 - Native macOS and Windows app
-- macOS menu bar / Windows system tray
 - Launch at login
 - Automatic update checks
 - English, 简体中文, 繁體中文, 日本語, 한국어, and Deutsch
@@ -216,12 +188,7 @@ Codex Usage Desktop is designed to stay out of your way:
 
 ### Export your usage data
 
-Need to analyze or share your usage elsewhere?
-
-Export the selected dashboard range to:
-
-- **Excel (`.xlsx`)**
-- **Markdown (`.md`)**
+Export usage for the selected dashboard date range as **Excel (`.xlsx`)** or **Markdown (`.md`)** to share or analyze elsewhere.
 
 ## Private by default
 
@@ -229,8 +196,7 @@ Your Codex sessions can contain sensitive prompts, code, commands, and project i
 
 Codex Usage Desktop keeps that data on your computer.
 
-- Session logs are **read locally**
-- Session logs are **never uploaded by the app**
+- The app **reads session logs locally** and **never uploads them**
 - No OpenAI or LiteLLM API key is required
 - No Codex Usage Desktop account is required
 - Aggregated statistics are stored in a local SQLite database
@@ -275,14 +241,6 @@ pnpm install
 pnpm tauri dev
 ```
 
-To repeatedly test the 5-hour window activation flow without consuming quota, start the debug build with:
-
-```bash
-CODEX_USAGE_DEBUG_WINDOW_ACTIVATION=1 pnpm tauri dev
-```
-
-In this mode, checking limits restores a simulated inactive window and starting it returns a simulated successful activation. The switch is ignored in release builds.
-
 Run the checks:
 
 ```bash
@@ -294,13 +252,3 @@ cd src-tauri && cargo test
 Packaged builds use `pnpm tauri build`.
 
 Rust builds use sccache through `.cargo/config.toml`, with incremental compilation disabled. Run `sccache --show-stats` to inspect cache hits. CI uses the GitHub Actions cache backend; local builds use the local disk cache.
-
-## Star History
-
-<a href="https://www.star-history.com/?repos=itvincent-git%2Fcodex-usage-desktop&type=date&legend=top-left">
- <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=itvincent-git/codex-usage-desktop&type=date&theme=dark&legend=top-left" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=itvincent-git/codex-usage-desktop&type=date&legend=top-left" />
-   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=itvincent-git/codex-usage-desktop&type=date&legend=top-left" />
- </picture>
-</a>
