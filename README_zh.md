@@ -38,13 +38,13 @@
 - 会话日志中记录的每日剩余额度变化
 - 可用的重置次数、到期时间和额度重置预测
 
+![Codex Usage Desktop 看板显示 5 小时与每周剩余额度、最近一次重置、可用的重置次数和重置预测](docs/dashboard.jpg)
+
 ## 看清 Codex 订阅额度花在哪里
 
 ![英文动图演示按模型、项目和会话查看 Codex 订阅额度消耗](docs/quota-usage-demo.gif)
 
 如果每周额度降得比预期快，可以先看看哪些模型和项目用得最多，再打开具体会话，了解当时做了什么。
-
-![Codex Usage Desktop 看板中的 Token 用量趋势和预估成本](docs/dashboard.jpg)
 
 ### 追踪 Token、预估成本和订阅额度消耗
 
