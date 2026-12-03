@@ -1,47 +1,26 @@
-# Codex Usage Desktop — OpenAI Codex Usage Tracker & Quota Monitor
+# Codex Usage Desktop — OpenAI Codex Quota Monitor & Usage Tracker
 
-> **Know where your Codex tokens go, how much quota you have left, and when your limits reset — all from one local desktop app.**
+See your remaining Codex quota and when your 5-hour and weekly limits reset. Check from the macOS menu bar, the Windows system tray, or **Screen Edge** by hovering at the edge of your screen.
 
-**[Download for Windows x64](https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-windows-x64-setup.exe)** · **[Apple Silicon](https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-macos-arm64.dmg)** · **[Intel Mac](https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-macos-x64.dmg)** · [简体中文](README_zh.md) · [日本語](README_ja.md) · [繁體中文](README_zh-TW.md) · [한국어](README_ko.md) · [Deutsch](README_de.md)
+Track token usage, estimated costs, and how much subscription quota you used by model, project, and session. Compare and switch between saved Codex accounts in the same desktop app.
 
-⭐ If Codex Usage Desktop is useful to you, consider giving the project a [**Star**](https://github.com/itvincent-git/codex-usage-desktop).
+**[Download for Windows x64](https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-windows-x64-setup.exe)** · **[Download for Mac (Apple Silicon)](https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-macos-arm64.dmg)** · **[Download for Mac (Intel)](https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-macos-x64.dmg)**
 
-## Stop guessing where your Codex quota went
+⭐ **[Star this project on GitHub](https://github.com/itvincent-git/codex-usage-desktop)** if it helps you keep track of your Codex usage. It’s a simple way to support the project.
 
-If you use Codex every day, you've probably wondered:
+[Installation guide](#install-and-quick-start) · [Homebrew](#homebrew)
 
-- **How much of my 5-hour or weekly limit is left?**
-- **When will my quota reset?**
-- **Which project or session used most of my tokens?**
-- **How much did I use today compared with yesterday?**
-- **Which models are consuming the most tokens and estimated cost?**
-- **How much 5-hour and weekly quota does each model consume?**
-- **What exactly happened inside a long Codex session?**
+[简体中文](README_zh.md) · [日本語](README_ja.md) · [繁體中文](README_zh-TW.md) · [한국어](README_ko.md) · [Deutsch](README_de.md)
 
-Codex Usage Desktop answers those questions by turning the Codex session data already on your computer into a clear native dashboard.
+**No API key required. Your session logs stay on your device.**
 
-**No API key. No separate account. No uploading your session logs. Just install and open.**
+## Check your Codex quota and reset times
 
-![Codex Usage Desktop dashboard](docs/dashboard.jpg)
+![Screen Edge opens on hover to show remaining Codex quota, reset times, and today's usage](docs/screen-edge-demo.gif)
 
-## What you can do
+On macOS and Windows, enable **Screen Edge** in **Settings → Screen Edge**. Hover near the indicator at the edge of your screen to see the quota panel. It folds back when you move away.
 
-### 📊 See your Codex usage at a glance
-
-Understand your usage without digging through JSONL logs.
-
-View:
-
-- Total tokens and estimated cost
-- Input, output, and cached token usage
-- Cache hit rate
-- Daily and monthly trends
-- Average daily usage
-- Custom date ranges
-
-Quickly see whether your Codex usage is increasing and where those tokens are going.
-
-### ⏱ Know your limits before you hit them
+### macOS menu bar and Windows system tray
 
 Keep your current Codex quota visible while you work.
 
@@ -66,21 +45,29 @@ The menu bar can also show today's token usage and estimated cost. On macOS, rig
 
 *Menu bar screenshots use illustrative account and usage data.*
 
-### 👤 Keep your Codex accounts in one place
+### Understand quota resets
 
-Use more than one Codex account? See which accounts have quota left and when their limits reset, then choose the account for your next session.
+Codex quota behavior can change over time. Codex Usage Desktop helps make those changes visible.
 
-- Save multiple accounts and compare their remaining quotas, reset times, and subscription status side by side
-- Keep account quotas up to date with background refresh, without switching logins to check each one
-- Switch to a saved account with one click, without signing in again each time
+See:
 
-Restart the related Codex client after switching to load the new account. See [account switching details](docs/codex-accounts.md) for supported versions and requirements.
+- Latest official token-reset announcement
+- Recent reset events
+- 30-day reset announcement history
+- Daily quota balance changes observed in session logs
+- Reset-credit details and expiration times when available
 
-![Saved Codex accounts with remaining quotas and subscription status](docs/accounts.png)
+## See where your Codex quota goes
 
-*Account identities, subscription dates, and usage values in this screenshot are illustrative.*
+![English demo comparing Codex model quota, project usage, and session usage](docs/quota-usage-demo.gif)
 
-### 🔍 Find what is using your tokens
+If your weekly quota drops faster than expected, check which models and projects used the most, then open a specific session to see where it went.
+
+![Codex Usage Desktop dashboard with token trends and estimated costs](docs/dashboard.jpg)
+
+### Track tokens, costs, and subscription quota
+
+The dashboard shows total, input, output, and cached tokens, cache hit rate, estimated costs, and average daily usage. Choose a custom date range to compare daily and monthly trends.
 
 Break usage down by:
 
@@ -90,7 +77,9 @@ Break usage down by:
 - Month
 - Session
 
-See **which project, model, or session consumed your tokens** and understand what drives your usage.
+See estimated subscription quota consumed by model, project, and session where local logs have quota data. The USD cost estimate uses model pricing and token counts.
+
+### Compare projects
 
 In the Project view, you can:
 
@@ -98,15 +87,17 @@ In the Project view, you can:
 - See non-cached input, cached input, output, and cache hit rate, with bars comparing token totals and estimated costs across projects
 - Sort by project name, recent activity, token usage (total, input, cached, or output), or estimated cost, in ascending or descending order
 - Recognize Codex projects by their names and badges while keeping directory paths visible
-- Click a project to open detailed analytics and searchable sessions grouped by day, then open a session to inspect its activity
+- Click a project to open detailed analytics and searchable sessions grouped by day. Check the 5-hour and weekly quota consumed on each day, then open a session to inspect its activity.
 
 ![Project usage dashboard with daily trends, token composition, and estimated costs](docs/project-usage-detail.webp)
+
+### Compare models
 
 For each model, see estimated 5-hour and weekly quota consumption over the selected period, both in total and per million tokens. These estimates come from single-model session snapshots and may be affected by concurrent sessions.
 
 ![Estimated model quota consumption for 5-hour and weekly limits](docs/model-quota-consumption.webp)
 
-### 💬 Understand individual Codex sessions
+### Understand individual Codex sessions
 
 Go beyond aggregate charts and inspect the sessions behind the numbers.
 
@@ -134,68 +125,25 @@ To see paid credits usage, enable **Show session credits debited** in Settings (
 
 These values report credits debited from the balance over the session's lifetime, rather than only the selected date range. They are separate from token-based estimated USD costs and may include promotional credits and balance adjustments; negative amounts can reflect refunds or adjustments. Data may be delayed or partial. Unavailable data appears as `—`, which does not mean zero; cached values are labeled, and **Refresh session credits** requests an update.
 
-### 🔄 Understand quota resets
+## Compare and switch Codex accounts
 
-Codex quota behavior can change over time. Codex Usage Desktop helps make those changes visible.
+![English demo comparing remaining quota across saved Codex accounts and switching to another account](docs/account-switching-demo.gif)
 
-See:
+Use more than one Codex account? See which accounts have quota left and when their limits reset, then choose the account for your next session.
 
-- Latest official token-reset announcement
-- Recent reset events
-- 30-day reset announcement history
-- Daily quota balance changes observed in session logs
-- Reset-credit details and expiration times when available
+- Save multiple accounts and compare their remaining quotas, reset times, and subscription status side by side
+- Keep account quotas up to date with background refresh, without switching logins to check each one
+- Switch to a saved account with one click, without signing in again each time
 
-### 💻 Built for daily desktop use
+Restart the related Codex client after switching to load the new account. See [account switching details](docs/codex-accounts.md) for supported versions and requirements.
 
-Codex Usage Desktop is designed to stay out of your way:
+![Saved Codex accounts with remaining quotas and subscription status](docs/accounts.png)
 
-- Native macOS and Windows app
-- macOS menu bar / Windows system tray
-- Launch at login
-- Automatic update checks
-- English, 简体中文, 繁體中文, 日本語, 한국어, and Deutsch
-- Windows WSL Codex session detection
-- Light and dark themes
+*Account identities, subscription dates, and usage values shown in the demos and screenshot are illustrative.*
 
-### 📤 Export your usage data
+## Install and quick start
 
-Need to analyze or share your usage elsewhere?
-
-Export the selected dashboard range to:
-
-- **Excel (`.xlsx`)**
-- **Markdown (`.md`)**
-
-## Private by default
-
-Your Codex sessions can contain sensitive prompts, code, commands, and project information.
-
-Codex Usage Desktop keeps that data on your computer.
-
-- Session logs are **read locally**
-- Session logs are **never uploaded by the app**
-- No OpenAI or LiteLLM API key is required
-- No Codex Usage Desktop account is required
-- Aggregated statistics are stored in a local SQLite database
-- The project is **free and open source**
-
-Your Codex data stays yours. See [Privacy and network access](#privacy-and-network-access) for details on live limits and other network requests.
-
-## Zero setup
-
-Already using Codex CLI? Then you're ready to explore your usage.
-
-1. Install Codex Usage Desktop.
-2. Open it.
-3. Your existing Codex sessions are detected and indexed automatically.
-4. Start exploring your tokens, limits, projects, models, and sessions.
-
-No analytics server to deploy. No database to configure. No API key to paste.
-
-**Just install and use it.**
-
-## Install
+<a name="install"></a>
 
 ### Windows 10/11 x64
 
@@ -248,13 +196,51 @@ curl -fsSL https://raw.githubusercontent.com/itvincent-git/codex-usage-desktop/m
 
 The script does not disable or bypass Gatekeeper.
 
-## Quick start
+### Quick start
 
 1. Use Codex CLI normally so session logs exist under `~/.codex` (or `%USERPROFILE%\.codex` on Windows).
 2. Open Codex Usage Desktop. It scans the local logs and builds a local SQLite index.
-3. Choose a time range or open the Model, Project, Daily, Monthly, or Sessions views to explore your usage.
+3. Enable **Settings → Screen Edge**, or open the Model, Project, Daily, Monthly, or Sessions views to explore your usage.
 
-Live account limits require an authenticated local Codex CLI session. If needed, run `codex auth login`, then refresh the dashboard.
+There is no analytics server or database to configure. Live account limits require an authenticated local Codex CLI session. If needed, run `codex login`, then refresh the dashboard.
+
+## More features
+
+### Built for daily desktop use
+
+Codex Usage Desktop is designed to stay out of your way:
+
+- Native macOS and Windows app
+- macOS menu bar / Windows system tray
+- Launch at login
+- Automatic update checks
+- English, 简体中文, 繁體中文, 日本語, 한국어, and Deutsch
+- Windows WSL Codex session detection
+- Light and dark themes
+
+### Export your usage data
+
+Need to analyze or share your usage elsewhere?
+
+Export the selected dashboard range to:
+
+- **Excel (`.xlsx`)**
+- **Markdown (`.md`)**
+
+## Private by default
+
+Your Codex sessions can contain sensitive prompts, code, commands, and project information.
+
+Codex Usage Desktop keeps that data on your computer.
+
+- Session logs are **read locally**
+- Session logs are **never uploaded by the app**
+- No OpenAI or LiteLLM API key is required
+- No Codex Usage Desktop account is required
+- Aggregated statistics are stored in a local SQLite database
+- The project is **free and open source**
+
+Your Codex data stays yours. See [Privacy and network access](#privacy-and-network-access) for details on live limits and other network requests.
 
 ## Privacy and network access
 
