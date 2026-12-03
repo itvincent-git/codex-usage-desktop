@@ -250,3 +250,13 @@ cd src-tauri && cargo test
 使用 `pnpm tauri build` 构建安装包。
 
 Rust 构建通过 `.cargo/config.toml` 使用 sccache，并关闭增量编译。运行 `sccache --show-stats` 查看缓存命中情况。CI 使用 GitHub Actions 缓存后端，本地构建使用本地磁盘缓存。
+
+## Star 历史
+
+<a href="https://www.star-history.com/?repos=itvincent-git%2Fcodex-usage-desktop&type=date&legend=top-left">
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=itvincent-git/codex-usage-desktop&type=date&theme=dark&legend=top-left" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=itvincent-git/codex-usage-desktop&type=date&legend=top-left" />
+   <img alt="GitHub Star 数量变化图表" src="https://api.star-history.com/chart?repos=itvincent-git/codex-usage-desktop&type=date&legend=top-left" />
+ </picture>
+</a>

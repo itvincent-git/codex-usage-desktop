@@ -1,88 +1,62 @@
-# Codex Usage Desktop — Nutzung und Kontingent von OpenAI Codex im Blick
+# Codex Usage Desktop — Kontingent und Nutzung von OpenAI Codex im Blick
 
-> **Sehen Sie, wohin Ihre Codex-Tokens fließen, wie viel Kontingent noch verfügbar ist und wann Ihre Limits zurückgesetzt werden – in einer lokalen Desktop-App.**
+Sehen Sie in der macOS-Menüleiste, im Windows-Infobereich oder am **Bildschirmrand (Screen Edge)** jederzeit, wie viel Codex-Kontingent noch übrig ist und wann das 5-Stunden- und Wochenkontingent zurückgesetzt werden.
 
-**[Download für Windows x64](https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-windows-x64-setup.exe)** · **[Apple Silicon](https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-macos-arm64.dmg)** · **[Intel Mac](https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-macos-x64.dmg)** · [English README](README.md) · [简体中文](README_zh.md) · [日本語](README_ja.md) · [繁體中文](README_zh-TW.md) · [한국어](README_ko.md)
+**Sehen Sie, wie viel Codex-Abokontingent jedes Modell, jedes Projekt und jede Sitzung verbraucht.** Sie können auch den Tokenverbrauch und die geschätzten Kosten verfolgen, die verbleibenden Kontingente mehrerer Codex-Konten direkt vergleichen und mit einem Klick zwischen Konten wechseln.
 
-⭐ Wenn Codex Usage Desktop für Sie hilfreich ist, geben Sie dem Projekt gerne einen [**Stern**](https://github.com/itvincent-git/codex-usage-desktop).
+**[Für Windows x64 herunterladen](https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-windows-x64-setup.exe)** · **[Für Mac mit Apple Silicon herunterladen](https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-macos-arm64.dmg)** · **[Für Mac mit Intel herunterladen](https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-macos-x64.dmg)**
 
-## Verstehen Sie Ihren Codex-Kontingentverbrauch
+⭐ Wenn Ihnen Codex Usage Desktop hilft, Ihre Codex-Nutzung zu verfolgen, **[geben Sie dem Projekt einen Stern auf GitHub](https://github.com/itvincent-git/codex-usage-desktop)**. So unterstützen Sie die Weiterentwicklung.
 
-Wenn Sie Codex täglich verwenden, haben Sie sich vielleicht schon gefragt:
+[Installationsanleitung](#installation-und-schnellstart) · [Homebrew](#homebrew)
 
-- **Wie viel von meinem 5-Stunden- oder Wochenlimit ist noch übrig?**
-- **Wann wird mein Kontingent zurückgesetzt?**
-- **Welches Projekt oder welche Sitzung hat die meisten Tokens verbraucht?**
-- **Wie hoch ist mein heutiger Verbrauch im Vergleich zu gestern?**
-- **Welche Modelle verursachen den höchsten Token-Verbrauch und die höchsten geschätzten Kosten?**
-- **Wie viel 5-Stunden- und Wochenkontingent verbraucht jedes Modell?**
-- **Was genau ist in einer langen Codex-Sitzung passiert?**
+[English](README.md) · [简体中文](README_zh.md) · [日本語](README_ja.md) · [繁體中文](README_zh-TW.md) · [한국어](README_ko.md)
 
-Codex Usage Desktop beantwortet diese Fragen mit einer übersichtlichen nativen Oberfläche, die die bereits auf Ihrem Computer vorhandenen Codex-Sitzungsdaten auswertet.
+**Kein API-Schlüssel erforderlich. Ihre Sitzungsprotokolle bleiben auf Ihrem Gerät.**
 
-**Kein API-Schlüssel. Kein zusätzliches Konto. Kein Hochladen Ihrer Sitzungsprotokolle. Einfach installieren und öffnen.**
+## Verbleibendes Codex-Kontingent und Zeiten bis zum Reset prüfen
 
-![Übersicht von Codex Usage Desktop](docs/dashboard.jpg)
+Das Kontextfenster der Menüleiste oder des Infobereichs und das Fenster am Bildschirmrand verwenden dieselben Anzeigeeinstellungen. Beide zeigen den **verbleibenden Anteil des 5-Stunden-, Wochen- oder Monatskontingents und den Zeitpunkt der Zurücksetzung** sowie den heutigen Tokenverbrauch und die geschätzten Kosten. Sie können dort auch das Hauptfenster öffnen oder die App beenden. Für die Abfrage des aktuellen Kontingents nutzt die App Ihre lokale Codex-Anmeldung.
 
-## Funktionen
+Die Anzeige am **Bildschirmrand (Screen Edge)** ist für macOS und Windows verfügbar. Aktivieren Sie sie unter **Einstellungen → Bildschirmrand**. Bewegen Sie den Mauszeiger zur Markierung am Bildschirmrand, um das Fenster zu öffnen. Sobald Sie den Zeiger wegbewegen, klappt es wieder zu.
 
-### 📊 Codex-Verbrauch auf einen Blick
+![Englische Demo der Anzeige am Bildschirmrand mit Restkontingent, Reset-Zeiten und heutigem Verbrauch](docs/screen-edge-demo.gif)
 
-Verstehen Sie Ihren Verbrauch, ohne JSONL-Protokolle durchsuchen zu müssen.
+In der **macOS-Menüleiste und im Windows-Infobereich** öffnen Sie das Fenster per Rechtsklick auf das Symbol. Auf dem Mac können Sie die Kontingentübersicht direkt in der Menüleiste anzeigen und Inhalt sowie Zeiteinheit des Countdowns anpassen. Unter Windows erscheint die Übersicht, wenn Sie den Mauszeiger über das Symbol halten.
 
-Angezeigt werden:
+![Englische Demo des Codex-Restkontingents und des Reset-Countdowns in der macOS-Menüleiste sowie des Fensters, das sich per Rechtsklick öffnet](docs/menu-bar-demo.gif)
 
-- Gesamte Tokens und geschätzte Kosten
-- Eingabe-, Ausgabe- und Cache-Tokens
-- Cache-Trefferquote
-- Tägliche und monatliche Verläufe
-- Durchschnittlicher Tagesverbrauch
-- Eigene Zeiträume
+*Die Demos wurden unter macOS mit Beispielkonten und Beispieldaten aufgenommen.*
 
-Erkennen Sie schnell, ob Ihr Codex-Verbrauch steigt und wohin die Tokens fließen.
+### Zurücksetzungen des Kontingents nachvollziehen
 
-### ⏱ Limits im Blick behalten
+Das Dashboard zeigt außerdem die folgenden Informationen.
 
-Behalten Sie Ihr aktuelles Codex-Kontingent während der Arbeit im Blick.
+- Neueste offizielle Ankündigung zur Zurücksetzung des Tokenkontingents
+- Kürzlich erfolgte Zurücksetzungen
+- Ankündigungen aus den letzten 30 Tagen
+- Tägliche Änderungen des Restkontingents, die in den Sitzungsprotokollen erfasst wurden
+- Verfügbare Reset-Guthaben, Ablaufzeiten und Prognose für die nächste Zurücksetzung
 
-Überwachen Sie:
+![Codex Usage Desktop zeigt das verbleibende 5-Stunden- und Wochenkontingent, die letzte Zurücksetzung, verfügbare Reset-Guthaben und die Prognose](docs/dashboard.jpg)
 
-- Aktuelle **5-Stunden-Limits**
-- **Wochen- oder Monatslimits**
-- Verbleibendes Kontingent
-- Zurücksetzungszeiten und Countdowns
-- Verfügbares Zurücksetzungsguthaben
-- Prognosen zu Kontingentzurücksetzungen, sofern verfügbar
+## Verbrauch des Codex-Abokontingents nach Modell, Projekt und Sitzung verfolgen
 
-Limit-Informationen können auch direkt in der **macOS-Menüleiste oder im Windows-Infobereich** angezeigt werden. Texte und Countdown-Einheiten sind anpassbar, sodass die Übersicht nicht ständig geöffnet bleiben muss.
+Sinkt Ihr Wochenkontingent schneller als erwartet? Prüfen Sie, wie viel des **5-Stunden- und Wochenkontingents** jedes Modell, jedes Projekt und jede Sitzung verbraucht hat. Die App zeigt den Verbrauch als Prozentsatz des jeweiligen Kontingents.
 
-Die aktuellen Limits werden über Ihre bestehende lokale Codex-Anmeldung abgerufen.
+![Englische Demo mit vergrößerten Verbrauchswerten für das 5-Stunden- und Wochenkontingent eines Modells, eines Projekts an einem Tag und einer einzelnen Sitzung](docs/quota-usage-demo.gif)
 
-![Codex-Kontingent und Zurücksetzungs-Countdowns in der macOS-Menüleiste](docs/menubar.jpg)
+- Unter **Modell (Model)** vergleichen Sie den gesamten Kontingentverbrauch der Modelle im ausgewählten Zeitraum sowie den Verbrauch pro Million Tokens.
+- Unter **Projekt (Project)** öffnen Sie ein Projekt und klappen einen Tag auf, um zu sehen, wie viel Kontingent das Projekt an diesem Tag verbraucht hat. Von dort aus können Sie auch die Sitzungen des Tages öffnen.
+- Unter **Sitzungen (Sessions)** öffnen Sie eine Sitzung. Oben in der Detailansicht sehen Sie, wie viel Kontingent die Aufgabe verbraucht hat und wie sich das beobachtete Restkontingent verändert hat.
 
-Die Menüleiste kann auch den heutigen Token-Verbrauch und die geschätzten Kosten anzeigen. Unter macOS öffnet ein Rechtsklick auf das Menüleisten-Widget ein kompaktes Fenster mit dem Fortschritt des 5-Stunden- und Wochenkontingents, Zurücksetzungszeiten, heutigen Tokens und geschätzten Kosten. Von dort können Sie das Hauptfenster öffnen oder die App beenden.
+Der Kontingentverbrauch wird anhand von Momentaufnahmen aus lokalen Sitzungsprotokollen geschätzt. Für die Zuordnung zu einzelnen Modellen werden Sitzungen mit nur einem Modell herangezogen. Parallel laufende Sitzungen können die Zuordnung beeinflussen. Die Demo verwendet Beispieldaten.
 
-<img src="docs/menubar-menu.jpg" alt="macOS-Menüleistenfenster mit verbleibendem Kontingent, Zurücksetzungszeiten und heutigem Verbrauch" width="436" />
+## Codex-Tokenverbrauch und geschätzte Kosten
 
-*Die Menüleisten-Screenshots enthalten beispielhafte Konto- und Verbrauchsdaten.*
+Das Dashboard zeigt die Gesamtzahl der Tokens, Eingabe-, Ausgabe- und Cache-Tokens, die Cache-Trefferrate, geschätzte Kosten und den durchschnittlichen Tagesverbrauch. Wählen Sie einen eigenen Zeitraum, um Tages- und Monatsverläufe zu vergleichen.
 
-### 👤 Codex-Konten zentral verwalten
-
-Nutzen Sie mehrere Codex-Konten? Sehen Sie die verbleibenden Kontingente und Zurücksetzungszeiten aller Konten und wählen Sie ein Konto für Ihre nächste Sitzung.
-
-- Mehrere Konten speichern und verbleibende Kontingente, Zurücksetzungszeiten und Abonnementstatus nebeneinander vergleichen
-- Kontingente im Hintergrund aktualisieren, ohne zwischen Anmeldungen wechseln zu müssen
-- Mit einem Klick zu einem gespeicherten Konto wechseln, ohne sich jedes Mal erneut anzumelden
-
-Starten Sie nach dem Wechsel den zugehörigen Codex-Client neu, um das neue Konto zu laden. Unterstützte Versionen und Voraussetzungen finden Sie in den [Details zum Kontowechsel](docs/codex-accounts.md).
-
-![Gespeicherte Codex-Konten mit verbleibenden Kontingenten und Abonnementstatus](docs/accounts.png)
-
-*Kontoinformationen, Abonnementdaten und Verbrauchswerte im Screenshot sind Beispieldaten.*
-
-### 🔍 Token-Verbrauch nachvollziehen
-
-Schlüsseln Sie den Verbrauch auf nach:
+Der Verbrauch lässt sich nach folgenden Kriterien aufschlüsseln.
 
 - Projekt
 - Modell
@@ -90,112 +64,57 @@ Schlüsseln Sie den Verbrauch auf nach:
 - Monat
 - Sitzung
 
-Erkennen Sie, **welches Projekt, Modell oder welche Sitzung Ihre Tokens verbraucht hat**, und verstehen Sie die Ursachen Ihres Verbrauchs.
+Die Kostenschätzung in US-Dollar basiert auf den Modellpreisen und der Anzahl der Tokens.
 
-In der Projektansicht können Sie:
+### Verbrauch verschiedener Projekte vergleichen
 
-- Tägliche Token- und Kostenverläufe je Projekt nebeneinander vergleichen
-- Eingaben ohne Cache, Eingaben aus dem Cache, Ausgaben und Cache-Trefferquoten sehen; Balken vergleichen Token-Summen und geschätzte Kosten über Projekte hinweg
-- Nach Projektname, letzter Aktivität, Token-Verbrauch (gesamt, Eingabe, Cache oder Ausgabe) oder geschätzten Kosten auf- oder absteigend sortieren
-- Codex-Projekte anhand von Namen und Kennzeichnungen erkennen, während Verzeichnispfade sichtbar bleiben
-- Ein Projekt anklicken, um detaillierte Analysen und durchsuchbare, nach Tagen gruppierte Sitzungen zu öffnen, und anschließend die Aktivität einer Sitzung untersuchen
+- Täglichen Tokenverbrauch und geschätzte Kosten je Projekt nebeneinander vergleichen
+- Nicht zwischengespeicherte und zwischengespeicherte Eingabe-Tokens, Ausgabe-Tokens und Cache-Trefferraten einsehen und Token-Gesamtsummen sowie geschätzte Kosten in Balkendiagrammen vergleichen
+- Nach Projektname, letzter Aktivität, Tokenverbrauch (gesamt, Eingabe, zwischengespeichert oder Ausgabe) oder geschätzten Kosten auf- oder absteigend sortieren
+- Codex-Projekte anhand von Namen und Kennzeichen erkennen und den jeweiligen Verzeichnispfad sehen
+- Ein Projekt öffnen, um den Verbrauch des 5-Stunden- und Wochenkontingents pro Tag zu prüfen, nach Tagen gruppierte Sitzungen zu durchsuchen und deren Aktivitäten im Detail anzusehen
 
-![Projektverbrauch mit täglichen Verläufen, Token-Zusammensetzung und geschätzten Kosten](docs/project-usage-detail.webp)
+![Übersicht über den Projektverbrauch mit Tagesverläufen, Token-Aufschlüsselung und geschätzten Kosten](docs/project-usage-detail.webp)
 
-Für jedes Modell sehen Sie den geschätzten Verbrauch des 5-Stunden- und Wochenkontingents im gewählten Zeitraum, sowohl insgesamt als auch pro Million Tokens. Diese Schätzungen basieren auf Sitzungsaufnahmen mit nur einem Modell und können durch parallele Sitzungen beeinflusst werden.
+### Einzelne Codex-Sitzungen nachvollziehen
 
-![Geschätzter Modellverbrauch des 5-Stunden- und Wochenkontingents](docs/model-quota-consumption.webp)
+Wechseln Sie von den zusammengefassten Diagrammen zu den einzelnen Sitzungen, um die Aktivitäten hinter den Zahlen zu sehen.
 
-### 💬 Einzelne Codex-Sitzungen verstehen
+Suchen Sie Sitzungen nach Titel, Projekt oder Modell und öffnen Sie eine Sitzung für weitere Details.
 
-Untersuchen Sie neben den zusammengefassten Diagrammen auch die einzelnen Sitzungen hinter den Zahlen.
+![Sitzungsliste mit Tokenverbrauch, geschätzten Kosten und Kontingentverbrauch](docs/session-detail-list.jpg)
 
-Suchen Sie nach Sitzungstitel, Projekt und Modell und öffnen Sie eine Sitzung, um deren Aktivität zu untersuchen.
+Je nachdem, was in den lokalen Protokollen steht, zeigt die Sitzungsansicht folgende Informationen.
 
-![Sitzungsliste mit Token-Verbrauch, geschätzten Kosten und Kontingentverbrauch](docs/session-detail-list.jpg)
+- Tokenverbrauch und geschätzte Kosten
+- Geschätzter Verbrauch des 5-Stunden- und Wochenkontingents
+- Änderungen des Restkontingents
 
-Je nach Inhalt der lokalen Protokolle können Sitzungsansichten Folgendes zeigen:
+So sehen Sie, **was Codex getan hat** und **wie viel Kontingent die Aufgabe verbraucht hat**.
 
-- Token-Verbrauch und geschätzte Kosten
-- Geschätzten Verbrauch des 5-Stunden- und Wochenkontingents
-- Änderungen des verbleibenden Kontingents
-- Befehle und Werkzeugaktivität
-- Websuchen und Ergebnisse
-- Patches und Dateiänderungen
-- Lange laufende Befehle
-- Unteragentenhierarchie
-- Zeitleiste zur Sitzungswiedergabe
-
-So verstehen Sie sowohl, **was Codex getan hat**, als auch, **wie viel Verbrauch dabei entstanden ist**.
-
-![Sitzungszeitleiste mit Befehlen, Werkzeugaktivität und Links zu JSONL-Rohdaten](docs/session-detail.jpg)
+![Zeitleiste einer Sitzung mit Befehlen, Werkzeugaktivitäten und Links zu den JSONL-Rohdaten](docs/session-detail.jpg)
 
 Um den Verbrauch bezahlter Credits zu sehen, aktivieren Sie in den Einstellungen **Abgebuchtes Sitzungsguthaben anzeigen** (standardmäßig deaktiviert). Die Sitzungsansicht (Sessions), die Sitzungsliste eines Projekts und die Sitzungsdetails zeigen dann **Guthabenabbuchungen · Sitzungssumme** neben den geschätzten Kosten an.
 
 Diese Werte geben die Guthabenabbuchungen für die gesamte Sitzung an, unabhängig vom ausgewählten Datumsbereich. Sie sind von den anhand der Token geschätzten Kosten in US-Dollar getrennt und können Aktionsguthaben sowie Guthabenkorrekturen enthalten. Negative Beträge können Erstattungen oder Korrekturen darstellen. Daten können verzögert oder unvollständig sein. Nicht verfügbare Daten erscheinen als `—`; das bedeutet nicht null Verbrauch. Werte aus dem Cache sind gekennzeichnet. Mit **Sitzungsguthaben aktualisieren** können Sie eine Aktualisierung anfordern.
 
-### 🔄 Kontingentzurücksetzungen verstehen
+## Mehrere Codex-Konten vergleichen und wechseln
 
-Das Verhalten der Codex-Kontingente kann sich ändern. Codex Usage Desktop macht diese Änderungen sichtbar.
+![Englische Demo zum Vergleichen von Restkontingenten und Reset-Zeiten mehrerer Codex-Konten und zum Wechseln zwischen Konten mit einem Klick](docs/account-switching-demo.gif)
 
-Angezeigt werden:
+Nutzen Sie mehrere Codex-Konten? Sehen Sie auf einer Seite, wie viel Kontingent pro Konto übrig ist und wann es zurückgesetzt wird, und wählen Sie das Konto für Ihre nächste Aufgabe.
 
-- Die neueste offizielle Ankündigung zur Token-Zurücksetzung
-- Kürzlich erfolgte Zurücksetzungen
-- Ankündigungsverlauf der letzten 30 Tage
-- Tägliche Änderungen des Kontingentstands aus Sitzungsprotokollen
-- Details zum Zurücksetzungsguthaben und dessen Ablaufzeiten, sofern verfügbar
+- Mehrere Konten speichern und Restkontingente, Reset-Zeiten und Abostatus nebeneinander vergleichen
+- Kontingente im Hintergrund aktualisieren, ohne sich bei jedem Konto einzeln anzumelden
+- Mit einem Klick zu einem gespeicherten Konto wechseln, ohne sich erneut anzumelden
 
-### 💻 Für den Desktop-Alltag entwickelt
+Starten Sie nach dem Wechsel die betreffenden Codex-Clients neu, damit sie das neue Konto laden. Unterstützte Versionen und Voraussetzungen finden Sie in der [Anleitung zum Kontowechsel](docs/codex-accounts.md).
 
-Codex Usage Desktop fügt sich in Ihren Arbeitsablauf ein:
+*Kontoinformationen, Abodaten und Verbrauchswerte in der Demo sind Beispieldaten.*
 
-- Native App für macOS und Windows
-- macOS-Menüleiste / Windows-Infobereich
-- Start bei der Anmeldung
-- Automatische Update-Prüfung
-- English, 简体中文, 繁體中文, 日本語, 한국어 und Deutsch
-- Erkennung von Codex-Sitzungen in Windows WSL
-- Helles und dunkles Design
+## Installation und Schnellstart
 
-### 📤 Verbrauchsdaten exportieren
-
-Sie möchten Ihren Verbrauch anderweitig analysieren oder teilen?
-
-Exportieren Sie den gewählten Übersichtszeitraum als:
-
-- **Excel (`.xlsx`)**
-- **Markdown (`.md`)**
-
-## Datenschutz als Standard
-
-Codex-Sitzungen können sensible Anweisungen, Code, Befehle und Projektinformationen enthalten.
-
-Codex Usage Desktop belässt diese Daten auf Ihrem Computer.
-
-- Sitzungsprotokolle werden **lokal gelesen**
-- Sitzungsprotokolle werden **niemals von der App hochgeladen**
-- Kein OpenAI- oder LiteLLM-API-Schlüssel erforderlich
-- Kein Codex-Usage-Desktop-Konto erforderlich
-- Zusammengefasste Statistiken werden in einer lokalen SQLite-Datenbank gespeichert
-- Das Projekt ist **kostenlos und Open Source**
-
-Ihre Codex-Daten bleiben bei Ihnen. Einzelheiten zu aktuellen Limits und weiteren Netzwerkanfragen finden Sie unter [Datenschutz und Netzwerkzugriff](#datenschutz-und-netzwerkzugriff).
-
-## Ohne Einrichtung starten
-
-Sie verwenden bereits Codex CLI? Dann können Sie Ihren Verbrauch sofort erkunden.
-
-1. Codex Usage Desktop installieren.
-2. App öffnen.
-3. Bestehende Codex-Sitzungen werden automatisch erkannt und indexiert.
-4. Tokens, Limits, Projekte, Modelle und Sitzungen erkunden.
-
-Kein Analyseserver muss bereitgestellt, keine Datenbank konfiguriert und kein API-Schlüssel eingefügt werden.
-
-**Einfach installieren und verwenden.**
-
-## Installation
+<a name="installation"></a>
 
 ### Windows 10/11 x64
 
@@ -248,19 +167,47 @@ curl -fsSL https://raw.githubusercontent.com/itvincent-git/codex-usage-desktop/m
 
 Das Skript deaktiviert oder umgeht Gatekeeper nicht.
 
-## Schnellstart
+### Schnellstart
 
-1. Verwenden Sie Codex CLI wie gewohnt, damit Sitzungsprotokolle unter `~/.codex` vorhanden sind (unter Windows: `%USERPROFILE%\.codex`).
-2. Öffnen Sie Codex Usage Desktop. Die App scannt lokale Protokolle und erstellt einen lokalen SQLite-Index.
-3. Wählen Sie einen Zeitraum oder öffnen Sie die Modell-, Projekt-, Tages-, Monats- oder Sitzungsansicht, um Ihren Verbrauch zu untersuchen.
+1. Verwenden Sie Codex CLI wie gewohnt, damit Sitzungsprotokolle unter `~/.codex` vorhanden sind (unter Windows in `%USERPROFILE%\.codex`).
+2. Öffnen Sie Codex Usage Desktop. Die App scannt die lokalen Protokolle und erstellt einen lokalen SQLite-Index.
+3. Aktivieren Sie die Anzeige unter **Einstellungen → Bildschirmrand** oder öffnen Sie die Modell-, Projekt-, Tages-, Monats- oder Sitzungsansicht, um Ihren Verbrauch zu prüfen.
 
-Aktuelle Kontolimits erfordern eine authentifizierte lokale Codex-CLI-Sitzung. Führen Sie bei Bedarf `codex auth login` aus und aktualisieren Sie anschließend die Übersicht.
+Öffnen Sie die App, um Ihre lokalen Verbrauchsdaten einzusehen. Sie brauchen dafür weder einen Analyseserver noch eine Datenbank einzurichten. Für aktuelle Kontolimits müssen Sie lokal bei Codex CLI angemeldet sein. Führen Sie bei Bedarf `codex login` aus und aktualisieren Sie anschließend die Übersicht.
+
+## Weitere Funktionen
+
+### Für den Desktop-Alltag
+
+- Native App für macOS und Windows
+- Automatischer Start bei der Systemanmeldung
+- Automatische Prüfung auf Updates
+- Verfügbar auf 简体中文, 繁體中文, English, 日本語, 한국어 und Deutsch
+- Erkennt Codex-Sitzungen in Windows WSL
+- Helles und dunkles Design
+
+### Verbrauchsdaten exportieren
+
+Exportieren Sie den im Dashboard ausgewählten Zeitraum als **Excel-Datei (`.xlsx`)** oder **Markdown-Datei (`.md`)**, um die Daten zu teilen oder weiter auszuwerten.
+
+## Datenschutz als Standard
+
+Codex-Sitzungen können sensible Prompts, Code, Befehle und Projektinformationen enthalten. Codex Usage Desktop belässt diese Daten auf Ihrem Computer.
+
+- Sitzungsprotokolle werden **nur lokal gelesen** und **von der App nicht hochgeladen**
+- Kein OpenAI- oder LiteLLM-API-Schlüssel erforderlich
+- Kein Codex-Usage-Desktop-Konto erforderlich
+- Zusammengefasste Statistiken werden in einer lokalen SQLite-Datenbank gespeichert
+- Das Projekt ist **kostenlos und Open Source**
+
+Einzelheiten zum Abruf aktueller Limits und zu anderen Netzwerkanfragen finden Sie unter [Datenschutz und Netzwerkzugriff](#datenschutz-und-netzwerkzugriff).
 
 ## Datenschutz und Netzwerkzugriff
 
 Der Inhalt Ihrer Codex-Sitzungen ist sensibel. Die App ist darauf ausgelegt, ihn auf Ihrem Gerät zu belassen:
 
-- Quelldateien unter `~/.codex` werden lokal gelesen und von der App niemals hochgeladen, geteilt oder verändert.
+- Sitzungsprotokolle unter `~/.codex` werden nur lokal gelesen. Die App lädt sie weder hoch noch teilt oder verändert sie.
+- Die Kontoverwaltung speichert private Zugangsdaten lokal im Klartext. Ein manueller Kontowechsel oder eine Aktualisierung der Zugangsdaten kann die Authentifizierungsdatei der ausgewählten Codex-Umgebung ändern. Sitzungsprotokolle und `config.toml` bleiben unverändert.
 - In der App muss kein OpenAI- oder LiteLLM-API-Schlüssel eingegeben oder gespeichert werden.
 - Zusammengefasste Verbrauchsdaten werden in einem SQLite-Cache im App-Datenverzeichnis des Betriebssystems gespeichert.
 - Aktuelle Limits werden direkt von ChatGPT über Ihre bestehende lokale Codex-Authentifizierung abgerufen; dabei werden keine Sitzungsprotokolle übertragen.
@@ -283,20 +230,14 @@ Der Inhalt Ihrer Codex-Sitzungen ist sensibel. Die App ist darauf ausgelegt, ihn
 
 ## Entwicklung
 
+Codex Usage Desktop verwendet React 19, Vite, Tauri v2 und eine native Verarbeitung der Nutzungsdaten in Rust.
+
 Installieren Sie Node.js `^24.15.0 || >=26.0.0`, `pnpm`, Rust, [sccache](https://github.com/mozilla/sccache#installation) (unter macOS mit `brew install sccache` oder mit `cargo install sccache --locked`) sowie die Tauri-v2-Systemabhängigkeiten und starten Sie anschließend die native Desktop-App:
 
 ```bash
 pnpm install
 pnpm tauri dev
 ```
-
-Um den Ablauf zum Aktivieren eines 5-Stunden-Zeitfensters ohne Kontingentverbrauch zu prüfen, starten Sie den Debug-Build mit:
-
-```bash
-CODEX_USAGE_DEBUG_WINDOW_ACTIVATION=1 pnpm tauri dev
-```
-
-In diesem Modus liefert die Limit-Prüfung ein simuliertes inaktives Zeitfenster; dessen Start liefert eine simulierte erfolgreiche Aktivierung. In Release-Builds wird der Schalter ignoriert.
 
 Prüfungen ausführen:
 
@@ -309,12 +250,6 @@ cd src-tauri && cargo test
 Installationspakete werden mit `pnpm tauri build` erstellt.
 
 Rust-Builds verwenden sccache über `.cargo/config.toml`; inkrementelle Kompilierung ist deaktiviert. Mit `sccache --show-stats` können Sie Cache-Treffer prüfen. CI verwendet das GitHub-Actions-Cache-Backend, lokale Builds den lokalen Festplatten-Cache.
-
-### Entwicklung der Release-Downloads
-
-Führen Sie `pnpm downloads:trend` aus, um die kumulierten Download-Zahlen der drei Installationsdateien auf GitHub Releases abzurufen. Das Skript speichert eine Momentaufnahme in `.release-downloads.json` im Repository-Hauptverzeichnis. Regelmäßige Aufrufe zeigen den Zuwachs zwischen den Aufnahmen. Der erste Aufruf legt nur einen Ausgangswert fest; frühere tägliche Downloads lassen sich nicht rekonstruieren. Setzen Sie `GITHUB_TOKEN` oder `GH_TOKEN`, wenn Sie ein höheres GitHub-API-Anfragelimit benötigen.
-
-Dies sind Download-Zahlen, keine Zahlen installierter Nutzer. Downloads des Windows-Installationsprogramms umfassen auch App-Updates.
 
 ## Sternverlauf
 

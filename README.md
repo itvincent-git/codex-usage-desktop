@@ -252,3 +252,13 @@ cd src-tauri && cargo test
 Packaged builds use `pnpm tauri build`.
 
 Rust builds use sccache through `.cargo/config.toml`, with incremental compilation disabled. Run `sccache --show-stats` to inspect cache hits. CI uses the GitHub Actions cache backend; local builds use the local disk cache.
+
+## Star History
+
+<a href="https://www.star-history.com/?repos=itvincent-git%2Fcodex-usage-desktop&type=date&legend=top-left">
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=itvincent-git/codex-usage-desktop&type=date&theme=dark&legend=top-left" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=itvincent-git/codex-usage-desktop&type=date&legend=top-left" />
+   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=itvincent-git/codex-usage-desktop&type=date&legend=top-left" />
+ </picture>
+</a>

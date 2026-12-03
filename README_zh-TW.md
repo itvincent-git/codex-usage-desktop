@@ -1,88 +1,62 @@
-# Codex Usage Desktop — OpenAI Codex 用量追蹤與額度監控
+# Codex Usage Desktop — OpenAI Codex 額度監控與用量追蹤
 
-> **看清 Codex Token 用在哪裡、額度還剩多少、何時重設，一個本機桌面應用程式就能掌握。**
+從 macOS 選單列、Windows 系統匣或 **貼邊浮窗（Screen Edge）**，隨時查看 Codex 的剩餘額度，以及 5 小時和每週額度何時重設。
 
-**[下載 Windows x64 版](https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-windows-x64-setup.exe)** · **[Apple 晶片版](https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-macos-arm64.dmg)** · **[Intel Mac 版](https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-macos-x64.dmg)** · [English README](README.md) · [简体中文](README_zh.md) · [日本語](README_ja.md) · [한국어](README_ko.md) · [Deutsch](README_de.md)
+**按模型、專案和工作階段查看 Codex 訂閱額度消耗**，也能追蹤 Token 用量與預估成本。你也可以並排比較多個 Codex 帳號的剩餘額度，再一鍵切換。
 
-⭐ 如果 Codex Usage Desktop 對你有幫助，歡迎[為專案加上 **Star**](https://github.com/itvincent-git/codex-usage-desktop)。
+**[下載 Windows x64 版](https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-windows-x64-setup.exe)** · **[下載 Mac 版（Apple 晶片）](https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-macos-arm64.dmg)** · **[下載 Mac 版（Intel）](https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-macos-x64.dmg)**
 
-## 不用再猜，Codex 額度去哪了
+⭐ 如果 Codex Usage Desktop 幫你掌握了 Codex 用量，歡迎 **[在 GitHub 上為專案加星標（Star）](https://github.com/itvincent-git/codex-usage-desktop)**，支持專案持續維護。
 
-如果你每天都在使用 Codex，你可能也想知道：
+[安裝指南](#安裝與快速開始) · [Homebrew](#homebrew)
 
-- **我的 5 小時或每週額度還剩多少？**
-- **額度什麼時候重設？**
-- **哪個專案或工作階段消耗了最多 Token？**
-- **今天的用量和昨天相比如何？**
-- **哪些模型消耗的 Token 最多、預估成本最高？**
-- **每個模型消耗了多少 5 小時和每週額度？**
-- **一段很長的 Codex 工作階段裡，到底發生了什麼？**
+[English](README.md) · [简体中文](README_zh.md) · [日本語](README_ja.md) · [한국어](README_ko.md) · [Deutsch](README_de.md)
 
-Codex Usage Desktop 將電腦上既有的 Codex 工作階段資料整理成清楚的原生儀表板，幫你回答這些問題。
+**無需 API 金鑰，工作階段日誌保留在你的裝置上。**
 
-**無需 API 金鑰，無需額外註冊帳號，不上傳工作階段日誌。安裝並開啟即可。**
+## 查看 Codex 剩餘額度與重設時間
 
-![Codex Usage Desktop 用量儀表板](docs/dashboard.jpg)
+選單列或系統匣的右鍵面板與貼邊浮窗共用顯示設定。兩者都能查看 **5 小時、每週或每月額度的剩餘百分比與重設時間**，以及今日 Token 用量與預估成本。你也可以從面板開啟主視窗或結束應用程式。即時額度使用本機既有的 Codex 登入狀態。
 
-## 你可以做什麼
+**貼邊浮窗（Screen Edge）** 支援 macOS 和 Windows。在 **設定 → 貼邊浮窗** 開啟後，將滑鼠游標移到螢幕邊緣的指示條旁即可展開面板，移開游標就會自動收合。
 
-### 📊 一眼看清 Codex 用量
+![英文動圖示範將游標移至螢幕邊緣，展開貼邊浮窗查看 Codex 剩餘額度、重設時間與今日用量](docs/screen-edge-demo.gif)
 
-不用翻閱 JSONL 日誌，就能了解自己的使用情況。
+在 **macOS 選單列與 Windows 系統匣**，對圖示按右鍵即可開啟面板。在 Mac 上，額度摘要可直接顯示在選單列，並可自訂顯示內容和倒數計時單位。在 Windows 上，將游標停在系統匣圖示上即可查看額度摘要。
 
-查看：
+![英文動圖示範在 macOS 選單列查看 Codex 剩餘額度和重設倒數，以及按右鍵開啟用量面板](docs/menu-bar-demo.gif)
 
-- Token 總量與預估成本
-- 輸入、輸出和快取 Token 用量
-- 快取命中率
-- 每日和每月趨勢
-- 每日平均用量
-- 自訂日期範圍
+*動圖錄製於 macOS，使用範例帳號及用量資料。*
 
-快速判斷用量是否增加，以及 Token 都花在哪裡。
+### 了解額度重設情況
 
-### ⏱ 在達到上限前，掌握剩餘額度
+額度儀表板也提供以下資訊。
 
-工作時隨時關注目前的 Codex 額度。
+- 最新一則官方 Token 重設公告
+- 近期重設事件
+- 最近 30 天的重設公告記錄
+- 工作階段日誌中記錄的每日剩餘額度變化
+- 可用的重設次數、到期時間與額度重設預測
 
-監控：
+![Codex Usage Desktop 儀表板顯示 5 小時與每週剩餘額度、最近一次重設、可用重設次數及重設預測](docs/dashboard.jpg)
 
-- 即時 **5 小時額度**
-- **每週或每月額度**
-- 剩餘額度
-- 重設時間與倒數計時
-- 可用重設次數
-- 有資料時的額度重設預測
+## 按模型、專案和工作階段查看 Codex 訂閱額度消耗
 
-你還可以將額度資訊直接顯示在 **macOS 選單列或 Windows 系統匣**，自訂顯示文字和倒數計時單位，不必一直開著儀表板。
+每週額度比預期用得更快？你可以查看各個模型、專案和工作階段分別消耗了多少 **5 小時額度與每週額度**。消耗量以各自對應的額度百分比呈現。
 
-即時額度使用本機既有的 Codex 登入狀態。
+![英文動圖放大模型總消耗、專案單日消耗和單一工作階段消耗，顯示各自用掉的 5 小時與每週額度百分比](docs/quota-usage-demo.gif)
 
-![macOS 選單列中的 Codex 額度與重設倒數計時](docs/menubar.jpg)
+- 在 **模型（Model）** 頁面比較所選時段中各模型消耗的總額度，以及每百萬 Token 消耗的額度。
+- 在 **專案（Project）** 頁面開啟專案並展開某一天，查看該專案當天消耗的額度，也可以繼續開啟當天的工作階段。
+- 在 **工作階段（Sessions）** 頁面開啟一筆記錄，於明細頂端查看這次任務消耗的額度，以及觀測到的剩餘額度變化。
 
-選單列也可以顯示今日 Token 用量與預估成本。在 macOS 上，以滑鼠右鍵點選選單列元件，即可開啟精簡面板，查看 5 小時與每週額度進度、重設時間、今日 Token 用量與預估成本，也可以直接開啟主視窗或結束應用程式。
+額度消耗根據本機工作階段日誌中的額度快照估算。模型用量歸屬以僅使用單一模型的工作階段為依據，同時執行多個工作階段可能影響結果。動圖使用範例用量資料。
 
-<img src="docs/menubar-menu.jpg" alt="macOS 選單列右鍵面板，顯示剩餘額度、重設時間與今日用量" width="436" />
+## Codex Token 用量與預估成本
 
-*選單列截圖中的帳戶與用量皆為範例資料。*
+儀表板顯示 Token 總量、輸入、輸出與快取 Token、快取命中率、預估成本和日均用量。你可以自訂日期範圍，比較每日和每月趨勢。
 
-### 👤 集中管理 Codex 帳號
-
-使用多個 Codex 帳號？在同一個頁面查看各帳號的剩餘額度與重設時間，方便選擇接下來要使用的帳號。
-
-- 儲存多個帳號，並排比較剩餘額度、重設時間與訂閱狀態
-- 在背景自動更新各帳號額度，無需切換登入即可查看
-- 一鍵切換至已儲存的帳號，省去每次重新登入的操作
-
-切換後需重新啟動相關 Codex 用戶端以載入新帳號。支援的版本與使用條件請參閱[帳號切換詳情](docs/codex-accounts.md)。
-
-![已儲存的 Codex 帳號、剩餘額度與訂閱狀態](docs/accounts.png)
-
-*截圖中的帳號資訊、訂閱日期及用量皆為範例資料。*
-
-### 🔍 找出 Token 消耗來源
-
-按以下維度查看用量：
+你可以依下列項目查看用量。
 
 - 專案
 - 模型
@@ -90,43 +64,33 @@ Codex Usage Desktop 將電腦上既有的 Codex 工作階段資料整理成清�
 - 月份
 - 工作階段
 
-看清**具體是哪個專案、模型或工作階段消耗了 Token**，了解用量背後的原因。
+美元成本依模型定價與 Token 數量估算。
 
-在專案檢視中，你可以：
+### 比較不同專案的用量
 
 - 並排比較各專案的每日 Token 用量與預估成本趨勢
-- 查看非快取輸入、快取輸入、輸出及快取命中率，透過長條圖比較各專案的 Token 總量與預估成本
-- 依專案名稱、最近使用時間、Token 用量（總量、輸入、快取或輸出）或預估成本升冪／降冪排列
-- 透過名稱和標記辨識 Codex 專案，同時查看對應的目錄路徑
-- 點選專案開啟詳細分析，搜尋依日期分組的工作階段，再開啟個別工作階段查看活動明細
+- 查看非快取輸入、快取輸入、輸出與快取命中率，透過長條圖比較各專案的 Token 總量與預估成本
+- 依專案名稱、最近使用時間、Token 用量（總量、輸入、快取或輸出）或預估成本遞增或遞減排序
+- 透過名稱和標記識別 Codex 專案，並查看對應的目錄路徑
+- 開啟專案以查看每天消耗了多少 5 小時和每週額度，也可以搜尋按日期分組的工作階段並查看活動明細
 
 ![顯示每日趨勢、Token 組成與預估成本的專案用量分析儀表板](docs/project-usage-detail.webp)
 
-查看所選期間內各模型對 5 小時和每週額度的預估消耗，包括總消耗和每百萬 Token 的消耗量。這些估算來自使用單一模型的工作階段快照，可能受到同時執行的其他工作階段影響。
+### 了解個別 Codex 工作階段
 
-![各模型對 5 小時和每週額度的預估消耗](docs/model-quota-consumption.webp)
+從彙總圖表深入到個別工作階段，了解數字背後的活動。
 
-### 💬 深入了解個別 Codex 工作階段
-
-從彙總圖表深入查看工作階段，了解數字背後的活動。
-
-依標題、專案和模型搜尋工作階段，再開啟任一工作階段查看其活動。
+可依標題、專案和模型搜尋工作階段，開啟即可查看明細。
 
 ![顯示 Token 用量、預估成本與額度消耗的工作階段清單](docs/session-detail-list.jpg)
 
-依本機日誌中記錄的內容，工作階段畫面可以顯示：
+依本機日誌實際記錄的內容，工作階段頁面可顯示以下資訊。
 
 - Token 用量與預估成本
-- 5 小時和每週額度的預估消耗
+- 5 小時與每週額度的預估消耗量
 - 剩餘額度變化
-- 指令與工具活動
-- 網頁搜尋與結果
-- 修補與程式碼差異
-- 長時間執行的指令
-- 子代理層級
-- 工作階段重播時間軸
 
-讓你更容易同時了解 **Codex 做了什麼**，以及**這些工作消耗了多少用量**。
+你可以了解 **Codex 做了什麼**，以及**這些工作消耗了多少用量**。
 
 ![包含指令、工具活動與原始 JSONL 連結的工作階段明細時間軸](docs/session-detail.jpg)
 
@@ -134,68 +98,23 @@ Codex Usage Desktop 將電腦上既有的 Codex 工作階段資料整理成清�
 
 此數值表示整個工作階段從 credits 餘額中扣除的數量，不受目前所選日期範圍限制，也不同於根據 Token 計算的美元估算費用。它可能包含贈送 credits 和餘額調整；負數可能表示退款或調整。資料可能延遲或不完整，無法取得時顯示 `—`，不代表零消耗；快取值會帶有標記，可點選**重新整理工作階段 credits**請求更新。
 
-### 🔄 了解額度重設情況
+## 比較與切換多個 Codex 帳號
 
-Codex 的額度機制可能隨時間改變。Codex Usage Desktop 幫你看清這些變化。
+![英文動圖示範並排比較多個 Codex 帳號的剩餘額度與重設時間，再一鍵切換帳號](docs/account-switching-demo.gif)
 
-查看：
+有多個 Codex 帳號？在同一頁查看各帳號還剩多少額度、何時重設，方便決定接下來要使用哪個帳號。
 
-- 最新官方 Token 重設公告
-- 近期重設事件
-- 過去 30 天的重設公告紀錄
-- 工作階段日誌中觀察到的每日剩餘額度變化
-- 有資料時的重設次數明細與到期時間
+- 集中儲存多個帳號，並排比較剩餘額度、重設時間和訂閱狀態
+- 在背景重新整理各帳號的額度，省去逐一登入查詢的步驟
+- 一鍵切換至已儲存的帳號，省去每次重新登入的操作
 
-### 💻 適合日常桌面使用
+切換後，請重新啟動相關的 Codex 用戶端以載入新帳號。支援的版本與使用條件請見[帳號切換說明](docs/codex-accounts.md)。
 
-Codex Usage Desktop 的設計讓你隨時掌握用量，同時減少對工作的干擾：
+*動圖中的帳號資訊、訂閱日期及用量均為範例資料。*
 
-- 原生 macOS 與 Windows 應用程式
-- macOS 選單列 / Windows 系統匣
-- 登入時自動啟動
-- 自動檢查更新
-- English、简体中文、繁體中文、日本語、한국어和Deutsch
-- 偵測 Windows WSL 中的 Codex 工作階段
-- 淺色與深色主題
+## 安裝與快速開始
 
-### 📤 匯出用量資料
-
-需要在其他工具中分析或分享用量嗎？
-
-將儀表板所選期間的資料匯出為：
-
-- **Excel（`.xlsx`）**
-- **Markdown（`.md`）**
-
-## 預設保護隱私
-
-你的 Codex 工作階段可能包含敏感的提示、程式碼、指令與專案資訊。
-
-Codex Usage Desktop 將這些資料保留在你的電腦上。
-
-- 工作階段日誌**在本機讀取**
-- 應用程式**絕不上傳工作階段日誌**
-- 無需 OpenAI 或 LiteLLM API 金鑰
-- 無需 Codex Usage Desktop 帳號
-- 彙總統計資料儲存在本機 SQLite 資料庫
-- 專案**免費且開放原始碼**
-
-你的 Codex 資料由你掌握。即時額度及其他網路請求的詳細說明，請參閱[隱私與網路存取](#隱私與網路存取)。
-
-## 無需設定
-
-已經在使用 Codex CLI？那就可以開始查看用量了。
-
-1. 安裝 Codex Usage Desktop。
-2. 開啟應用程式。
-3. 既有的 Codex 工作階段會自動被偵測並建立索引。
-4. 開始查看 Token、額度、專案、模型和工作階段。
-
-無需部署分析伺服器，無需設定資料庫，也無需貼上 API 金鑰。
-
-**安裝即可使用。**
-
-## 安裝
+<a name="安裝"></a>
 
 ### Windows 10/11 x64
 
@@ -248,19 +167,47 @@ curl -fsSL https://raw.githubusercontent.com/itvincent-git/codex-usage-desktop/m
 
 腳本不會停用或繞過 Gatekeeper。
 
-## 快速開始
+### 快速開始
 
-1. 正常使用 Codex CLI，確保 `~/.codex`（Windows 上為 `%USERPROFILE%\.codex`）下已有工作階段日誌。
+1. 正常使用 Codex CLI，確認 `~/.codex`（Windows 上是 `%USERPROFILE%\.codex`）下已有工作階段日誌。
 2. 開啟 Codex Usage Desktop，應用程式會掃描本機日誌並建立本機 SQLite 索引。
-3. 選擇時間範圍，或開啟模型、專案、每日、每月、工作階段頁面查看用量。
+3. 在 **設定 → 貼邊浮窗** 開啟螢幕邊緣顯示，也可以開啟模型、專案、按日、按月或工作階段頁面查看用量。
 
-查看即時帳號額度需要本機 Codex CLI 已完成驗證。如有需要，請先執行 `codex auth login`，然後重新整理儀表板。
+開啟應用程式即可查看本機用量，無需部署分析伺服器或設定資料庫。要查看即時帳號額度，請先登入本機的 Codex CLI。如有需要，請執行 `codex login`，再重新整理儀表板。
+
+## 更多功能
+
+### 日常桌面使用
+
+- macOS 與 Windows 原生應用程式
+- 登入系統時自動啟動
+- 自動檢查更新
+- 支援简体中文、繁體中文、English、日本語、한국어和 Deutsch
+- 支援辨識 Windows WSL 中的 Codex 工作階段
+- 淺色與深色主題
+
+### 匯出用量資料
+
+你可以將儀表板目前選取日期範圍內的用量匯出為 **Excel（`.xlsx`）** 或 **Markdown（`.md`）**，方便分享或進一步分析。
+
+## 預設保護隱私
+
+Codex 工作階段可能包含敏感的提示、程式碼、指令與專案資訊。Codex Usage Desktop 將這些資料保留在你的電腦上。
+
+- 工作階段日誌**只在本機讀取**，應用程式**不會上傳工作階段日誌**
+- 無需 OpenAI 或 LiteLLM API 金鑰
+- 無需註冊 Codex Usage Desktop 帳號
+- 彙總統計資料儲存在本機 SQLite 資料庫
+- 專案**免費且開放原始碼**
+
+即時額度及其他網路請求的詳細說明，請參閱[隱私與網路存取](#隱私與網路存取)。
 
 ## 隱私與網路存取
 
 Codex 工作階段內容可能包含敏感資訊，因此應用程式的設計將資料保留在你的裝置上：
 
 - `~/.codex` 下的來源檔案只在本機讀取，應用程式不會上傳、分享或修改這些檔案。
+- 帳號管理會在本機儲存私有明文憑證。手動切換帳號或更新憑證時，可能會更新所選 Codex 環境的驗證檔案。工作階段日誌與 `config.toml` 會維持原樣。
 - 無需在應用程式中輸入或儲存 OpenAI、LiteLLM API 金鑰。
 - 彙總後的用量資料儲存在作業系統應用程式資料目錄中的 SQLite 快取。
 - 即時額度會使用本機既有的 Codex 驗證資訊直接向 ChatGPT 查詢，應用程式不會隨請求傳送工作階段日誌。
@@ -292,14 +239,6 @@ pnpm install
 pnpm tauri dev
 ```
 
-若要反覆測試 5 小時額度視窗的啟用流程而不消耗額度，請使用以下方式啟動偵錯版本：
-
-```bash
-CODEX_USAGE_DEBUG_WINDOW_ACTIVATION=1 pnpm tauri dev
-```
-
-在此模式中，檢查額度會還原模擬的未啟用視窗，啟動視窗則會回傳模擬的成功啟用結果。正式發行版本會忽略此開關。
-
 執行檢查：
 
 ```bash
@@ -311,12 +250,6 @@ cd src-tauri && cargo test
 使用 `pnpm tauri build` 建置安裝包。
 
 Rust 建置透過 `.cargo/config.toml` 使用 sccache，並停用增量編譯。執行 `sccache --show-stats` 查看快取命中情況。CI 使用 GitHub Actions 快取後端，本機建置使用本機磁碟快取。
-
-### 查看 Release 下載趨勢
-
-執行 `pnpm downloads:trend`，腳本會讀取 GitHub Releases 中三個安裝包的累計下載次數，並將快照儲存在儲存庫根目錄的 `.release-downloads.json`。定期執行即可查看快照之間的下載增量。首次執行只建立基準，無法還原先前的每日下載量。需要更高的 GitHub API 請求額度時，可設定 `GITHUB_TOKEN` 或 `GH_TOKEN`。
-
-這些數字是下載次數，而非安裝人數。Windows 安裝包也用於應用程式更新，因此下載次數包含更新。
 
 ## Star 歷史
 
