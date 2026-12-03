@@ -135,9 +135,7 @@ Use more than one Codex account? See which accounts have quota left and when the
 
 Restart the related Codex client after switching to load the new account. See [account switching details](docs/codex-accounts.md) for supported versions and requirements.
 
-![Saved Codex accounts with remaining quotas and subscription status](docs/accounts.png)
-
-*Account identities, subscription dates, and usage values shown in the demos and screenshot are illustrative.*
+*Account identities, subscription dates, and usage values shown in the demo are illustrative.*
 
 ## Install and quick start
 
