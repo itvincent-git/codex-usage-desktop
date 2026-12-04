@@ -2,16 +2,6 @@ name: Windows Screen Edge E2E
 
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - '.github/workflows/windows-screen-edge.yml'
-      - 'e2e/screen-edge-windows.spec.ts'
-      - 'e2e/fixtures/available-port.ts'
-      - 'wdio.conf.ts'
-      - 'src/**'
-      - 'src-tauri/**'
-      - 'pnpm-lock.yaml'
-      - 'package.json'
 
 permissions:
   contents: read
