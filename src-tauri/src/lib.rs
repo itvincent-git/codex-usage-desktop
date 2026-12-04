@@ -24,6 +24,7 @@ mod session_replay;
 mod tray_popover;
 mod types;
 mod update_analytics;
+mod update_checks;
 mod usage_diagnostics;
 
 use std::io::ErrorKind;
@@ -593,211 +594,235 @@ fn is_newer(current: &str, latest: &str) -> bool {
 }
 
 #[tauri::command]
+async fn initialize_update_checks(
+    checks: tauri::State<'_, Arc<update_checks::UpdateChecks>>,
+    legacy: Option<update_checks::LegacyUpdateCheck>,
+) -> Result<Option<UpdateCheckResponse>, String> {
+    let checks = checks.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || checks.initialize(legacy.unwrap_or_default()))
+        .await
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
 async fn check_for_updates(
-    app: tauri::AppHandle,
-    etag: Option<String>,
+    checks: tauri::State<'_, Arc<update_checks::UpdateChecks>>,
 ) -> Result<UpdateCheckResponse, String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let current_version = app.package_info().version.to_string();
-        log::info!(
-            "Starting update check. Current version: {}. ETag context: {:?}",
-            current_version,
-            etag
-        );
-
-        let client = reqwest::blocking::Client::builder()
-            .timeout(std::time::Duration::from_secs(8))
-            .build()
-            .map_err(|e| {
-                let err_msg = format!("Failed to build HTTP client: {e}");
-                log::error!("{}", err_msg);
-                err_msg
-            })?;
-
-        // The updater manifest is uploaded only after every platform build succeeds.
-        // Do not use the version committed to main because it can get ahead of the
-        // latest installable release when a release workflow fails.
-        #[derive(serde::Deserialize)]
-        struct UpdaterManifestDto {
-            version: String,
-        }
-
-        let endpoint = app
-            .config()
-            .plugins
-            .0
-            .get("updater")
-            .and_then(|config| config.get("endpoints"))
-            .and_then(|endpoints| endpoints.get(0))
-            .and_then(|endpoint| endpoint.as_str())
-            .ok_or("Updater endpoint is not configured")?;
-        let manifest_url = update_analytics::manifest_endpoint(endpoint, &current_version)?;
-        let mut manifest_request = client
-            .get(manifest_url)
-            .header("User-Agent", "codex-usage-desktop")
-            .header("Accept", "application/json");
-        if update_analytics::uses_analytics(endpoint) {
-            if let Some(id) = &app.state::<AppState>().install_id {
-                manifest_request = manifest_request.header("X-Install-Id", id);
-            }
-        }
-        let manifest_response = manifest_request
-            .send()
-            .map_err(|e| format!("Update manifest request failed: {e}"))?;
-
-        if !manifest_response.status().is_success() {
-            return Err(format!(
-                "Update manifest returned status {}",
-                manifest_response.status()
-            ));
-        }
-
-        let manifest: UpdaterManifestDto = manifest_response
-            .json()
-            .map_err(|e| format!("Failed to parse update manifest: {e}"))?;
-        let version = manifest.version;
-        let has_update = is_newer(&current_version, &version);
-
-        if !has_update {
-            log::info!(
-                "Updater manifest version {} is not newer than current {}.",
-                version,
-                current_version
-            );
-            return Ok(UpdateCheckResponse {
-                has_update: false,
-                current_version,
-                latest_version: version.clone(),
-                latest_tag: format!("app-v{}", version),
-                release_name: None,
-                release_notes: None,
-                release_url: "".to_string(),
-                etag: None,
-                not_modified: Some(false),
-            });
-        }
-
-        log::info!(
-            "Updater manifest reports installable version {}. Querying release notes.",
-            version
-        );
-        let mut api_request = client
-            .get("https://api.github.com/repos/itvincent-git/codex-usage-desktop/releases/latest")
-            .header("User-Agent", "codex-usage-desktop")
-            .header("Accept", "application/json");
-
-        if let Some(ref e) = etag {
-            api_request = api_request.header("If-None-Match", e);
-        }
-
-        let response = api_request.send().map_err(|e| {
-            let err_msg = format!("Update check network request failed: {e}");
-            log::error!("{}", err_msg);
-            err_msg
-        })?;
-
-        let status = response.status();
-
-        if status == reqwest::StatusCode::NOT_MODIFIED {
-            log::info!("GitHub API returned 304. Using updater manifest details.");
-            return Ok(UpdateCheckResponse {
-                has_update: true,
-                current_version,
-                latest_version: version.clone(),
-                latest_tag: format!("app-v{}", version),
-                release_name: Some(format!("Codex Usage Desktop v{}", version)),
-                release_notes: Some(
-                    "A new update is available. Please view the release page for details."
-                        .to_string(),
-                ),
-                release_url: "https://github.com/itvincent-git/codex-usage-desktop/releases/latest"
-                    .to_string(),
-                etag,
-                not_modified: Some(true),
-            });
-        }
-
-        if !status.is_success() {
-            log::warn!("GitHub API returned status {status}. Using updater manifest details.");
-            return Ok(UpdateCheckResponse {
-                has_update: true,
-                current_version,
-                latest_version: version.clone(),
-                latest_tag: format!("app-v{}", version),
-                release_name: Some(format!("Codex Usage Desktop v{}", version)),
-                release_notes: None,
-                release_url: "https://github.com/itvincent-git/codex-usage-desktop/releases/latest"
-                    .to_string(),
-                etag: None,
-                not_modified: Some(false),
-            });
-        }
-
-        let response_etag = response
-            .headers()
-            .get("etag")
-            .and_then(|v| v.to_str().ok())
-            .map(|s| s.to_string());
-
-        #[derive(serde::Deserialize)]
-        struct GithubReleaseDto {
-            tag_name: String,
-            name: Option<String>,
-            html_url: String,
-            body: Option<String>,
-        }
-
-        let release: GithubReleaseDto = response.json().map_err(|e| {
-            let err_msg = format!("Failed to parse release JSON: {e}");
-            log::error!("{}", err_msg);
-            err_msg
-        })?;
-        let release_version = release
-            .tag_name
-            .trim_start_matches("app-v")
-            .trim_start_matches('v');
-
-        if release_version != version {
-            log::warn!(
-                "Release API version {} does not match updater manifest version {}.",
-                release_version,
-                version
-            );
-            return Ok(UpdateCheckResponse {
-                has_update: true,
-                current_version,
-                latest_version: version.clone(),
-                latest_tag: format!("app-v{}", version),
-                release_name: Some(format!("Codex Usage Desktop v{}", version)),
-                release_notes: None,
-                release_url: "https://github.com/itvincent-git/codex-usage-desktop/releases/latest"
-                    .to_string(),
-                etag: None,
-                not_modified: Some(false),
-            });
-        }
-
-        log::info!(
-            "Update check completed. Latest installable version: {} (Tag: {}), ETag: {:?}",
-            version,
-            release.tag_name,
-            response_etag
-        );
-
-        Ok(UpdateCheckResponse {
-            has_update,
-            current_version,
-            latest_version: version,
-            latest_tag: release.tag_name,
-            release_name: release.name,
-            release_notes: release.body,
-            release_url: release.html_url,
-            etag: response_etag,
-            not_modified: Some(false),
-        })
+    let checks = checks.inner().clone();
+    let mut result = tauri::async_runtime::spawn_blocking(move || {
+        checks.initialize(update_checks::LegacyUpdateCheck::default());
+        checks.request()
     })
     .await
-    .map_err(|e| e.to_string())?
+    .map_err(|error| error.to_string())?;
+    result.recv().await.ok_or_else(|| "Update checks stopped".to_owned())?
+}
+
+fn fetch_update_blocking(
+    app: &tauri::AppHandle,
+    etag: Option<String>,
+) -> Result<UpdateCheckResponse, String> {
+    let current_version = app.package_info().version.to_string();
+    log::info!(
+        "Starting update check. Current version: {}. ETag context: {:?}",
+        current_version,
+        etag
+    );
+
+    let client = reqwest::blocking::Client::builder()
+        .timeout(std::time::Duration::from_secs(8))
+        .build()
+        .map_err(|e| {
+            let err_msg = format!("Failed to build HTTP client: {e}");
+            log::error!("{}", err_msg);
+            err_msg
+        })?;
+
+    // The updater manifest is uploaded only after every platform build succeeds.
+    // Do not use the version committed to main because it can get ahead of the
+    // latest installable release when a release workflow fails.
+    #[derive(serde::Deserialize)]
+    struct UpdaterManifestDto {
+        version: String,
+    }
+
+    let endpoint = app
+        .config()
+        .plugins
+        .0
+        .get("updater")
+        .and_then(|config| config.get("endpoints"))
+        .and_then(|endpoints| endpoints.get(0))
+        .and_then(|endpoint| endpoint.as_str())
+        .ok_or("Updater endpoint is not configured")?;
+    #[cfg(feature = "e2e")]
+    let test_endpoint = std::env::var("CODEX_USAGE_UPDATE_TEST_URL").ok();
+    #[cfg(feature = "e2e")]
+    let endpoint = test_endpoint.as_deref().unwrap_or(endpoint);
+    let manifest_url = update_analytics::manifest_endpoint(endpoint, &current_version)?;
+    let mut manifest_request = client
+        .get(manifest_url)
+        .header("User-Agent", "codex-usage-desktop")
+        .header("Accept", "application/json");
+    if update_analytics::uses_analytics(endpoint) {
+        if let Some(id) = &app.state::<AppState>().install_id {
+            manifest_request = manifest_request.header("X-Install-Id", id);
+        }
+    }
+    let manifest_response = manifest_request
+        .send()
+        .map_err(|e| format!("Update manifest request failed: {e}"))?;
+
+    if !manifest_response.status().is_success() {
+        return Err(format!(
+            "Update manifest returned status {}",
+            manifest_response.status()
+        ));
+    }
+
+    let manifest: UpdaterManifestDto = manifest_response
+        .json()
+        .map_err(|e| format!("Failed to parse update manifest: {e}"))?;
+    let version = manifest.version;
+    let has_update = is_newer(&current_version, &version);
+
+    if !has_update {
+        log::info!(
+            "Updater manifest version {} is not newer than current {}.",
+            version,
+            current_version
+        );
+        return Ok(UpdateCheckResponse {
+            has_update: false,
+            current_version,
+            latest_version: version.clone(),
+            latest_tag: format!("app-v{}", version),
+            release_name: None,
+            release_notes: None,
+            release_url: "".to_string(),
+            etag: None,
+            not_modified: Some(false),
+        });
+    }
+
+    log::info!(
+        "Updater manifest reports installable version {}. Querying release notes.",
+        version
+    );
+    let mut api_request = client
+        .get("https://api.github.com/repos/itvincent-git/codex-usage-desktop/releases/latest")
+        .header("User-Agent", "codex-usage-desktop")
+        .header("Accept", "application/json");
+
+    if let Some(ref e) = etag {
+        api_request = api_request.header("If-None-Match", e);
+    }
+
+    let response = api_request.send().map_err(|e| {
+        let err_msg = format!("Update check network request failed: {e}");
+        log::error!("{}", err_msg);
+        err_msg
+    })?;
+
+    let status = response.status();
+
+    if status == reqwest::StatusCode::NOT_MODIFIED {
+        log::info!("GitHub API returned 304. Using updater manifest details.");
+        return Ok(UpdateCheckResponse {
+            has_update: true,
+            current_version,
+            latest_version: version.clone(),
+            latest_tag: format!("app-v{}", version),
+            release_name: Some(format!("Codex Usage Desktop v{}", version)),
+            release_notes: Some(
+                "A new update is available. Please view the release page for details."
+                    .to_string(),
+            ),
+            release_url: "https://github.com/itvincent-git/codex-usage-desktop/releases/latest"
+                .to_string(),
+            etag,
+            not_modified: Some(true),
+        });
+    }
+
+    if !status.is_success() {
+        log::warn!("GitHub API returned status {status}. Using updater manifest details.");
+        return Ok(UpdateCheckResponse {
+            has_update: true,
+            current_version,
+            latest_version: version.clone(),
+            latest_tag: format!("app-v{}", version),
+            release_name: Some(format!("Codex Usage Desktop v{}", version)),
+            release_notes: None,
+            release_url: "https://github.com/itvincent-git/codex-usage-desktop/releases/latest"
+                .to_string(),
+            etag: None,
+            not_modified: Some(false),
+        });
+    }
+
+    let response_etag = response
+        .headers()
+        .get("etag")
+        .and_then(|v| v.to_str().ok())
+        .map(|s| s.to_string());
+
+    #[derive(serde::Deserialize)]
+    struct GithubReleaseDto {
+        tag_name: String,
+        name: Option<String>,
+        html_url: String,
+        body: Option<String>,
+    }
+
+    let release: GithubReleaseDto = response.json().map_err(|e| {
+        let err_msg = format!("Failed to parse release JSON: {e}");
+        log::error!("{}", err_msg);
+        err_msg
+    })?;
+    let release_version = release
+        .tag_name
+        .trim_start_matches("app-v")
+        .trim_start_matches('v');
+
+    if release_version != version {
+        log::warn!(
+            "Release API version {} does not match updater manifest version {}.",
+            release_version,
+            version
+        );
+        return Ok(UpdateCheckResponse {
+            has_update: true,
+            current_version,
+            latest_version: version.clone(),
+            latest_tag: format!("app-v{}", version),
+            release_name: Some(format!("Codex Usage Desktop v{}", version)),
+            release_notes: None,
+            release_url: "https://github.com/itvincent-git/codex-usage-desktop/releases/latest"
+                .to_string(),
+            etag: None,
+            not_modified: Some(false),
+        });
+    }
+
+    log::info!(
+        "Update check completed. Latest installable version: {} (Tag: {}), ETag: {:?}",
+        version,
+        release.tag_name,
+        response_etag
+    );
+
+    Ok(UpdateCheckResponse {
+        has_update,
+        current_version,
+        latest_version: version,
+        latest_tag: release.tag_name,
+        release_name: release.name,
+        release_notes: release.body,
+        release_url: release.html_url,
+        etag: response_etag,
+        not_modified: Some(false),
+    })
 }
 
 #[tauri::command]
@@ -1303,6 +1328,30 @@ pub fn run() {
 
             let _tray = tray_builder.build(app).map_err(|e| e.to_string())?;
 
+            let update_cache = if cfg!(feature = "e2e") {
+                "update-check.e2e.json"
+            } else {
+                "update-check.json"
+            };
+            let update_checks = Arc::new(update_checks::UpdateChecks::new(
+                app_data_dir.join(update_cache),
+                app.package_info().version.to_string(),
+            ));
+            app.manage(update_checks.clone());
+            let updater_app = app.handle().clone();
+            std::thread::Builder::new()
+                .name("update-checks".to_owned())
+                .spawn(move || {
+                    update_checks.run(
+                        |etag| fetch_update_blocking(&updater_app, etag),
+                        |info| {
+                            if let Err(error) = updater_app.emit_to("main", "update-check-completed", info) {
+                                log::warn!("Failed to publish update check result: {error}");
+                            }
+                        },
+                    );
+                })?;
+
             if std::env::args().any(|arg| arg == "--hidden") {
                 if let Some(window) = app.get_webview_window("main") {
                     let _ = window.hide();
@@ -1381,6 +1430,7 @@ pub fn run() {
             fetch_codex_reset_history,
             reset_usage_state,
             export_usage,
+            initialize_update_checks,
             check_for_updates,
             download_and_install_update,
             restart_app,
@@ -1411,6 +1461,7 @@ pub fn run() {
         .expect("error while building tauri application")
         .run(|app, event| {
             if matches!(event, tauri::RunEvent::Exit) {
+                app.state::<Arc<update_checks::UpdateChecks>>().stop();
                 #[cfg(any(target_os = "macos", windows))]
                 screen_edge::stop();
                 app.state::<Arc<codex_accounts::AccountService>>().cancel_all_logins();

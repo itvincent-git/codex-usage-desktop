@@ -400,7 +400,7 @@ pub struct UsageRefreshResponse {
     pub refreshed_at: String,
 }
 
-#[derive(Debug, Clone, Serialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateCheckResponse {
     pub has_update: bool,

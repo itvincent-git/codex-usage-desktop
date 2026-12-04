@@ -21,11 +21,15 @@ const autostartDisableMock = vi.hoisted(() => vi.fn());
 const autostartIsEnabledMock = vi.hoisted(() => vi.fn());
 const updateTrayMock = vi.hoisted(() => vi.fn());
 const setBackgroundRefreshIntervalMock = vi.hoisted(() => vi.fn());
+const initializeUpdateChecksMock = vi.hoisted(() => vi.fn());
 const writeTextMock = vi.hoisted(() => vi.fn());
 const eventListeners = vi.hoisted(() => new Map<string, Array<(event: { payload: any }) => void>>());
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: (command: string, ...args: any[]) => {
+    if (command === "initialize_update_checks") {
+      return initializeUpdateChecksMock(...args);
+    }
     if (command === "update_tray") {
       updateTrayMock(...args);
       return Promise.resolve();
@@ -209,6 +213,7 @@ describe("App", () => {
     Element.prototype.releasePointerCapture = vi.fn();
     localStorage.clear();
     invokeMock.mockReset();
+    initializeUpdateChecksMock.mockReset().mockResolvedValue(null);
     forecastInvokeMock.mockReset();
     forecastInvokeMock.mockRejectedValue(new Error("Forecast unavailable"));
     latestResetInvokeMock.mockReset();
@@ -263,7 +268,6 @@ describe("App", () => {
       if (command === "fetch_overview") return selected ? overview() : empty;
       if (command === "scan_usage") return selected ? scan(1) : firstScan;
       if (command === "fetch_codex_limits") throw new Error("Offline");
-      if (command === "check_for_updates") return { hasUpdate: false };
       if (command === "fetch_usage_diagnostics") return { codexHome: "/missing-codex", runtime: "native", status: "missingDirectory", filesFound: 0, cachedDays: 0, error: "Directory not found" };
       if (command === "configure_codex_home") { selected = true; return; }
       throw new Error(`Unexpected invoke: ${command}`);
@@ -297,7 +301,6 @@ describe("App", () => {
       }
       if (command === "fetch_usage_diagnostics") return { codexHome: "/codex", runtime: "native", status: "databaseError", filesFound: 1, cachedDays: 0, error: "Cache unavailable" };
       if (command === "fetch_codex_limits") return limits(80);
-      if (command === "check_for_updates") return { hasUpdate: false };
       throw new Error(`Unexpected invoke: ${command}`);
     });
     render(<App />);
@@ -316,7 +319,6 @@ describe("App", () => {
       if (command === "fetch_overview") return overview();
       if (command === "scan_usage") return scan(1);
       if (command === "fetch_codex_limits") return pendingLimits;
-      if (command === "check_for_updates") return { hasUpdate: false };
       throw new Error(`Unexpected invoke: ${command}`);
     });
     render(<App />);
@@ -380,103 +382,33 @@ describe("App", () => {
     expect(screen.getByRole("separator", { name: "Resize sidebar" })).toHaveAttribute("aria-valuenow", "248");
   });
 
-  it("checks for updates again after the app stays open for 24 hours", async () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-08-03T00:00:00.000Z"));
-    localStorage.setItem("last_update_check_time", Date.now().toString());
-    localStorage.setItem("last_update_check_result", JSON.stringify({
-      hasUpdate: false,
-      currentVersion: tauriConfig.version,
-      latestVersion: tauriConfig.version,
-      latestTag: `v${tauriConfig.version}`,
-      releaseName: null,
-      releaseNotes: null,
-      releaseUrl: "",
-    }));
+  it("displays native update results and only requests a manual check on click", async () => {
     mockLoadedDashboard();
-
-    render(<App />);
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(0);
-    });
+    render(<StrictMode><App /></StrictMode>);
+    await userEvent.click(await screen.findByRole("button", { name: "Settings" }));
+    expect(initializeUpdateChecksMock).toHaveBeenCalledTimes(1);
+    expect(eventListeners.get("update-check-completed")).toHaveLength(1);
     expect(invokeMock).not.toHaveBeenCalledWith("check_for_updates");
 
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(24 * 60 * 60_000 - 1);
-    });
-    expect(invokeMock).not.toHaveBeenCalledWith("check_for_updates");
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1);
-    });
-    expect(invokeMock).toHaveBeenCalledWith("check_for_updates");
-  });
-
-  it.each([
-    { reason: "the success timestamp is silently lost", requestFails: false, writesThrow: false },
-    { reason: "both timestamp writes throw", requestFails: false, writesThrow: true },
-    { reason: "the request fails and its failure timestamp cannot be saved", requestFails: true, writesThrow: true },
-  ])("waits an hour before retrying when $reason", async ({ requestFails, writesThrow }) => {
-    vi.useFakeTimers();
-    const lastSuccess = Date.parse("2026-12-02T21:14:54+08:00");
-    const hour = 60 * 60_000;
-    vi.setSystemTime(lastSuccess);
-    const result = {
-      hasUpdate: false,
+    const update = {
+      hasUpdate: true,
       currentVersion: tauriConfig.version,
-      latestVersion: tauriConfig.version,
-      latestTag: `app-v${tauriConfig.version}`,
-      releaseName: null,
+      latestVersion: "99.0.0",
+      latestTag: "app-v99.0.0",
       releaseNotes: null,
       releaseUrl: "",
     };
-    localStorage.setItem("last_update_check_time", String(lastSuccess));
-    localStorage.setItem("last_update_check_result", JSON.stringify(result));
-    mockLoadedDashboard();
-    const fallback = invokeMock.getMockImplementation()!;
-    const check = vi.fn(async () => {
-      if (requestFails) throw new Error("GitHub request failed after fetching the manifest");
-      return result;
-    });
-    invokeMock.mockImplementation((command: string, ...args: any[]) =>
-      command === "check_for_updates" ? check() : fallback(command, ...args),
-    );
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const setItem = Storage.prototype.setItem;
-    const storage = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
-      if (key === "last_update_check_time" || key === "last_update_check_failed_time") {
-        if (writesThrow) throw new DOMException("Could not save update state", "QuotaExceededError");
-        return;
+    await act(async () => {
+      for (const listener of eventListeners.get("update-check-completed") ?? []) {
+        listener({ payload: update });
       }
-      setItem.call(this, key, value);
     });
-    onTestFinished(() => {
-      storage.mockRestore();
-      warn.mockRestore();
-    });
+    expect(screen.getByText("Version v99.0.0 is available!")).toBeInTheDocument();
 
-    render(<App />);
-    const advance = async (ms: number) => {
-      await act(async () => { await vi.advanceTimersByTimeAsync(ms); });
-    };
-    await advance(0);
-    await advance(24 * hour - 1);
-    expect(check).not.toHaveBeenCalled();
-    await advance(1);
-    expect(check).toHaveBeenCalledTimes(1);
-    expect(localStorage.getItem("last_update_check_time")).toBe(String(lastSuccess));
-    expect(localStorage.getItem("last_update_check_failed_time")).toBeNull();
-
-    await advance(2_000);
-    expect(check).toHaveBeenCalledTimes(1);
-    await advance(hour - 2_001);
-    expect(check).toHaveBeenCalledTimes(1);
-    storage.mockRestore();
-    check.mockResolvedValue(result);
-    await advance(1);
-    expect(check).toHaveBeenCalledTimes(2);
-    expect(localStorage.getItem("last_update_check_time")).toBe(String(lastSuccess + 25 * hour));
+    await userEvent.click(screen.getByRole("button", { name: "Check for updates" }));
+    expect(invokeMock).toHaveBeenCalledWith("check_for_updates");
+    expect(await screen.findByText("You are up to date!")).toBeInTheDocument();
+    expect(localStorage.getItem("last_update_check_time")).toBeNull();
   });
 
   it("prevents the default page context menu", () => {
@@ -524,9 +456,6 @@ describe("App", () => {
       if (command === "fetch_overview" && args?.range === "30d") {
         return overview();
       }
-      if (command === "check_for_updates") {
-        return { hasUpdate: false, currentVersion: "1.0.0", latestVersion: "1.0.0", latestTag: "v1.0.0", releaseName: null, releaseNotes: null, releaseUrl: "" };
-      }
       throw new Error(`Unexpected invoke: ${command}`);
     });
 
@@ -563,9 +492,6 @@ describe("App", () => {
       if (command === "fetch_overview" && args?.range === "30d") {
         return overview();
       }
-      if (command === "check_for_updates") {
-        return { hasUpdate: false, currentVersion: "1.0.0", latestVersion: "1.0.0", latestTag: "v1.0.0", releaseName: null, releaseNotes: null, releaseUrl: "" };
-      }
       throw new Error(`Unexpected invoke: ${command}`);
     });
 
@@ -597,9 +523,6 @@ describe("App", () => {
       }
       if (command === "scan_usage") return scan(0);
       if (command === "fetch_overview" && args?.range === "30d") return overview();
-      if (command === "check_for_updates") {
-        return { hasUpdate: false, currentVersion: "1.0.0", latestVersion: "1.0.0", latestTag: "v1.0.0", releaseName: null, releaseNotes: null, releaseUrl: "" };
-      }
       throw new Error(`Unexpected invoke: ${command}`);
     });
 
@@ -633,9 +556,6 @@ describe("App", () => {
       if (command === "fetch_overview" && args?.range === "30d") {
         return overview(scanCount >= 2 ? 2400 : 1600);
       }
-      if (command === "check_for_updates") {
-        return { hasUpdate: false, currentVersion: "1.0.0", latestVersion: "1.0.0", latestTag: "v1.0.0", releaseName: null, releaseNotes: null, releaseUrl: "" };
-      }
       throw new Error(`Unexpected invoke: ${command}`);
     });
 
@@ -662,9 +582,6 @@ describe("App", () => {
       }
       if (command === "fetch_overview" && args?.range === "30d") {
         return overview();
-      }
-      if (command === "check_for_updates") {
-        return { hasUpdate: false, currentVersion: "1.0.0", latestVersion: "1.0.0", latestTag: "v1.0.0", releaseName: null, releaseNotes: null, releaseUrl: "" };
       }
       throw new Error(`Unexpected invoke: ${command}`);
     });
@@ -700,9 +617,6 @@ describe("App", () => {
       if (command === "activate_codex_window") return activation;
       if (command === "scan_usage") return scan(0);
       if (command === "fetch_overview" && args?.range === "30d") return overview();
-      if (command === "check_for_updates") {
-        return { hasUpdate: false, currentVersion: "1.0.0", latestVersion: "1.0.0", latestTag: "v1.0.0", releaseName: null, releaseNotes: null, releaseUrl: "" };
-      }
       throw new Error(`Unexpected invoke: ${command}`);
     });
 
@@ -729,9 +643,6 @@ describe("App", () => {
       }
       if (command === "fetch_overview" && args?.range === "30d") {
         return overview();
-      }
-      if (command === "check_for_updates") {
-        return { hasUpdate: false, currentVersion: "1.0.0", latestVersion: "1.0.0", latestTag: "v1.0.0", releaseName: null, releaseNotes: null, releaseUrl: "" };
       }
       throw new Error(`Unexpected invoke: ${command}`);
     });
@@ -762,9 +673,6 @@ describe("App", () => {
       }
       if (command === "fetch_overview" && args?.range === "30d") {
         return overview();
-      }
-      if (command === "check_for_updates") {
-        return { hasUpdate: false, currentVersion: "1.0.0", latestVersion: "1.0.0", latestTag: "v1.0.0", releaseName: null, releaseNotes: null, releaseUrl: "" };
       }
       if (command === "open_url") {
         return undefined;
@@ -808,9 +716,6 @@ describe("App", () => {
       if (command === "fetch_overview" && args?.range === "30d") {
         return overview();
       }
-      if (command === "check_for_updates") {
-        return { hasUpdate: false, currentVersion: "1.0.0", latestVersion: "1.0.0", latestTag: "v1.0.0", releaseName: null, releaseNotes: null, releaseUrl: "" };
-      }
       if (command === "open_url") {
         return undefined;
       }
@@ -826,7 +731,6 @@ describe("App", () => {
 
   it("loads the last 30 day overview and switches to last 1 day", async () => {
     invokeMock.mockImplementation(async (command: string, args?: { range?: string }) => {
-      if (command === "check_for_updates") return { hasUpdate: false };
       if (command === "scan_usage") {
         return { importedDays: 3, scannedAt: "2026-04-26T00:00:00.000Z", timezone: "UTC" };
       }
@@ -1060,7 +964,6 @@ describe("App", () => {
     let resolve90DayOverview: (value: unknown) => void = () => {};
 
     invokeMock.mockImplementation(async (command: string, args?: { range?: string }) => {
-      if (command === "check_for_updates") return { hasUpdate: false };
       if (command === "scan_usage") {
         return { importedDays: 3, scannedAt: "2026-04-26T00:00:00.000Z", timezone: "UTC" };
       }
@@ -1145,7 +1048,6 @@ describe("App", () => {
 
   it("loads monthly usage from the Monthly tab", async () => {
     invokeMock.mockImplementation(async (command: string, args?: { range?: string }) => {
-      if (command === "check_for_updates") return { hasUpdate: false };
       if (command === "scan_usage") {
         return { importedDays: 3, scannedAt: "2026-05-11T00:00:00.000Z", timezone: "UTC" };
       }
@@ -1272,10 +1174,6 @@ describe("App", () => {
         sessionFetchCount += 1;
         return sessionFetchCount === 1 ? [] : new Promise(() => {});
       }
-      if (command === "check_for_updates") {
-        return { hasUpdate: false, currentVersion: "1.0.0", latestVersion: "1.0.0", latestTag: "v1.0.0", releaseName: null, releaseNotes: null, releaseUrl: "" };
-      }
-
       throw new Error(`Unexpected invoke: ${command}`);
     });
 
@@ -1311,7 +1209,6 @@ describe("App", () => {
       if (command === "scan_usage") return scan(0);
       if (command === "fetch_overview") return { ...overview(), projects: [project] };
       if (command === "fetch_codex_limits") return limits(80);
-      if (command === "check_for_updates") return { hasUpdate: false };
       if (command === "fetch_project_session_days") return {
         startDate: "2026-05-13", endDate: "2026-06-11", timezone: "UTC", totalSessions: 1, matchingSessions: 1,
         days: ["2026-06-11", "2026-06-10"].map((date) => ({ date, sessionCount: 1, totalTokens: 140, costUSD: 0.001 })), nextBefore: null,
@@ -1498,9 +1395,6 @@ describe("App", () => {
       }
       if (command === "fetch_overview" && args?.range === "30d") {
         return overview();
-      }
-      if (command === "check_for_updates") {
-        return { hasUpdate: false, currentVersion: "1.0.0", latestVersion: "1.0.0", latestTag: "v1.0.0", releaseName: null, releaseNotes: null, releaseUrl: "" };
       }
       if (command === "fetch_session_details") {
         return [
@@ -2164,18 +2058,6 @@ describe("App", () => {
           };
       }
 
-      if (command === "check_for_updates") {
-        return {
-          hasUpdate: false,
-          currentVersion: "0.4.0",
-          latestVersion: "0.4.0",
-          latestTag: "v0.4.0",
-          releaseName: null,
-          releaseNotes: null,
-          releaseUrl: "",
-        };
-      }
-
       throw new Error(`Unexpected invoke: ${command}`);
     });
 
@@ -2187,7 +2069,7 @@ describe("App", () => {
 
     await waitFor(() => expect(screen.getAllByText("3,400").length).toBeGreaterThan(0));
 
-    await waitFor(() => expect(invokeMock).toHaveBeenCalledTimes(6));
+    await waitFor(() => expect(invokeMock).toHaveBeenCalledTimes(5));
     expect(latestResetInvokeMock).toHaveBeenCalledTimes(1);
     expect(resetHistoryInvokeMock).toHaveBeenCalledWith({ days: 30 });
     expect(resetHistoryInvokeMock).toHaveBeenCalledTimes(1);
@@ -2196,14 +2078,12 @@ describe("App", () => {
     expect(invokeMock.mock.calls.filter(([command]) => command === "list_codex_accounts")).toHaveLength(1);
     expect(invokeMock.mock.calls.filter(([command]) => command !== "list_codex_accounts").slice(2)).toEqual([
       ["scan_usage"],
-      ["check_for_updates"],
       ["fetch_overview", { range: "30d" }],
     ]);
   });
 
   it("keeps the cached overview visible when the background scan fails", async () => {
     invokeMock.mockImplementation(async (command: string, args?: { range?: string }) => {
-      if (command === "check_for_updates") return { hasUpdate: false };
       if (command === "fetch_overview" && args?.range === "30d") {
         return {
           range: "30d",
@@ -2245,7 +2125,6 @@ describe("App", () => {
 
   it("keeps the dashboard visible when Codex limits are unavailable", async () => {
     invokeMock.mockImplementation(async (command: string, args?: { range?: string }) => {
-      if (command === "check_for_updates") return { hasUpdate: false };
       if (command === "fetch_codex_limits") {
         throw "Codex CLI not found. Set CODEX_CLI_PATH or install the codex command.";
       }
@@ -2317,9 +2196,6 @@ describe("App", () => {
       if (command === "fetch_overview" && args?.range === "30d") {
         return overview();
       }
-      if (command === "check_for_updates") {
-        return { hasUpdate: false, currentVersion: "1.0.0", latestVersion: "1.0.0", latestTag: "v1.0.0", releaseName: null, releaseNotes: null, releaseUrl: "" };
-      }
       throw new Error(`Unexpected invoke: ${command}`);
     });
 
@@ -2360,9 +2236,6 @@ describe("App", () => {
       }
       if (command === "scan_usage") return scan(0);
       if (command === "fetch_overview" && args?.range === "30d") return overview();
-      if (command === "check_for_updates") {
-        return { hasUpdate: false, currentVersion: "1.0.0", latestVersion: "1.0.0", latestTag: "v1.0.0", releaseName: null, releaseNotes: null, releaseUrl: "" };
-      }
       throw new Error(`Unexpected invoke: ${command}`);
     });
 
@@ -2418,9 +2291,6 @@ describe("App", () => {
       }
       if (command === "scan_usage") return scan(0);
       if (command === "fetch_overview" && args?.range === "30d") return overview();
-      if (command === "check_for_updates") {
-        return { hasUpdate: false, currentVersion: "1.0.0", latestVersion: "1.0.0", latestTag: "v1.0.0", releaseName: null, releaseNotes: null, releaseUrl: "" };
-      }
       throw new Error(`Unexpected invoke: ${command}`);
     });
 
@@ -2457,9 +2327,6 @@ describe("App", () => {
       if (command === "fetch_overview" && args?.range === "30d") {
         return overview();
       }
-      if (command === "check_for_updates") {
-        return { hasUpdate: false, currentVersion: "1.0.0", latestVersion: "1.0.0", latestTag: "v1.0.0", releaseName: null, releaseNotes: null, releaseUrl: "" };
-      }
       throw new Error(`Unexpected invoke: ${command}`);
     });
 
@@ -2491,9 +2358,6 @@ describe("App", () => {
       }
       if (command === "fetch_overview" && args?.range === "30d") {
         return overview();
-      }
-      if (command === "check_for_updates") {
-        return { hasUpdate: false, currentVersion: "1.0.0", latestVersion: "1.0.0", latestTag: "v1.0.0", releaseName: null, releaseNotes: null, releaseUrl: "" };
       }
       throw new Error(`Unexpected invoke: ${command}`);
     });
@@ -2554,9 +2418,6 @@ describe("App", () => {
       }
       if (command === "scan_usage") return scan(0);
       if (command === "fetch_overview" && args?.range === "30d") return overview();
-      if (command === "check_for_updates") {
-        return { hasUpdate: false, currentVersion: "1.0.0", latestVersion: "1.0.0", latestTag: "v1.0.0", releaseName: null, releaseNotes: null, releaseUrl: "" };
-      }
       throw new Error(`Unexpected invoke: ${command}`);
     });
 
@@ -2609,7 +2470,6 @@ describe("App", () => {
     const confirmMock = vi.fn(() => true);
     vi.stubGlobal("confirm", confirmMock);
     invokeMock.mockImplementation(async (command: string, args?: { range?: string }) => {
-      if (command === "check_for_updates") return { hasUpdate: false };
       if (command === "reset_usage_state") {
         return undefined;
       }
@@ -2702,7 +2562,6 @@ describe("App", () => {
     const confirmMock = vi.fn(() => false);
     vi.stubGlobal("confirm", confirmMock);
     invokeMock.mockImplementation(async (command: string, args?: { range?: string }) => {
-      if (command === "check_for_updates") return { hasUpdate: false };
       if (command === "scan_usage") {
         return { importedDays: 1, scannedAt: "2026-05-11T00:00:00.000Z", timezone: "UTC" };
       }
@@ -2750,7 +2609,6 @@ describe("App", () => {
   it("exports the selected range to Excel", async () => {
     saveMock.mockResolvedValue("/tmp/codex-usage-30d.xlsx");
     invokeMock.mockImplementation(async (command: string, args?: { range?: string }) => {
-      if (command === "check_for_updates") return { hasUpdate: false };
       if (command === "scan_usage") {
         return { importedDays: 3, scannedAt: "2026-04-26T00:00:00.000Z", timezone: "UTC" };
       }
@@ -2832,7 +2690,6 @@ describe("App", () => {
   it("does not export when the save dialog is canceled", async () => {
     saveMock.mockResolvedValue(null);
     invokeMock.mockImplementation(async (command: string, args?: { range?: string }) => {
-      if (command === "check_for_updates") return { hasUpdate: false };
       if (command === "scan_usage") {
         return { importedDays: 3, scannedAt: "2026-04-26T00:00:00.000Z", timezone: "UTC" };
       }
@@ -2856,6 +2713,15 @@ describe("App", () => {
 
   it("dismisses the main update banner and shows the eye-catching upgrade button in the header", async () => {
     localStorage.clear();
+    initializeUpdateChecksMock.mockResolvedValue({
+      hasUpdate: true,
+      currentVersion: "0.4.0",
+      latestVersion: "0.5.0",
+      latestTag: "v0.5.0",
+      releaseName: "Big Release",
+      releaseNotes: "Feature details",
+      releaseUrl: "https://github.com/test/release",
+    });
     invokeMock.mockImplementation(async (command: string, args?: { range?: string; url?: string }) => {
       if (command === "scan_usage") {
         return { importedDays: 3, scannedAt: "2026-04-26T00:00:00.000Z", timezone: "UTC" };
@@ -2892,18 +2758,6 @@ describe("App", () => {
           },
           models: [],
           projects: [],
-        };
-      }
-
-      if (command === "check_for_updates") {
-        return {
-          hasUpdate: true,
-          currentVersion: "0.4.0",
-          latestVersion: "0.5.0",
-          latestTag: "v0.5.0",
-          releaseName: "Big Release",
-          releaseNotes: "Feature details",
-          releaseUrl: "https://github.com/test/release",
         };
       }
 
@@ -2949,6 +2803,15 @@ describe("App", () => {
   it("shows download progress while installing an update", async () => {
     let finishDownload = (_value: { version: string }) => {};
 
+    initializeUpdateChecksMock.mockResolvedValue({
+      hasUpdate: true,
+      currentVersion: "0.4.0",
+      latestVersion: "0.5.0",
+      latestTag: "v0.5.0",
+      releaseName: "Big Release",
+      releaseNotes: "Feature details",
+      releaseUrl: "https://github.com/test/release",
+    });
     invokeMock.mockImplementation(async (command: string, args?: { range?: string }) => {
       if (command === "scan_usage") {
         return { importedDays: 3, scannedAt: "2026-04-26T00:00:00.000Z", timezone: "UTC" };
@@ -2960,18 +2823,6 @@ describe("App", () => {
 
       if (command === "fetch_overview") {
         return overview();
-      }
-
-      if (command === "check_for_updates") {
-        return {
-          hasUpdate: true,
-          currentVersion: "0.4.0",
-          latestVersion: "0.5.0",
-          latestTag: "v0.5.0",
-          releaseName: "Big Release",
-          releaseNotes: "Feature details",
-          releaseUrl: "https://github.com/test/release",
-        };
       }
 
       if (command === "download_and_install_update") {
@@ -3041,10 +2892,6 @@ describe("App", () => {
           models: [],
           projects: [],
         };
-      }
-
-      if (command === "check_for_updates") {
-        return { hasUpdate: false, currentVersion: "0.4.0", latestVersion: "0.4.0", latestTag: "v0.4.0" };
       }
 
       throw new Error(`Unexpected invoke: ${command}`);
@@ -3241,71 +3088,34 @@ describe("App", () => {
     expect(toggle).toHaveAttribute("aria-pressed", "true");
   });
 
-  it("does not show update banner when cached latest version matches or is older than the current running version", async () => {
-    localStorage.clear();
-    // Cache says update is available, but the app version is already newer or equal to the cached latest version
-    localStorage.setItem("last_update_check_result", JSON.stringify({
+  it("passes the previous WebView cache to the native updater", async () => {
+    const result = {
       hasUpdate: true,
       currentVersion: "0.4.0",
       latestVersion: tauriConfig.version,
       latestTag: `v${tauriConfig.version}`,
-      releaseName: "Big Release",
-      releaseNotes: "Details",
-      releaseUrl: "https://url"
-    }));
-    localStorage.setItem("last_update_check_time", Date.now().toString());
-
-    invokeMock.mockImplementation(async (command: string, args?: { range?: string }) => {
-      if (command === "scan_usage") {
-        return { importedDays: 3, scannedAt: "2026-04-26T00:00:00.000Z", timezone: "UTC" };
-      }
-      if (command === "fetch_codex_limits") {
-        return {
-          session: { usedPercent: 20, remainingPercent: 80, windowMinutes: 300, resetsAt: "2026-04-26T05:00:00.000Z" },
-          weekly: { usedPercent: 45, remainingPercent: 55, windowMinutes: 10080, resetsAt: "2026-04-30T00:00:00.000Z" },
-          updatedAt: "2026-04-26T00:00:00.000Z",
-          source: "cli-rpc",
-        };
-      }
-      if (command === "fetch_overview" && args?.range === "30d") {
-        return {
-          range: "30d",
-          days: 30,
-          timezone: "UTC",
-          startDate: "2026-03-28",
-          endDate: "2026-04-26",
-          updatedAt: "2026-04-26T00:00:00.000Z",
-          daily: [],
-          totals: {
-            inputTokens: 0,
-            cachedInputTokens: 0,
-            outputTokens: 0,
-            totalTokens: 0,
-            costUSD: 0,
-            avgTokensPerDay: 0,
-            avgCostPerDay: 0,
-            cacheHitRate: 0,
-            costPerMillionTokens: 0,
-          },
-          models: [],
-          projects: [],
-        };
-      }
-      throw new Error(`Unexpected invoke: ${command}`);
+      releaseNotes: null,
+      releaseUrl: "",
+    };
+    const successAtMs = Date.now();
+    const resultJson = JSON.stringify(result);
+    localStorage.setItem("last_update_check_result", resultJson);
+    localStorage.setItem("last_update_check_time", String(successAtMs));
+    localStorage.setItem("last_update_check_failed_time", "invalid");
+    mockLoadedDashboard();
+    initializeUpdateChecksMock.mockResolvedValue({
+      ...result,
+      hasUpdate: false,
+      currentVersion: tauriConfig.version,
     });
 
     render(<App />);
-
-    // Wait for the overview to load
-    await waitFor(() => expect(screen.getByRole("button", { name: "Settings" })).toBeInTheDocument());
-
-    // The update banner should NOT be in the document
-    expect(screen.queryByText(/New update available/i)).not.toBeInTheDocument();
-    
-    // Check that the cached result in localStorage was corrected to hasUpdate = false
-    const parsedCache = JSON.parse(localStorage.getItem("last_update_check_result") || "{}");
-    expect(parsedCache.hasUpdate).toBe(false);
-    expect(parsedCache.currentVersion).toBe(tauriConfig.version);
+    await userEvent.click(await screen.findByRole("button", { name: "Settings" }));
+    expect(await screen.findByText("You are up to date!")).toBeInTheDocument();
+    expect(initializeUpdateChecksMock).toHaveBeenCalledWith({
+      legacy: { resultJson, successAtMs, failureAtMs: null },
+    });
+    expect(localStorage.getItem("last_update_check_result")).toBe(resultJson);
   });
   it("keeps saved account cards visible while reloading after navigation", async () => {
     mockLoadedDashboard();

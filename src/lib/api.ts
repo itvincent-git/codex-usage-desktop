@@ -345,10 +345,15 @@ export type UpdateDownloadProgress = {
   finished: boolean;
 };
 
-export async function checkForUpdates(etag?: string | null): Promise<UpdateCheckResponse> {
-  if (etag) {
-    return invoke<UpdateCheckResponse>("check_for_updates", { etag });
-  }
+export async function initializeUpdateChecks(legacy?: {
+  successAtMs: number | null;
+  failureAtMs: number | null;
+  resultJson: string | null;
+}): Promise<UpdateCheckResponse | null> {
+  return invoke<UpdateCheckResponse | null>("initialize_update_checks", { legacy });
+}
+
+export async function checkForUpdates(): Promise<UpdateCheckResponse> {
   return invoke<UpdateCheckResponse>("check_for_updates");
 }
 

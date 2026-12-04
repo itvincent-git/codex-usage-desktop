@@ -21,6 +21,7 @@ import {
   type OverviewResponse,
   type RangeKey,
   checkForUpdates,
+  initializeUpdateChecks,
   downloadAndInstallUpdate,
   openUrl,
   restartApp,
@@ -56,25 +57,26 @@ import {
   type TrayCountdownUnits,
 } from "@/lib/tray-format";
 
-function isNewerVersion(current: string, target: string): boolean {
-  const parse = (v: string) => {
-    const cleaned = v.replace(/^(app-v|v)/, "");
-    const parts = cleaned.split(".").map(p => parseInt(p, 10));
-    return parts.length >= 3 ? parts.slice(0, 3) : [0, 0, 0];
-  };
-  const [cMaj, cMin, cPat] = parse(current);
-  const [tMaj, tMin, tPat] = parse(target);
-  if (tMaj !== cMaj) return tMaj > cMaj;
-  if (tMin !== cMin) return tMin > cMin;
-  return tPat > cPat;
-}
-
 export const AUTO_REFRESH_INTERVAL_OPTIONS = [1, 2, 3, 4, 5, 15, 30, 60] as const;
 export type AutoRefreshIntervalMinutes = (typeof AUTO_REFRESH_INTERVAL_OPTIONS)[number];
 const DEFAULT_AUTO_REFRESH_INTERVAL_MINUTES: AutoRefreshIntervalMinutes = 5;
-const UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60_000;
-const UPDATE_CHECK_RETRY_MS = 60 * 60_000;
 const CHATGPT_USAGE_URL = "https://chatgpt.com/#settings/Usage";
+
+function readLegacyUpdateCheck() {
+  try {
+    const readTimestamp = (key: string) => {
+      const value = Number(localStorage.getItem(key));
+      return Number.isSafeInteger(value) && value > 0 ? value : null;
+    };
+    return {
+      successAtMs: readTimestamp("last_update_check_time"),
+      failureAtMs: readTimestamp("last_update_check_failed_time"),
+      resultJson: localStorage.getItem("last_update_check_result"),
+    };
+  } catch (error) {
+    console.warn("Failed to read legacy update check state", error);
+  }
+}
 
 function hasExpiredLimitWindow(window: CodexLimitWindow | null | undefined): boolean {
   if (!window?.resetsAt) return false;
@@ -169,7 +171,8 @@ export function useUsageDashboard(accountList: AccountList | null, keepSessionsC
   const [updateInstallStatus, setUpdateInstallStatus] = useState<UpdateInstallStatus>("idle");
   const [updateProgress, setUpdateProgress] = useState<UpdateProgressState>(emptyUpdateProgress);
   const [updateInstallError, setUpdateInstallError] = useState<string | null>(null);
-  const [isUpdateDismissed, setIsUpdateDismissed] = useState(false);
+  const [dismissedUpdateTag, setDismissedUpdateTag] = useState(() => localStorage.getItem("dismissed_update_tag"));
+  const isUpdateDismissed = updateInfo?.latestTag === dismissedUpdateTag;
   const [trayClockMinute, setTrayClockMinute] = useState(() => Math.floor(Date.now() / 60_000));
 
   const [showSessionCredits, setShowSessionCreditsState] = useState(() => localStorage.getItem("show_session_credits") === "true");
@@ -261,6 +264,40 @@ export function useUsageDashboard(accountList: AccountList | null, keepSessionsC
   }, [bootstrapped]);
 
   useEffect(() => {
+    let cancelled = false;
+    let unlisten: (() => void) | undefined;
+
+    const loadUpdateInfo = async () => {
+      try {
+        const cleanup = await listen<UpdateCheckResponse>("update-check-completed", ({ payload }) => {
+          if (!cancelled) setUpdateInfo(payload);
+        });
+        if (cancelled) {
+          cleanup();
+          return;
+        }
+        unlisten = cleanup;
+      } catch (error) {
+        console.warn("Failed to listen for update checks", error);
+      }
+      if (cancelled) return;
+
+      const cached = await initializeUpdateChecks(readLegacyUpdateCheck());
+      if (!cancelled && cached) {
+        setUpdateInfo((current) => current ?? cached);
+      }
+    };
+    void loadUpdateInfo().catch((error) => {
+      console.warn("Failed to initialize update checks", error);
+    });
+
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, []);
+
+  useEffect(() => {
     let isMounted = true;
     let unlisten: (() => void) | null = null;
 
@@ -309,8 +346,6 @@ export function useUsageDashboard(accountList: AccountList | null, keepSessionsC
   const lastAutoScanTimeRef = useRef<number>(0);
   const manualRefreshInFlightRef = useRef(false);
   const scanInFlightRef = useRef<Promise<void> | null>(null);
-  const updateCheckInFlightRef = useRef<Promise<void> | null>(null);
-  const nextBackgroundUpdateAttemptRef = useRef(0);
   const windowActivationInFlightRef = useRef(false);
 
   const overviewGeneration = useRef(0);
@@ -481,138 +516,6 @@ export function useUsageDashboard(accountList: AccountList | null, keepSessionsC
     }
   });
 
-  const performBackgroundUpdateCheck = useEffectEvent(async () => {
-    let cachedInfo: UpdateCheckResponse | null = null;
-    try {
-      const now = Date.now();
-      const lastCheckTimeStr = localStorage.getItem("last_update_check_time");
-      const lastCheckResultStr = localStorage.getItem("last_update_check_result");
-      const lastCheckFailedTimeStr = localStorage.getItem("last_update_check_failed_time");
-      
-      if (lastCheckResultStr) {
-        try {
-          cachedInfo = JSON.parse(lastCheckResultStr) as UpdateCheckResponse;
-          if (cachedInfo) {
-            const currentRunningVersion = tauriConfig.version;
-            if (!isNewerVersion(currentRunningVersion, cachedInfo.latestVersion)) {
-              // The running version is equal to or newer than the cached latest version,
-              // meaning we've successfully updated. Mark as no update available.
-              cachedInfo = {
-                ...cachedInfo,
-                hasUpdate: false,
-                currentVersion: currentRunningVersion,
-              };
-              localStorage.setItem("last_update_check_result", JSON.stringify(cachedInfo));
-            }
-          }
-        } catch (jsonErr) {
-          console.warn("Failed to parse cached update check result", jsonErr);
-        }
-      }
-
-      // 1. If we recently failed, enforce a 1-hour cooldown before trying again
-      if (lastCheckFailedTimeStr) {
-        const lastCheckFailedTime = parseInt(lastCheckFailedTimeStr, 10);
-        if (now - lastCheckFailedTime < 3600000) {
-          if (cachedInfo) {
-            setUpdateInfo(cachedInfo);
-            if (cachedInfo.hasUpdate) {
-              const dismissedTag = localStorage.getItem("dismissed_update_tag");
-              if (dismissedTag === cachedInfo.latestTag) {
-                setIsUpdateDismissed(true);
-              }
-            }
-          }
-          return;
-        }
-      }
-
-      // 2. If we had a successful check within the last 24 hours, use it
-      if (lastCheckTimeStr && cachedInfo) {
-        const lastCheckTime = parseInt(lastCheckTimeStr, 10);
-        // Cache for 24 hours to prevent hitting GitHub API rate limit during hot reloads or frequent restarts
-        if (now - lastCheckTime < 86400000) {
-          setUpdateInfo(cachedInfo);
-          if (cachedInfo.hasUpdate) {
-            const dismissedTag = localStorage.getItem("dismissed_update_tag");
-            if (dismissedTag === cachedInfo.latestTag) {
-              setIsUpdateDismissed(true);
-            }
-          }
-          return;
-        }
-      }
-
-      if (Date.now() < nextBackgroundUpdateAttemptRef.current) return;
-
-      // If we are calling the API, pass the cached ETag (if available) to leverage conditional 304 responses
-      const etag = cachedInfo?.etag || null;
-      const info = await checkForUpdates(etag).finally(() => {
-        nextBackgroundUpdateAttemptRef.current = Date.now() + UPDATE_CHECK_RETRY_MS;
-      });
-
-      // Clear any prior failure timestamp on success
-      localStorage.removeItem("last_update_check_failed_time");
-
-      if (info.notModified && cachedInfo) {
-        // GitHub API returned 304 Not Modified. Reuse our cached result but refresh the check timestamp.
-        setUpdateInfo(cachedInfo);
-        localStorage.setItem("last_update_check_time", now.toString());
-        
-        if (cachedInfo.hasUpdate) {
-          const dismissedTag = localStorage.getItem("dismissed_update_tag");
-          if (dismissedTag === cachedInfo.latestTag) {
-            setIsUpdateDismissed(true);
-          }
-        }
-        return;
-      }
-
-      setUpdateInfo(info);
-      localStorage.setItem("last_update_check_time", now.toString());
-      localStorage.setItem("last_update_check_result", JSON.stringify(info));
-
-      if (info.hasUpdate) {
-        const dismissedTag = localStorage.getItem("dismissed_update_tag");
-        if (dismissedTag === info.latestTag) {
-          setIsUpdateDismissed(true);
-        }
-      }
-    } catch (e) {
-      console.warn("Background update check failed", e);
-      try {
-        localStorage.setItem("last_update_check_failed_time", Date.now().toString());
-      } catch (storageError) {
-        console.warn("Failed to save background update check failure time", storageError);
-      }
-      
-      // If we had a previously cached success result, still display it
-      if (cachedInfo) {
-        setUpdateInfo(cachedInfo);
-        if (cachedInfo.hasUpdate) {
-          const dismissedTag = localStorage.getItem("dismissed_update_tag");
-          if (dismissedTag === cachedInfo.latestTag) {
-            setIsUpdateDismissed(true);
-          }
-        }
-      }
-    }
-  });
-
-  const runBackgroundUpdateCheck = useEffectEvent(async () => {
-    if (!updateCheckInFlightRef.current) {
-      const checkPromise = performBackgroundUpdateCheck();
-      updateCheckInFlightRef.current = checkPromise;
-      void checkPromise.finally(() => {
-        if (updateCheckInFlightRef.current === checkPromise) {
-          updateCheckInFlightRef.current = null;
-        }
-      });
-    }
-
-    await updateCheckInFlightRef.current;
-  });
-
   const bootstrap = useEffectEvent(async () => {
     if (hasBootstrappedRef.current) {
       return;
@@ -639,8 +542,6 @@ export function useUsageDashboard(accountList: AccountList | null, keepSessionsC
     void scanAndReloadOverview(startedAt).catch((scanError: unknown) => {
       setError(errorMessage(scanError, "Background refresh failed."));
     });
-
-    void runBackgroundUpdateCheck();
   });
 
   const handleBackgroundRefreshCompleted = useEffectEvent(async (refresh: UsageRefreshResponse) => {
@@ -676,48 +577,6 @@ export function useUsageDashboard(accountList: AccountList | null, keepSessionsC
   useEffect(() => {
     void bootstrap();
   }, [bootstrap]);
-
-  useEffect(() => {
-    if (!bootstrapped) return;
-
-    let cancelled = false;
-    let timer: number | null = null;
-
-    const readTimestamp = (key: string) => {
-      const value = Number(localStorage.getItem(key));
-      return Number.isFinite(value) && value > 0 ? value : null;
-    };
-
-    const scheduleNextCheck = () => {
-      const now = Date.now();
-      const lastSuccess = localStorage.getItem("last_update_check_result")
-        ? readTimestamp("last_update_check_time")
-        : null;
-      const lastFailure = readTimestamp("last_update_check_failed_time");
-      const nextCheckAt = Math.max(
-        lastSuccess ? lastSuccess + UPDATE_CHECK_INTERVAL_MS : now + UPDATE_CHECK_RETRY_MS,
-        lastFailure ? lastFailure + UPDATE_CHECK_RETRY_MS : now,
-        nextBackgroundUpdateAttemptRef.current,
-      );
-
-      timer = window.setTimeout(() => {
-        void runBackgroundUpdateCheck().finally(() => {
-          if (!cancelled) {
-            scheduleNextCheck();
-          }
-        });
-      }, Math.max(0, nextCheckAt - now));
-    };
-
-    scheduleNextCheck();
-
-    return () => {
-      cancelled = true;
-      if (timer !== null) {
-        window.clearTimeout(timer);
-      }
-    };
-  }, [bootstrapped, runBackgroundUpdateCheck]);
 
   // Re-fetch usage when the page/window regains focus after the configured refresh interval.
   useEffect(() => {
@@ -1199,7 +1058,7 @@ export function useUsageDashboard(accountList: AccountList | null, keepSessionsC
   const handleDismissUpdate = () => {
     if (updateInfo) {
       localStorage.setItem("dismissed_update_tag", updateInfo.latestTag);
-      setIsUpdateDismissed(true);
+      setDismissedUpdateTag(updateInfo.latestTag);
     }
   };
 
@@ -1209,13 +1068,9 @@ export function useUsageDashboard(accountList: AccountList | null, keepSessionsC
     try {
       const info = await checkForUpdates();
       setUpdateInfo(info);
-      
-      localStorage.setItem("last_update_check_time", Date.now().toString());
-      localStorage.setItem("last_update_check_result", JSON.stringify(info));
-      localStorage.removeItem("last_update_check_failed_time");
 
       if (info.hasUpdate) {
-        setIsUpdateDismissed(false); // Reset dismissal on manual trigger
+        setDismissedUpdateTag(null);
         setUpdateInstallStatus("idle");
         setUpdateInstallError(null);
       }
@@ -1229,8 +1084,6 @@ export function useUsageDashboard(accountList: AccountList | null, keepSessionsC
   const handleUpgrade = async () => {
     if (updateInstallStatus === "installed") {
       try {
-        localStorage.removeItem("last_update_check_result");
-        localStorage.removeItem("last_update_check_time");
         await restartApp();
       } catch (e) {
         setUpdateInstallError(errorMessage(e, "Failed to restart the app."));

@@ -2,17 +2,22 @@ import { createTauriCapabilities } from "@wdio/tauri-service";
 import { browser } from "@wdio/globals";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { once } from "node:events";
+import { createServer, type Server } from "node:http";
 import { createRequire } from "node:module";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startCreditsFixture } from "./e2e/fixtures/session-credits-server";
 import { startAccountsFixture } from "./e2e/fixtures/codex-accounts";
+import tauriConfig from "./src-tauri/tauri.conf.json";
 
 const binaryName = process.platform === "win32" ? "codex-usage-desktop.exe" : "codex-usage-desktop";
 const appBinaryPath = `./src-tauri/target/debug/${binaryName}`;
 let archivedSessionsHome: string | undefined;
 let creditsFixture: Awaited<ReturnType<typeof startCreditsFixture>> | undefined;
 let accountsFixture: Awaited<ReturnType<typeof startAccountsFixture>> | undefined;
+let updatesFixture: Server | undefined;
 
 export const config: WebdriverIO.Config = {
   async onPrepare() {
@@ -83,8 +88,25 @@ export const config: WebdriverIO.Config = {
       throw result.error ?? new Error(`E2E build failed with status ${result.status}`);
     }
     console.log(`[e2e] Build completed in ${((Date.now() - started) / 1000).toFixed(1)}s`);
+
+    let manifestChecks = 0;
+    updatesFixture = createServer((request, response) => {
+      if (request.url === "/checks") {
+        response.end(String(manifestChecks));
+        return;
+      }
+      manifestChecks++;
+      response.setHeader("Content-Type", "application/json");
+      response.end(JSON.stringify({ version: tauriConfig.version }));
+    });
+    const listening = once(updatesFixture, "listening");
+    updatesFixture.listen(0, "127.0.0.1");
+    await listening;
+    const { port } = updatesFixture.address() as AddressInfo;
+    process.env.CODEX_USAGE_UPDATE_TEST_URL = `http://127.0.0.1:${port}/latest.json`;
   },
   async onComplete(exitCode) {
+    updatesFixture?.close();
     await creditsFixture?.close();
     await accountsFixture?.close();
     if (accountsFixture && exitCode !== 0) console.error(`[e2e] Kept isolated account fixtures at ${archivedSessionsHome}`);
