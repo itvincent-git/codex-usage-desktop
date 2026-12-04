@@ -310,6 +310,7 @@ export function useUsageDashboard(accountList: AccountList | null, keepSessionsC
   const manualRefreshInFlightRef = useRef(false);
   const scanInFlightRef = useRef<Promise<void> | null>(null);
   const updateCheckInFlightRef = useRef<Promise<void> | null>(null);
+  const nextBackgroundUpdateAttemptRef = useRef(0);
   const windowActivationInFlightRef = useRef(false);
 
   const overviewGeneration = useRef(0);
@@ -542,9 +543,13 @@ export function useUsageDashboard(accountList: AccountList | null, keepSessionsC
         }
       }
 
+      if (Date.now() < nextBackgroundUpdateAttemptRef.current) return;
+
       // If we are calling the API, pass the cached ETag (if available) to leverage conditional 304 responses
       const etag = cachedInfo?.etag || null;
-      const info = await checkForUpdates(etag);
+      const info = await checkForUpdates(etag).finally(() => {
+        nextBackgroundUpdateAttemptRef.current = Date.now() + UPDATE_CHECK_RETRY_MS;
+      });
 
       // Clear any prior failure timestamp on success
       localStorage.removeItem("last_update_check_failed_time");
@@ -575,7 +580,11 @@ export function useUsageDashboard(accountList: AccountList | null, keepSessionsC
       }
     } catch (e) {
       console.warn("Background update check failed", e);
-      localStorage.setItem("last_update_check_failed_time", Date.now().toString());
+      try {
+        localStorage.setItem("last_update_check_failed_time", Date.now().toString());
+      } catch (storageError) {
+        console.warn("Failed to save background update check failure time", storageError);
+      }
       
       // If we had a previously cached success result, still display it
       if (cachedInfo) {
@@ -688,6 +697,7 @@ export function useUsageDashboard(accountList: AccountList | null, keepSessionsC
       const nextCheckAt = Math.max(
         lastSuccess ? lastSuccess + UPDATE_CHECK_INTERVAL_MS : now + UPDATE_CHECK_RETRY_MS,
         lastFailure ? lastFailure + UPDATE_CHECK_RETRY_MS : now,
+        nextBackgroundUpdateAttemptRef.current,
       );
 
       timer = window.setTimeout(() => {

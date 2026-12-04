@@ -413,6 +413,72 @@ describe("App", () => {
     expect(invokeMock).toHaveBeenCalledWith("check_for_updates");
   });
 
+  it.each([
+    { reason: "the success timestamp is silently lost", requestFails: false, writesThrow: false },
+    { reason: "both timestamp writes throw", requestFails: false, writesThrow: true },
+    { reason: "the request fails and its failure timestamp cannot be saved", requestFails: true, writesThrow: true },
+  ])("waits an hour before retrying when $reason", async ({ requestFails, writesThrow }) => {
+    vi.useFakeTimers();
+    const lastSuccess = Date.parse("2026-12-02T21:14:54+08:00");
+    const hour = 60 * 60_000;
+    vi.setSystemTime(lastSuccess);
+    const result = {
+      hasUpdate: false,
+      currentVersion: tauriConfig.version,
+      latestVersion: tauriConfig.version,
+      latestTag: `app-v${tauriConfig.version}`,
+      releaseName: null,
+      releaseNotes: null,
+      releaseUrl: "",
+    };
+    localStorage.setItem("last_update_check_time", String(lastSuccess));
+    localStorage.setItem("last_update_check_result", JSON.stringify(result));
+    mockLoadedDashboard();
+    const fallback = invokeMock.getMockImplementation()!;
+    const check = vi.fn(async () => {
+      if (requestFails) throw new Error("GitHub request failed after fetching the manifest");
+      return result;
+    });
+    invokeMock.mockImplementation((command: string, ...args: any[]) =>
+      command === "check_for_updates" ? check() : fallback(command, ...args),
+    );
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const setItem = Storage.prototype.setItem;
+    const storage = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key, value) {
+      if (key === "last_update_check_time" || key === "last_update_check_failed_time") {
+        if (writesThrow) throw new DOMException("Could not save update state", "QuotaExceededError");
+        return;
+      }
+      setItem.call(this, key, value);
+    });
+    onTestFinished(() => {
+      storage.mockRestore();
+      warn.mockRestore();
+    });
+
+    render(<App />);
+    const advance = async (ms: number) => {
+      await act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+    };
+    await advance(0);
+    await advance(24 * hour - 1);
+    expect(check).not.toHaveBeenCalled();
+    await advance(1);
+    expect(check).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem("last_update_check_time")).toBe(String(lastSuccess));
+    expect(localStorage.getItem("last_update_check_failed_time")).toBeNull();
+
+    await advance(2_000);
+    expect(check).toHaveBeenCalledTimes(1);
+    await advance(hour - 2_001);
+    expect(check).toHaveBeenCalledTimes(1);
+    storage.mockRestore();
+    check.mockResolvedValue(result);
+    await advance(1);
+    expect(check).toHaveBeenCalledTimes(2);
+    expect(localStorage.getItem("last_update_check_time")).toBe(String(lastSuccess + 25 * hour));
+  });
+
   it("prevents the default page context menu", () => {
     invokeMock.mockImplementation(async (command: string, args?: { range?: string }) => {
       if (command === "fetch_overview" && args?.range === "30d") {
