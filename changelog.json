@@ -1,4 +1,8 @@
 {
+  "8.1.1": {
+    "zh": "- fix: add actionable diagnostics for Codex request failures\n- fix(updater): limit retries when update state cannot be saved",
+    "en": "- fix: add actionable diagnostics for Codex request failures\n- fix(updater): limit retries when update state cannot be saved"
+  },
   "8.1.0": {
     "zh": "- fix(screen-edge): prevent full quota percentage truncation\n- feat(screen-edge): support Windows overlays\n- fix(e2e): build the Tauri test app on Windows\n- fix(screen-edge): show the Windows overlay without activating it\n- feat(screen-edge): morph the Windows overlay into its panel\n- fix(screen-edge): import shared motion from the macOS panel\n- fix(screen-edge): keep Windows regions on the UI thread",
     "en": "- fix(screen-edge): prevent full quota percentage truncation\n- feat(screen-edge): support Windows overlays\n- fix(e2e): build the Tauri test app on Windows\n- fix(screen-edge): show the Windows overlay without activating it\n- feat(screen-edge): morph the Windows overlay into its panel\n- fix(screen-edge): import shared motion from the macOS panel\n- fix(screen-edge): keep Windows regions on the UI thread"
