@@ -4,6 +4,13 @@ import { join } from "node:path";
 
 describe("model summary layout", () => {
   const run = process.env.CODEX_USAGE_REFRESH_E2E === "1" ? it : it.skip;
+  const modelSamples = [
+    { model: "gpt-5", input: 190_000_000, cached: 95_000_000, rate: "50.0%" },
+    { model: "gpt-5.1", input: 190_000_000, cached: 0, rate: "0.0%" },
+    { model: "gpt-5.2", input: 190_000_000, cached: 190_000_000, rate: "100.0%" },
+    { model: "gpt-5.3-codex", input: 190_000_000, cached: 180_000_000, rate: "94.7%" },
+    { model: "custom-model-with-a-long-name-and-unavailable-pricing", input: 0, cached: 0, rate: "0.0%" },
+  ];
   let previousPreferences: Record<string, string | null>;
 
   before(async () => {
@@ -11,11 +18,12 @@ describe("model summary layout", () => {
     const sessions = join(process.env.CODEX_HOME!, "sessions");
     mkdirSync(sessions, { recursive: true });
     const timestamp = new Date().toISOString();
-    for (const model of ["gpt-5", "gpt-5.1", "gpt-5.2", "gpt-5.3-codex", "custom-model-with-a-long-name-and-unavailable-pricing"]) {
+    const totalTokens = 193_700_000;
+    for (const { model, input, cached } of modelSamples) {
       const entries = [
         { type: "session_meta", payload: { cwd: "/model-summary" } },
         { type: "turn_context", payload: { model } },
-        { type: "event_msg", payload: { type: "token_count", info: { last_token_usage: { input_tokens: 190_000_000, cached_input_tokens: 180_000_000, output_tokens: 3_700_000, total_tokens: 193_700_000 } } } },
+        { type: "event_msg", payload: { type: "token_count", info: { last_token_usage: { input_tokens: input, cached_input_tokens: cached, output_tokens: totalTokens - input, total_tokens: totalTokens } } } },
       ];
       writeFileSync(join(sessions, `${model}.jsonl`), entries.map((entry) => JSON.stringify({ timestamp, ...entry })).join("\n"));
     }
@@ -77,13 +85,17 @@ describe("model summary layout", () => {
     }
   });
 
-  run("fits model comparison data without horizontal scrolling", async () => {
+  run("shows each model's cache hit rate without horizontal scrolling", async () => {
     for (const language of ["en", "zh"]) {
       await browser.execute((language) => localStorage.setItem("language", language), language);
       await browser.refresh();
       await $('[data-testid="models-nav-tab"]').click();
       const row = $("tr[data-model-row]");
       await row.waitForExist();
+      const cacheLabel = language === "en" ? "Cache hit rate" : "缓存命中率";
+      for (const { model, rate } of modelSamples) {
+        await expect($(`tr[data-model-row="${model}"]`)).toHaveText(expect.stringContaining(`${cacheLabel} ${rate}`));
+      }
       for (const width of [1100, 1440, 1920]) {
         await browser.setWindowSize(width, 960);
         await row.scrollIntoView({ block: "center" });
