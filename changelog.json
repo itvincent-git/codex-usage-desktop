@@ -1,4 +1,8 @@
 {
+  "8.2.0": {
+    "zh": "- feat(models): show per-model cache hit rates",
+    "en": "- feat(models): show per-model cache hit rates"
+  },
   "8.1.1": {
     "zh": "- fix: add actionable diagnostics for Codex request failures\n- fix(updater): limit retries when update state cannot be saved",
     "en": "- fix: add actionable diagnostics for Codex request failures\n- fix(updater): limit retries when update state cannot be saved"
