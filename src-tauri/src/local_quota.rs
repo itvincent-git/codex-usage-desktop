@@ -44,6 +44,8 @@ struct Observation {
     window: CodexLimitWindow,
     observed_at: DateTime<Utc>,
     membership_level: Option<String>,
+    #[serde(skip)]
+    source: PathBuf,
 }
 
 #[derive(Default, Clone, Serialize)]
@@ -55,7 +57,7 @@ pub(crate) struct LocalQuotaSnapshot {
 }
 
 impl LocalQuotaSnapshot {
-    fn merge(&mut self, newer: Self, mut on_window_change: impl FnMut(&str, f64)) -> bool {
+    fn merge(&mut self, newer: Self, mut on_window_change: impl FnMut(&str, &Observation)) -> bool {
         let mut changed = false;
         for (label, saved, sample) in [
             ("5-hour", &mut self.session, newer.session),
@@ -70,7 +72,7 @@ impl LocalQuotaSnapshot {
                     .as_ref()
                     .is_none_or(|previous| previous.window != sample.window)
                 {
-                    on_window_change(label, sample.window.remaining_percent);
+                    on_window_change(label, &sample);
                 }
                 *saved = Some(sample);
                 changed = true;
@@ -174,17 +176,17 @@ impl LocalQuota {
                 continue;
             }
             let (active, cleared) = self.sync_scope();
-            let changed = active.as_ref() == Some(&logs.scope)
-                && {
-                    let mut state = self.state.lock().unwrap();
-                    state.scope.as_ref() == active.as_ref()
-                    && state.quota.merge(samples, |label, remaining| {
-                        let percent = remaining.round();
+            let changed = active.as_ref() == Some(&logs.scope) && {
+                let mut state = self.state.lock().unwrap();
+                state.scope.as_ref() == active.as_ref()
+                    && state.quota.merge(samples, |label, sample| {
+                        let percent = sample.window.remaining_percent.round();
                         log::info!(
-                            "Live Codex quota updated from session logs: {label} quota {percent}% remaining"
+                            "{label} quota {percent}% left · {}",
+                            sample.source.display()
                         );
                     })
-                };
+            };
             if changed || cleared {
                 let _ = app.emit(UPDATED, ());
             }
@@ -417,9 +419,10 @@ impl Logs {
             }
         }
 
+        let source = path.strip_prefix(&self.home).unwrap_or(path);
         let result = if compressed {
             open_session_file(path)
-                .and_then(|mut reader| self.read_records(&mut reader, &mut cursor, true))
+                .and_then(|mut reader| self.read_records(&mut reader, &mut cursor, true, source))
                 .and_then(|samples| {
                     if FileStamp::new(&fs::symlink_metadata(path)?) != stamp {
                         return Err(io::ErrorKind::Interrupted.into());
@@ -434,6 +437,7 @@ impl Logs {
                 &mut BufReader::new(file.take(remaining)),
                 &mut cursor,
                 false,
+                source,
             )
         };
         if result.is_ok() || (compressed && !retry) {
@@ -447,6 +451,7 @@ impl Logs {
         reader: &mut dyn BufRead,
         cursor: &mut Cursor,
         compressed: bool,
+        source: &Path,
     ) -> io::Result<LocalQuotaSnapshot> {
         let mut samples = LocalQuotaSnapshot::default();
         let mut line = Vec::new();
@@ -499,17 +504,6 @@ impl Logs {
                 .map(str::to_owned);
             extract_quota_snapshots(limits, timestamp, &mut snapshots);
             for sample in snapshots.drain(..) {
-                let used_percent = sample.used_percent.clamp(0.0, 100.0);
-                let observation = Observation {
-                    observed_at: sample.timestamp,
-                    membership_level: membership_level.clone(),
-                    window: CodexLimitWindow {
-                        used_percent,
-                        remaining_percent: 100.0 - used_percent,
-                        window_minutes: Some(sample.window_minutes),
-                        resets_at: sample.resets_at,
-                    },
-                };
                 let window = if sample.window_minutes == 300 {
                     &mut samples.session
                 } else {
@@ -517,9 +511,20 @@ impl Logs {
                 };
                 if window
                     .as_ref()
-                    .is_none_or(|previous| observation.observed_at > previous.observed_at)
+                    .is_none_or(|previous| sample.timestamp > previous.observed_at)
                 {
-                    *window = Some(observation);
+                    let used_percent = sample.used_percent.clamp(0.0, 100.0);
+                    *window = Some(Observation {
+                        observed_at: sample.timestamp,
+                        membership_level: membership_level.clone(),
+                        window: CodexLimitWindow {
+                            used_percent,
+                            remaining_percent: 100.0 - used_percent,
+                            window_minutes: Some(sample.window_minutes),
+                            resets_at: sample.resets_at,
+                        },
+                        source: source.to_path_buf(),
+                    });
                 }
             }
         }

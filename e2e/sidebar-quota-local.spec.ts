@@ -1,6 +1,6 @@
 import { $, browser, expect } from "@wdio/globals";
 import { appendFileSync, closeSync, mkdirSync, openSync, renameSync, writeFileSync, writeSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { zstdCompressSync } from "node:zlib";
 import type { AccountList } from "../src/lib/codex-accounts";
 import type { TrayPopoverData } from "../src/lib/tray-popover";
@@ -109,12 +109,13 @@ describe("live quota from session logs", () => {
       return tray?.quotas.some(({ kind, remainingPercent }) => kind === "5h" && remainingPercent === 56)
         && tray.quotas.some(({ kind, remainingPercent }) => kind === "weekly" && remainingPercent === 47);
     });
-    const logEntry = (quota: string) => $(`span*=Live Codex quota updated from session logs: ${quota} remaining`);
+    const logEntry = (quota: string, path: string) => $(`span*=${quota} left · ${relative(home, path)}`);
     await $("#logs-nav-tab").click();
-    await expect(logEntry("5-hour quota 67%")).toBeDisplayed();
-    await expect(logEntry("weekly quota 47%")).toBeDisplayed();
+    await expect(logEntry("5-hour quota 67%", first)).toBeDisplayed();
+    await expect(logEntry("weekly quota 52%", second)).toBeDisplayed();
+    await expect(logEntry("weekly quota 47%", compressed)).toBeDisplayed();
     appendFileSync(first, quota(300, 43));
-    await expect(logEntry("5-hour quota 57%")).toBeDisplayed();
+    await expect(logEntry("5-hour quota 57%", first)).toBeDisplayed();
     await $("#dashboard-nav-tab").click();
     expect(await control()).toEqual(before);
 
