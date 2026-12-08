@@ -1,5 +1,5 @@
 import { $, browser, expect } from "@wdio/globals";
-import { appendFileSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { appendFileSync, closeSync, mkdirSync, openSync, renameSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { zstdCompressSync } from "node:zlib";
 import type { AccountList } from "../src/lib/codex-accounts";
@@ -72,16 +72,22 @@ describe("live quota from session logs", () => {
     const first = join(nested, "rollout-first.jsonl");
     const second = join(nested, "rollout-second.jsonl");
     const plain = header() + quota(300, 33);
-    writeFileSync(first, plain);
-    await browser.waitUntil(async () => (await fiveHour.getText()).includes("67%"), { timeout: 2_000, interval: 75 });
-    await expect(weekly).toHaveText(expect.stringContaining("60%"));
+    // The interactive CLI keeps its rollout open across turns.
+    const writer = openSync(first, "w");
+    try {
+      writeSync(writer, plain);
+      await browser.waitUntil(async () => (await fiveHour.getText()).includes("67%"), { timeout: 2_000, interval: 75 });
+      await expect(weekly).toHaveText(expect.stringContaining("60%"));
 
-    const partial = quota(10080, 48);
-    writeFileSync(second, header() + partial.slice(0, -4));
-    appendFileSync(first, quota(300, 34));
-    await expect(fiveHour).toHaveText(expect.stringContaining("66%"));
-    await expect(weekly).toHaveText(expect.stringContaining("60%"));
-    appendFileSync(second, partial.slice(-4));
+      const partial = quota(10080, 48);
+      writeFileSync(second, header() + partial.slice(0, -4));
+      writeSync(writer, quota(300, 34));
+      await browser.waitUntil(async () => (await fiveHour.getText()).includes("66%"), { timeout: 2_000, interval: 75 });
+      await expect(weekly).toHaveText(expect.stringContaining("60%"));
+      appendFileSync(second, partial.slice(-4));
+    } finally {
+      closeSync(writer);
+    }
     await browser.waitUntil(async () => (await weekly.getText()).includes("52%"), { timeout: 2_000, interval: 75 });
     await expect(fiveHour).toHaveText(expect.stringContaining("66%"));
 

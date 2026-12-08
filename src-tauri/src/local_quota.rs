@@ -312,7 +312,7 @@ struct Logs {
     roots: HashMap<PathBuf, FileId>,
     files: HashMap<PathBuf, (FileStamp, Cursor)>,
     retries: HashMap<PathBuf, u8>,
-    last_fallback: Option<Instant>,
+    last_metadata_check: Option<Instant>,
 }
 
 impl Logs {
@@ -333,7 +333,7 @@ impl Logs {
             roots: HashMap::new(),
             files: HashMap::new(),
             retries: HashMap::new(),
-            last_fallback: None,
+            last_metadata_check: None,
         }
     }
 
@@ -409,16 +409,20 @@ impl Logs {
             }
         }
 
-        if self.watcher.is_none()
+        // macOS can defer FSEvents until Codex closes its rollout file, even after
+        // complete records are visible on disk. Check local metadata while it is open.
+        if (cfg!(target_os = "macos") || self.watcher.is_none())
             && self
-                .last_fallback
+                .last_metadata_check
                 .is_none_or(|last| last.elapsed() >= FALLBACK_INTERVAL)
         {
             for root in self.roots.keys() {
                 self.find_recent(root, &mut paths);
             }
-            self.files.retain(|path, _| path.is_file());
-            self.last_fallback = Some(Instant::now());
+            if self.watcher.is_none() {
+                self.files.retain(|path, _| path.is_file());
+            }
+            self.last_metadata_check = Some(Instant::now());
         }
 
         let mut jobs = std::mem::take(&mut self.retries);
@@ -447,11 +451,16 @@ impl Logs {
         for entry in WalkDir::new(directory).into_iter().filter_map(Result::ok) {
             if entry.file_type().is_file()
                 && is_session_file(entry.path())
-                && entry
-                    .metadata()
-                    .ok()
-                    .and_then(|meta| meta.modified().ok())
-                    .is_some_and(|modified| DateTime::<Utc>::from(modified) >= self.scope.since)
+                && entry.metadata().ok().is_some_and(|metadata| {
+                    metadata
+                        .modified()
+                        .ok()
+                        .is_some_and(|modified| DateTime::<Utc>::from(modified) >= self.scope.since)
+                        && self
+                            .files
+                            .get(entry.path())
+                            .is_none_or(|(stamp, _)| *stamp != FileStamp::new(&metadata))
+                })
             {
                 paths.insert(entry.into_path());
             }
