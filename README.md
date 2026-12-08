@@ -2,9 +2,7 @@
   <img src="src-tauri/icons/icon.png" width="80" height="80" alt="Codex Usage Desktop icon">
 </p>
 
-<h1 align="center">Codex Usage Desktop</h1>
-
-<p align="center">OpenAI Codex Quota Monitor &amp; Usage Tracker</p>
+<h1 align="center">Codex Usage Desktop — OpenAI Codex Quota Monitor &amp; Usage Tracker</h1>
 
 <h3 align="center">See your remaining Codex quota and when it resets</h3>
 
