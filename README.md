@@ -4,6 +4,8 @@
 
 <h1 align="center">Codex Usage Desktop</h1>
 
+<p align="center">OpenAI Codex Quota Monitor &amp; Usage Tracker</p>
+
 <h3 align="center">See your remaining Codex quota and when it resets</h3>
 
 <p align="center">
