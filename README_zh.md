@@ -1,18 +1,43 @@
-# Codex Usage Desktop — OpenAI Codex 额度监控与用量追踪
+<p align="center">
+  <img src="src-tauri/icons/icon.png" width="80" height="80" alt="Codex Usage Desktop 图标">
+</p>
 
-从 macOS 菜单栏、Windows 系统托盘或 **贴边浮窗（Screen Edge）**，随时查看 Codex 还剩多少额度，以及 5 小时和每周额度何时重置。
+<h1 align="center">Codex Usage Desktop — OpenAI Codex 额度监控与用量追踪</h1>
 
-**按模型、项目和会话查看 Codex 订阅额度消耗**，也能追踪 Token 用量和预估成本。多个 Codex 账号也可以放在一起比较剩余额度，然后一键切换。
+<h3 align="center">随时掌握 Codex 剩余额度和重置时间</h3>
 
-**[下载 Windows x64 版](https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-windows-x64-setup.exe)** · **[下载 Mac 版（Apple 芯片）](https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-macos-arm64.dmg)** · **[下载 Mac 版（Intel）](https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-macos-x64.dmg)**
+<p align="center">
+  在 macOS 菜单栏、Windows 系统托盘或<strong>贴边浮窗（Screen Edge）</strong>中查看 5 小时和每周额度。
+</p>
 
-⭐ 如果 Codex Usage Desktop 帮你看清了 Codex 用量，欢迎 **[在 GitHub 上给项目点个 Star](https://github.com/itvincent-git/codex-usage-desktop)**，支持项目继续维护。
+<p align="center">
+  <strong>按模型、项目和会话查看 Codex 订阅额度消耗</strong>，也能追踪 Token 用量和预估成本。多个 Codex 账号也可以放在一起比较剩余额度，然后一键切换。
+</p>
 
-[安装指南](#安装与快速开始) · [Homebrew](#homebrew)
+<p align="center">
+  <a href="https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-windows-x64-setup.exe"><img src="docs/download-windows-x64.svg" alt="下载 Windows x64 版"></a>
+  <a href="https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-macos-arm64.dmg"><img src="docs/download-macos-arm64.svg" alt="下载 Mac 版（Apple 芯片）"></a>
+  <a href="https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-macos-x64.dmg"><img src="docs/download-macos-x64.svg" alt="下载 Mac 版（Intel）"></a>
+</p>
 
-[English](README.md) · [日本語](README_ja.md) · [繁體中文](README_zh-TW.md) · [한국어](README_ko.md) · [Deutsch](README_de.md)
+<p align="center"><strong>无需 API Key。</strong>会话日志留在你的设备上。</p>
 
-**无需 API Key，会话日志留在你的设备上。**
+<p align="center">
+  ⭐ <strong><a href="https://github.com/itvincent-git/codex-usage-desktop">在 GitHub 上给项目点个 Star</a></strong>，支持项目继续维护。
+</p>
+
+<p align="center">
+  <a href="#安装与快速开始">安装指南</a> ·
+  <a href="#homebrew">Homebrew</a>
+</p>
+
+<p align="center">
+  <a href="README.md">English</a> ·
+  <a href="README_ja.md">日本語</a> ·
+  <a href="README_zh-TW.md">繁體中文</a> ·
+  <a href="README_ko.md">한국어</a> ·
+  <a href="README_de.md">Deutsch</a>
+</p>
 
 ## 查看 Codex 剩余额度和重置时间
 

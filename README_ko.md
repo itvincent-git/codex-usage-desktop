@@ -1,18 +1,43 @@
-# Codex Usage Desktop — OpenAI Codex 한도 모니터링 및 사용량 추적
+<p align="center">
+  <img src="src-tauri/icons/icon.png" width="80" height="80" alt="Codex Usage Desktop 아이콘">
+</p>
 
-macOS 메뉴 막대, Windows 시스템 트레이 또는 **화면 가장자리**(Screen Edge)에서 Codex 한도가 얼마나 남았는지, 5시간 한도와 주간 한도가 언제 초기화되는지 바로 확인할 수 있습니다.
+<h1 align="center">Codex Usage Desktop — OpenAI Codex 한도 모니터링 및 사용량 추적</h1>
 
-**모델, 프로젝트, 세션별로 Codex 구독 한도를 얼마나 사용했는지 확인**하고 토큰 사용량과 예상 비용도 추적할 수 있습니다. 여러 Codex 계정의 남은 한도를 나란히 비교한 뒤 클릭 한 번으로 계정을 전환할 수 있습니다.
+<h3 align="center">Codex의 남은 한도와 초기화 시각을 한눈에 확인</h3>
 
-**[Windows x64용 다운로드](https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-windows-x64-setup.exe)** · **[Mac용 다운로드(Apple Silicon)](https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-macos-arm64.dmg)** · **[Mac용 다운로드(Intel)](https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-macos-x64.dmg)**
+<p align="center">
+  macOS 메뉴 막대, Windows 시스템 트레이 또는 <strong>화면 가장자리</strong>(Screen Edge)에서 5시간 한도와 주간 한도를 확인할 수 있습니다.
+</p>
 
-⭐ Codex Usage Desktop이 Codex 사용량을 파악하는 데 도움이 되었다면 **[GitHub에서 프로젝트에 Star를 달아 주세요](https://github.com/itvincent-git/codex-usage-desktop)**. 프로젝트를 계속 유지하는 데 도움이 됩니다.
+<p align="center">
+  <strong>모델, 프로젝트, 세션별로 Codex 구독 한도를 얼마나 사용했는지 확인</strong>하고 토큰 사용량과 예상 비용도 추적할 수 있습니다. 여러 Codex 계정의 남은 한도를 나란히 비교한 뒤 클릭 한 번으로 계정을 전환할 수 있습니다.
+</p>
 
-[설치 안내](#설치-및-빠른-시작) · [Homebrew](#homebrew)
+<p align="center">
+  <a href="https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-windows-x64-setup.exe"><img src="docs/download-windows-x64.svg" alt="Windows x64용 다운로드"></a>
+  <a href="https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-macos-arm64.dmg"><img src="docs/download-macos-arm64.svg" alt="Mac용 다운로드(Apple Silicon)"></a>
+  <a href="https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-macos-x64.dmg"><img src="docs/download-macos-x64.svg" alt="Mac용 다운로드(Intel)"></a>
+</p>
 
-[English](README.md) · [简体中文](README_zh.md) · [日本語](README_ja.md) · [繁體中文](README_zh-TW.md) · [Deutsch](README_de.md)
+<p align="center"><strong>API 키가 필요 없으며</strong> 세션 로그는 사용자의 기기에 보관됩니다.</p>
 
-**API 키가 필요 없으며 세션 로그는 사용자의 기기에 보관됩니다.**
+<p align="center">
+  ⭐ <strong><a href="https://github.com/itvincent-git/codex-usage-desktop">GitHub에서 프로젝트에 Star를 달아</a></strong> 개발을 응원해 주세요.
+</p>
+
+<p align="center">
+  <a href="#설치-및-빠른-시작">설치 안내</a> ·
+  <a href="#homebrew">Homebrew</a>
+</p>
+
+<p align="center">
+  <a href="README.md">English</a> ·
+  <a href="README_zh.md">简体中文</a> ·
+  <a href="README_ja.md">日本語</a> ·
+  <a href="README_zh-TW.md">繁體中文</a> ·
+  <a href="README_de.md">Deutsch</a>
+</p>
 
 ## Codex 잔여 한도와 초기화 시각 확인
 

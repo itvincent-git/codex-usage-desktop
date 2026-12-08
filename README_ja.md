@@ -1,18 +1,43 @@
-# Codex Usage Desktop — OpenAI Codex の利用枠モニターと使用量トラッカー
+<p align="center">
+  <img src="src-tauri/icons/icon.png" width="80" height="80" alt="Codex Usage Desktop のアイコン">
+</p>
 
-macOS のメニューバー、Windows のシステムトレイ、または **画面端のフロート表示（Screen Edge）** から、Codex の残りの利用枠と、5 時間枠・週間枠がリセットされる時刻をいつでも確認できます。
+<h1 align="center">Codex Usage Desktop — OpenAI Codex の利用枠モニターと使用量トラッカー</h1>
 
-**モデル・プロジェクト・セッションごとに Codex のサブスクリプション利用枠の消費量を確認**でき、トークン使用量と推定コストも追跡できます。複数の Codex アカウントの残りの利用枠を並べて比較し、ワンクリックで切り替えられます。
+<h3 align="center">Codex の残りの利用枠とリセット時刻がひと目でわかる</h3>
 
-**[Windows x64 版をダウンロード](https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-windows-x64-setup.exe)** · **[Mac 版（Apple Silicon）をダウンロード](https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-macos-arm64.dmg)** · **[Mac 版（Intel）をダウンロード](https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-macos-x64.dmg)**
+<p align="center">
+  macOS のメニューバー、Windows のシステムトレイ、または<strong>画面端のフロート表示（Screen Edge）</strong>で、5 時間枠と週間枠を確認できます。
+</p>
 
-⭐ Codex Usage Desktop が使用状況の把握に役立ったら、**[GitHub で Star を付けて](https://github.com/itvincent-git/codex-usage-desktop)** 開発を応援してください。
+<p align="center">
+  <strong>モデル・プロジェクト・セッションごとに Codex のサブスクリプション利用枠の消費量を確認</strong>でき、トークン使用量と推定コストも追跡できます。複数の Codex アカウントの残りの利用枠を並べて比較し、ワンクリックで切り替えられます。
+</p>
 
-[インストールガイド](#インストールとクイックスタート) · [Homebrew](#homebrew)
+<p align="center">
+  <a href="https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-windows-x64-setup.exe"><img src="docs/download-windows-x64.svg" alt="Windows x64 版をダウンロード"></a>
+  <a href="https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-macos-arm64.dmg"><img src="docs/download-macos-arm64.svg" alt="Mac 版（Apple Silicon）をダウンロード"></a>
+  <a href="https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-macos-x64.dmg"><img src="docs/download-macos-x64.svg" alt="Mac 版（Intel）をダウンロード"></a>
+</p>
 
-[English](README.md) · [简体中文](README_zh.md) · [繁體中文](README_zh-TW.md) · [한국어](README_ko.md) · [Deutsch](README_de.md)
+<p align="center"><strong>API キーは不要です。</strong>セッションログはお使いの端末に保存されます。</p>
 
-**API キーは不要です。セッションログはお使いの端末に保存されます。**
+<p align="center">
+  ⭐ <strong><a href="https://github.com/itvincent-git/codex-usage-desktop">GitHub で Star を付けて</a></strong>、開発を応援してください。
+</p>
+
+<p align="center">
+  <a href="#インストールとクイックスタート">インストールガイド</a> ·
+  <a href="#homebrew">Homebrew</a>
+</p>
+
+<p align="center">
+  <a href="README.md">English</a> ·
+  <a href="README_zh.md">简体中文</a> ·
+  <a href="README_zh-TW.md">繁體中文</a> ·
+  <a href="README_ko.md">한국어</a> ·
+  <a href="README_de.md">Deutsch</a>
+</p>
 
 ## Codex の残りの利用枠とリセット時刻を確認
 

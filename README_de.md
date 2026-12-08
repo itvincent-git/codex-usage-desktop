@@ -1,18 +1,43 @@
-# Codex Usage Desktop — Kontingent und Nutzung von OpenAI Codex im Blick
+<p align="center">
+  <img src="src-tauri/icons/icon.png" width="80" height="80" alt="Codex Usage Desktop-Symbol">
+</p>
 
-Sehen Sie in der macOS-Menüleiste, im Windows-Infobereich oder am **Bildschirmrand (Screen Edge)** jederzeit, wie viel Codex-Kontingent noch übrig ist und wann das 5-Stunden- und Wochenkontingent zurückgesetzt werden.
+<h1 align="center">Codex Usage Desktop — Kontingent und Nutzung von OpenAI Codex im Blick</h1>
 
-**Sehen Sie, wie viel Codex-Abokontingent jedes Modell, jedes Projekt und jede Sitzung verbraucht.** Sie können auch den Tokenverbrauch und die geschätzten Kosten verfolgen, die verbleibenden Kontingente mehrerer Codex-Konten direkt vergleichen und mit einem Klick zwischen Konten wechseln.
+<h3 align="center">Sehen Sie, wie viel Codex-Kontingent übrig ist und wann es zurückgesetzt wird</h3>
 
-**[Für Windows x64 herunterladen](https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-windows-x64-setup.exe)** · **[Für Mac mit Apple Silicon herunterladen](https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-macos-arm64.dmg)** · **[Für Mac mit Intel herunterladen](https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-macos-x64.dmg)**
+<p align="center">
+  Prüfen Sie das 5-Stunden- und Wochenkontingent in der macOS-Menüleiste, im Windows-Infobereich oder am <strong>Bildschirmrand (Screen Edge)</strong>.
+</p>
 
-⭐ Wenn Ihnen Codex Usage Desktop hilft, Ihre Codex-Nutzung zu verfolgen, **[geben Sie dem Projekt einen Stern auf GitHub](https://github.com/itvincent-git/codex-usage-desktop)**. So unterstützen Sie die Weiterentwicklung.
+<p align="center">
+  <strong>Sehen Sie, wie viel Codex-Abokontingent jedes Modell, jedes Projekt und jede Sitzung verbraucht.</strong> Sie können auch den Tokenverbrauch und die geschätzten Kosten verfolgen, die verbleibenden Kontingente mehrerer Codex-Konten direkt vergleichen und mit einem Klick zwischen Konten wechseln.
+</p>
 
-[Installationsanleitung](#installation-und-schnellstart) · [Homebrew](#homebrew)
+<p align="center">
+  <a href="https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-windows-x64-setup.exe"><img src="docs/download-windows-x64.svg" alt="Für Windows x64 herunterladen"></a>
+  <a href="https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-macos-arm64.dmg"><img src="docs/download-macos-arm64.svg" alt="Für Mac mit Apple Silicon herunterladen"></a>
+  <a href="https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-macos-x64.dmg"><img src="docs/download-macos-x64.svg" alt="Für Mac mit Intel herunterladen"></a>
+</p>
 
-[English](README.md) · [简体中文](README_zh.md) · [日本語](README_ja.md) · [繁體中文](README_zh-TW.md) · [한국어](README_ko.md)
+<p align="center"><strong>Kein API-Schlüssel erforderlich.</strong> Ihre Sitzungsprotokolle bleiben auf Ihrem Gerät.</p>
 
-**Kein API-Schlüssel erforderlich. Ihre Sitzungsprotokolle bleiben auf Ihrem Gerät.**
+<p align="center">
+  ⭐ <strong><a href="https://github.com/itvincent-git/codex-usage-desktop">Geben Sie dem Projekt einen Stern auf GitHub</a></strong>, um die Weiterentwicklung zu unterstützen.
+</p>
+
+<p align="center">
+  <a href="#installation-und-schnellstart">Installationsanleitung</a> ·
+  <a href="#homebrew">Homebrew</a>
+</p>
+
+<p align="center">
+  <a href="README.md">English</a> ·
+  <a href="README_zh.md">简体中文</a> ·
+  <a href="README_ja.md">日本語</a> ·
+  <a href="README_zh-TW.md">繁體中文</a> ·
+  <a href="README_ko.md">한국어</a>
+</p>
 
 ## Verbleibendes Codex-Kontingent und Zeiten bis zum Reset prüfen
 
