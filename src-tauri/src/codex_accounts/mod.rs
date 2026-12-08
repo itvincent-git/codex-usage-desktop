@@ -857,10 +857,6 @@ fn credential_identity(content: &str) -> Result<Identity, String> {
     })
 }
 
-pub(crate) fn snapshot_identity(snapshot: &native::Snapshot) -> Result<Option<Identity>, String> {
-    api_key::snapshot_content(snapshot)?.as_deref().map(credential_identity).transpose()
-}
-
 pub(crate) fn snapshot_chatgpt_identity(snapshot: &native::Snapshot) -> Result<Option<Identity>, String> {
     let Some(content) = snapshot.content.as_deref() else { return Ok(None) };
     if !parse_codex_auth(content)?.is_chatgpt {

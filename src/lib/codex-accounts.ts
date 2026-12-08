@@ -90,7 +90,4 @@ export const startCodexAccountLogin = (deviceAuth: boolean, accountId: string | 
 export const getCodexAccountLogin = (taskId: string) => invoke<LoginTask>("get_codex_account_login", { taskId });
 export const cancelCodexAccountLogin = (taskId: string) => invoke<void>("cancel_codex_account_login", { taskId });
 export const currentCodexAuthContext = () => invoke<string>("current_codex_auth_context");
-export const configureLocalQuota = (enabled: boolean, expectedAuthContext: string) =>
-  invoke<void>("configure_local_quota", { enabled, expectedAuthContext });
-
 export const addCodexApiKey = (name: string, apiKey: string, baseUrl: string) => invoke<string>("add_codex_api_key", { name, apiKey, baseUrl });

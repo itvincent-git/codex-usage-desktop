@@ -7,14 +7,14 @@ use crate::{
 };
 use chrono::{DateTime, Utc};
 use notify::{event::ModifyKind, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::Value;
 use std::{
     collections::{HashMap, HashSet},
     fs::{self, File, Metadata},
     io::{self, BufRead, BufReader, Read, Seek, SeekFrom},
     path::{Path, PathBuf},
-    sync::{mpsc, Arc, Mutex},
+    sync::{mpsc, Mutex},
     thread,
     time::{Duration, Instant, SystemTime},
 };
@@ -26,7 +26,7 @@ const FALLBACK_INTERVAL: Duration = Duration::from_secs(1);
 const LOG_DIRS: [&str; 2] = ["sessions", "archived_sessions"];
 pub(crate) const UPDATED: &str = "codex-local-quota-updated";
 
-#[derive(Clone, Deserialize, Serialize, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 struct Binding {
     home: PathBuf,
     identity: Identity,
@@ -76,41 +76,26 @@ impl LocalQuotaSnapshot {
 
 #[derive(Default)]
 struct State {
-    binding: Option<Binding>,
     scope: Option<Scope>,
     quota: LocalQuotaSnapshot,
 }
 
 pub(crate) struct LocalQuota {
-    path: PathBuf,
     state: Mutex<State>,
 }
 
 impl LocalQuota {
-    pub fn new(path: PathBuf) -> Self {
-        let binding = match crate::codex_accounts::storage::read(&path) {
-            Ok(binding) => binding,
-            Err(error) => {
-                log::warn!("Could not load the local quota binding: {error}");
-                None
-            }
-        };
+    pub fn new() -> Self {
         Self {
-            path,
-            state: Mutex::new(State {
-                binding,
-                ..State::default()
-            }),
+            state: Mutex::new(State::default()),
         }
     }
 
     pub fn snapshot(&self, home: &Path, identity: Option<&Identity>) -> LocalQuotaSnapshot {
         let state = self.state.lock().unwrap();
-        if !state
-            .binding
-            .as_ref()
-            .is_some_and(|binding| binding.home == home && identity == Some(&binding.identity))
-        {
+        if !state.scope.as_ref().is_some_and(|scope| {
+            scope.binding.home == home && identity == Some(&scope.binding.identity)
+        }) {
             return LocalQuotaSnapshot::default();
         }
         LocalQuotaSnapshot {
@@ -123,89 +108,36 @@ impl LocalQuota {
         self.state.lock().unwrap().scope.is_some()
     }
 
-    pub fn home_changed(&self, home: &Path) {
-        let mut state = self.state.lock().unwrap();
-        if state
-            .scope
-            .as_ref()
-            .is_some_and(|scope| scope.binding.home != home)
-        {
-            state.scope = None;
-            state.quota = LocalQuotaSnapshot::default();
-        }
-    }
-
-    fn configure(&self, enabled: bool, expected_auth_context: &str) -> Result<(), String> {
-        let _guard = native::AUTH_OPERATION.lock().unwrap();
-        let environment = selected_codex_environment();
-        let snapshot = native::snapshot(&environment)?;
-        if snapshot.context() != expected_auth_context {
-            return Err("accountAuthConflict".into());
-        }
-        let binding = if enabled {
-            let identity = crate::codex_accounts::snapshot_chatgpt_identity(&snapshot)?
-                .ok_or("accountChatgptRequired")?;
-            Some(Binding {
-                home: environment.home,
-                identity,
-            })
-        } else {
-            None
-        };
-        let mut state = self.state.lock().unwrap();
-        crate::codex_accounts::storage::save(&self.path, &binding)?;
-        state.scope = binding.clone().map(|binding| Scope {
-            binding,
-            since: Utc::now(),
-        });
-        state.binding = binding;
-        state.quota = LocalQuotaSnapshot::default();
-        Ok(())
-    }
-
     pub fn auth_changed(&self) {
         self.sync_scope();
     }
 
     fn sync_scope(&self) -> (Option<Scope>, bool) {
-        let binding = self.state.lock().unwrap().binding.clone();
-        let environment = selected_codex_environment();
-        let identity = binding
-            .as_ref()
-            .filter(|binding| binding.home == environment.home)
-            .and_then(|_| {
-                let snapshot = native::snapshot(&environment).ok()?;
-                crate::codex_accounts::snapshot_identity(&snapshot).ok()?
-            });
         let mut state = self.state.lock().unwrap();
-        if binding != state.binding {
+        let environment = selected_codex_environment();
+        let binding = native::snapshot(&environment)
+            .ok()
+            .and_then(|snapshot| {
+                crate::codex_accounts::snapshot_chatgpt_identity(&snapshot)
+                    .ok()
+                    .flatten()
+            })
+            .filter(|_| selected_codex_environment() == environment)
+            .map(|identity| Binding {
+                home: environment.home,
+                identity,
+            });
+
+        if state.scope.as_ref().map(|scope| &scope.binding) == binding.as_ref() {
             return (state.scope.clone(), false);
         }
-        if let Some(binding) = binding.filter(|binding| {
-            binding.home == environment.home && selected_codex_environment() == environment
-        }) {
-            if identity.as_ref() == Some(&binding.identity) {
-                if state.scope.is_none() {
-                    state.scope = Some(Scope {
-                        binding,
-                        since: Utc::now(),
-                    });
-                }
-                return (state.scope.clone(), false);
-            }
-            if identity.is_some() {
-                // This home has used a different account. Require a new opt-in before trusting it.
-                if let Err(error) =
-                    crate::codex_accounts::storage::save(&self.path, &Option::<Binding>::None)
-                {
-                    log::warn!("Could not clear the local quota binding: {error}");
-                }
-                state.binding = None;
-            }
-        }
-        let changed = state.scope.take().is_some();
+        let cleared = state.scope.is_some();
         state.quota = LocalQuotaSnapshot::default();
-        (None, changed)
+        state.scope = binding.map(|binding| Scope {
+            binding,
+            since: Utc::now(),
+        });
+        (state.scope.clone(), cleared)
     }
 
     pub fn run(&self, app: tauri::AppHandle) {
@@ -247,21 +179,6 @@ impl LocalQuota {
     }
 }
 
-#[tauri::command]
-pub(crate) async fn configure_local_quota(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, Arc<LocalQuota>>,
-    enabled: bool,
-    expected_auth_context: String,
-) -> Result<(), String> {
-    let state = state.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || state.configure(enabled, &expected_auth_context))
-        .await
-        .map_err(|error| error.to_string())??;
-    let _ = app.emit(UPDATED, ());
-    Ok(())
-}
-
 #[derive(Debug, PartialEq, Eq)]
 struct FileId {
     created: Option<SystemTime>,
@@ -301,7 +218,7 @@ impl FileStamp {
 #[derive(Default)]
 struct Cursor {
     offset: u64,
-    foreign: bool,
+    verified: bool,
 }
 
 struct Logs {
@@ -482,7 +399,7 @@ impl Logs {
             if !compressed && previous.id == stamp.id && stamp.len > previous.len {
                 cursor = Cursor {
                     offset: saved.offset,
-                    foreign: saved.foreign,
+                    verified: saved.verified,
                 };
             }
         }
@@ -534,17 +451,14 @@ impl Logs {
             let payload = &entry["payload"];
             if entry["type"] == "session_meta" {
                 let identity = &self.scope.binding.identity;
-                cursor.foreign |= payload["creator_user_id"]
-                    .as_str()
-                    .is_some_and(|id| id != identity.user_id)
-                    || payload["creator_account_id"]
+                cursor.verified = payload["creator_user_id"].as_str() == Some(&identity.user_id)
+                    && payload["creator_account_id"].as_str() == Some(&identity.workspace_id)
+                    && payload["model_provider"]
                         .as_str()
-                        .is_some_and(|id| id != identity.workspace_id)
-                    || payload["model_provider"]
-                        .as_str()
-                        .is_some_and(|provider| provider != "openai");
+                        .is_none_or(|provider| provider == "openai");
             }
-            if cursor.foreign || entry["type"] != "event_msg" || payload["type"] != "token_count" {
+            if !cursor.verified || entry["type"] != "event_msg" || payload["type"] != "token_count"
+            {
                 continue;
             }
             let Some(limits) = quota_rate_limits(payload) else {
@@ -596,7 +510,7 @@ impl Logs {
                 }
             }
         }
-        Ok(if cursor.foreign {
+        Ok(if !cursor.verified {
             LocalQuotaSnapshot::default()
         } else {
             samples

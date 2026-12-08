@@ -88,7 +88,6 @@ async fn configure_codex_home(
     tauri::async_runtime::spawn_blocking(move || {
         let _operation = codex_accounts::native::AUTH_OPERATION.lock().unwrap();
         usage_diagnostics::configure(&settings_path, home.map(PathBuf::from))?;
-        local_quota.home_changed(&codex_environment::selected_codex_environment().home);
         local_quota.auth_changed();
         Ok::<(), String>(())
     })
@@ -1276,7 +1275,7 @@ pub fn run() {
             }
             let codex_home_path = app_data_dir.join("codex-home.json");
             usage_diagnostics::load_selection(&codex_home_path);
-            let local_quota = Arc::new(local_quota::LocalQuota::new(app_data_dir.join("local-quota.json")));
+            let local_quota = Arc::new(local_quota::LocalQuota::new());
             app.manage(local_quota.clone());
             let quota_worker = local_quota.clone();
             let quota_app = app.handle().clone();
@@ -1414,7 +1413,6 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             codex_accounts::current_codex_auth_context,
-            local_quota::configure_local_quota,
             codex_accounts::list_codex_accounts,
             codex_accounts::import_current_codex_account,
             codex_accounts::add_codex_api_key,

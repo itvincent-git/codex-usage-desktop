@@ -49,18 +49,13 @@ describe("live quota from session logs", () => {
     const fiveHour = $('[data-testid="limit-row-5-hour"]');
     const weekly = $('[data-testid="limit-row-weekly"]');
     const settings = $('button[aria-label="Settings"]');
-    const toggle = $('[role="switch"][aria-labelledby="local-quota-label"]');
     const refresh = $('button[aria-label="Check limits"]');
     await settings.waitForEnabled({ timeout: 90_000 });
     await expect(fiveHour).toHaveText(expect.stringContaining("80%"));
     await expect(weekly).toHaveText(expect.stringContaining("60%"));
     await browser.waitUntil(async () => (await accountList()).accounts.every(({ status }) => !!status));
-    await settings.click();
-    await toggle.waitForEnabled();
-    await expect(toggle).toHaveAttribute("aria-checked", "false");
-    await toggle.click();
-    await expect(toggle).toHaveAttribute("aria-checked", "true");
-    await $("button=Back").click();
+    await browser.waitUntil(async () => (await accountList()).localQuota?.enabled === true);
+    await $("button=Rescan local logs").waitForEnabled();
     await refresh.waitForEnabled();
     const before = await control();
 
@@ -102,6 +97,7 @@ describe("live quota from session logs", () => {
 
     writeFileSync(join(archives, "rollout-first.jsonl.zst"), archive(plain));
     writeFileSync(join(archives, "rollout-foreign.jsonl.zst"), archive(header("bob") + quota(300, 99)));
+    writeFileSync(join(archives, "rollout-unattributed.jsonl.zst"), archive(quota(300, 98)));
     const incoming = join(archives, "incoming.tmp");
     writeFileSync(incoming, archive(header() + quota(10080, 53)));
     renameSync(incoming, compressed);
@@ -145,9 +141,12 @@ describe("live quota from session logs", () => {
     writeFileSync(join(otherHome, "auth.json"), JSON.stringify(accountCredentials("alice")));
     await invoke("configure_codex_home", { home: otherHome });
     await expect(fiveHour).toHaveText(expect.stringContaining("72%"));
-    expect((await accountList()).localQuota?.enabled).toBe(false);
+    expect((await accountList()).localQuota?.enabled).toBe(true);
+    writeFileSync(join(otherHome, "sessions", "rollout-other.jsonl"), header() + quota(300, 71));
+    await expect(fiveHour).toHaveText(expect.stringContaining("29%"));
 
     await invoke("configure_codex_home", { home });
+    await expect(fiveHour).toHaveText(expect.stringContaining("72%"));
     await browser.waitUntil(async () => (await accountList()).localQuota?.enabled === true);
     await refresh.waitForEnabled();
     appendFileSync(first, quota(300, 65));
@@ -155,10 +154,14 @@ describe("live quota from session logs", () => {
     await invoke("switch_codex_account", { accountId: "bob", expectedAuthContext: (await accountList()).authContext });
     await expect(fiveHour).toHaveText(expect.stringContaining("25%"));
     appendFileSync(first, quota(300, 95));
-    expect((await accountList()).localQuota?.enabled).toBe(false);
-    await expect(fiveHour).toHaveText(expect.stringContaining("25%"));
+    writeFileSync(join(nested, "rollout-bob.jsonl"), header("bob") + quota(300, 58));
+    await expect(fiveHour).toHaveText(expect.stringContaining("42%"));
     await invoke("switch_codex_account", { accountId: "alice", expectedAuthContext: (await accountList()).authContext });
     await expect(fiveHour).toHaveText(expect.stringContaining("72%"));
-    expect((await accountList()).localQuota?.enabled).toBe(false);
+    appendFileSync(first, quota(300, 64));
+    await expect(fiveHour).toHaveText(expect.stringContaining("36%"));
+    await settings.click();
+    await $("h4=Dashboard Auto-refresh").waitForDisplayed();
+    await expect($("h4=Live quota from Codex logs")).not.toExist();
   }).timeout(180_000);
 });
