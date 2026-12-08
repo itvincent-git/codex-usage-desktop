@@ -2,13 +2,14 @@ import { RotateCcw, Sparkles, RefreshCw, CheckCircle, ArrowUpRight, RotateCw, Al
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { openUrl, type UpdateCheckResponse, type CodexLimitsResponse } from "@/lib/api";
+import { configureLocalQuota, type AccountList } from "@/lib/codex-accounts";
 import {
   AUTO_REFRESH_INTERVAL_OPTIONS,
   type AutoRefreshIntervalMinutes,
   type UpdateInstallStatus,
   type UpdateProgressState,
 } from "@/hooks/use-usage-dashboard";
-import { hasSubscription } from "./codex-limits-card";
+import { hasShortQuotaWindows } from "./codex-limits-card";
 import { ScreenEdgeSettings } from "./screen-edge-settings";
 import tauriConfig from "../../src-tauri/tauri.conf.json";
 import { Trans, useTranslation } from "react-i18next";
@@ -48,6 +49,7 @@ type SettingsPageProps = {
   onShowLogsTabChange: (show: boolean) => void;
   autoRefreshIntervalMinutes: AutoRefreshIntervalMinutes;
   onAutoRefreshIntervalChange: (minutes: AutoRefreshIntervalMinutes) => void;
+  accountList: AccountList | null;
   trayTitleShow: { limit5h: boolean; limitWeekly: boolean; tokens: boolean; cost: boolean };
   onTrayTitleShowChange: (key: "limit5h" | "limitWeekly" | "tokens" | "cost", value: boolean) => void;
   trayMenuShow: { limit5h: boolean; limitWeekly: boolean; tokens: boolean; cost: boolean };
@@ -91,6 +93,7 @@ export function SettingsPage({
   onShowLogsTabChange,
   autoRefreshIntervalMinutes,
   onAutoRefreshIntervalChange,
+  accountList,
   trayTitleShow,
   onTrayTitleShowChange,
   trayMenuShow,
@@ -101,6 +104,23 @@ export function SettingsPage({
 }: SettingsPageProps) {
   const { t, i18n } = useTranslation();
   const [activeSection, setActiveSection] = useState<SettingsSection>("general");
+  const [updatingLocalQuota, setUpdatingLocalQuota] = useState(false);
+  const [localQuotaError, setLocalQuotaError] = useState(false);
+  const localQuotaEnabled = accountList?.localQuota?.enabled ?? false;
+  const canConfigureLocalQuota = !!(accountList?.authContext && accountList.currentChatgpt && accountList.currentIdentity);
+
+  async function toggleLocalQuota() {
+    if (!accountList?.authContext) return;
+    setUpdatingLocalQuota(true);
+    setLocalQuotaError(false);
+    try {
+      await configureLocalQuota(!localQuotaEnabled, accountList.authContext);
+    } catch {
+      setLocalQuotaError(true);
+    } finally {
+      setUpdatingLocalQuota(false);
+    }
+  }
   const isRateLimitError = !!(
     updateInfo?.releaseNotes?.includes("GitHub API rate limit exceeded") ||
     updateInfo?.releaseNotes?.includes("GitHub API 访问受限")
@@ -109,7 +129,7 @@ export function SettingsPage({
     if (!updateInfo?.releaseNotes) return "";
     return getReleaseNotes(updateInfo.releaseNotes, i18n.resolvedLanguage ?? i18n.language);
   }, [updateInfo?.releaseNotes, i18n.language, i18n.resolvedLanguage]);
-  const hasSub = hasSubscription(codexLimits);
+  const hasSub = hasShortQuotaWindows(codexLimits);
   const currentLanguage = getLanguage(i18n.resolvedLanguage ?? i18n.language);
 
   const optionKeys: Array<"limit5h" | "limitWeekly" | "tokens" | "cost"> = hasSub
@@ -375,6 +395,32 @@ export function SettingsPage({
                 ))}
               </SelectContent>
             </Select>
+          </div>
+          <div className="mt-5 flex flex-col gap-4 border-t border-border pt-5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="space-y-1">
+              <h4 id="local-quota-label" className="text-sm font-medium text-foreground">{t("settings.local_quota_title")}</h4>
+              <p id="local-quota-description" className="max-w-lg text-sm leading-6 text-muted-foreground">
+                {t("settings.local_quota_desc")}
+              </p>
+              {accountList?.currentChatgpt ? (
+                <p className="break-all text-xs text-muted-foreground">
+                  {[accountList.currentChatgpt.email, accountList.environment].filter(Boolean).join(" · ")}
+                </p>
+              ) : null}
+              {localQuotaError ? <p role="alert" className="text-sm text-error-foreground">{t("settings.local_quota_error")}</p> : null}
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={localQuotaEnabled}
+              aria-labelledby="local-quota-label"
+              aria-describedby="local-quota-description"
+              onClick={() => void toggleLocalQuota()}
+              disabled={isDisabled || updatingLocalQuota || !canConfigureLocalQuota}
+              className={`relative inline-flex h-6 w-11 shrink-0 rounded-full border-2 border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${localQuotaEnabled ? "bg-indigo-600" : "bg-neutral-700"}`}
+            >
+              <span aria-hidden="true" className={`inline-block h-5 w-5 rounded-full bg-white shadow transition ${localQuotaEnabled ? "translate-x-5" : "translate-x-0"}`} />
+            </button>
           </div>
         </CardContent>
       </Card>

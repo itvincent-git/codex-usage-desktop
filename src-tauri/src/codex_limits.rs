@@ -146,6 +146,7 @@ struct WindowActivationMarker {
 struct WindowActivationSnapshot {
     auth: CodexAuth,
     auth_context: String,
+    quota_observed_at: chrono::DateTime<Utc>,
     limits: LimitsSnapshot,
 }
 
@@ -155,10 +156,12 @@ impl WindowActivationSnapshot {
         let auth = crate::codex_auth::parse_codex_auth(
             snapshot.content.as_deref().ok_or("chatgptLoginRequired")?,
         )?;
+        let quota_observed_at = Utc::now();
         let limits = parse_oauth_limits(fetch_oauth_usage(&auth)?)?;
         Ok(Self {
             auth,
             auth_context: snapshot.context(),
+            quota_observed_at,
             limits,
         })
     }
@@ -174,6 +177,7 @@ impl WindowActivationSnapshot {
         add_oauth_reset_credits(&mut self.limits, fetch_oauth_reset_credits(&client, &self.auth));
         let mut response = make_response(self.limits, fetch_account_snapshot(&self.auth));
         response.auth_context = Some(self.auth_context);
+        response.quota_observed_at = Some(self.quota_observed_at);
         apply_limits_debug(response)
     }
 }
@@ -230,8 +234,10 @@ fn fetch_limits_for_snapshot(snapshot: crate::codex_accounts::native::Snapshot) 
     let context = snapshot.context();
     fetch_codex_limits_single_flight_key(context.clone(), || {
         log::info!("Starting fetch_codex_limits...");
+        let quota_observed_at = Utc::now();
         let mut limits = fetch_codex_limits_with(|| fetch_oauth_limits(&auth), || fetch_account_snapshot(&auth))?;
         limits.auth_context = Some(context);
+        limits.quota_observed_at = Some(quota_observed_at);
         Ok(apply_limits_debug(limits))
     })
 }
@@ -655,6 +661,7 @@ pub(crate) fn fetch_account_parts(auth: &CodexAuth) -> (CodexLimitsResponse, Has
     let mut errors = HashMap::new();
     let subscription = fetch_subscription_info(auth).unwrap_or_else(|e| { errors.insert("subscription".into(), e); SubscriptionInfo::default() });
     let (account, mut membership_level) = decode_jwt_info(&auth.access_token);
+    let quota_observed_at = Utc::now();
     let mut response = match fetch_oauth_usage(auth).and_then(|usage| {
         membership_level = usage.plan_type.clone().filter(|plan| !plan.trim().is_empty()).or(membership_level.take());
         parse_oauth_limits(usage)
@@ -665,6 +672,9 @@ pub(crate) fn fetch_account_parts(auth: &CodexAuth) -> (CodexLimitsResponse, Has
             make_response(LimitsSnapshot { primary: None, secondary: None, credits: None, reset_credits_available_count: None, reset_credits: None, source: "oauth" }, AccountSnapshot { account, membership_level, subscription })
         }
     };
+    if !errors.contains_key("limits") {
+        response.quota_observed_at = Some(quota_observed_at);
+    }
     match fetch_oauth_reset_credits_uncached(&reqwest::blocking::Client::new(), auth) {
         Ok(details) => { response.reset_credits_available_count = details.available_count.or(Some(details.credits.len() as i64)); response.reset_credits = Some(details.credits); }
         Err(e) => { errors.insert("resetCredits".into(), e); }
@@ -882,6 +892,7 @@ fn make_response(limits: LimitsSnapshot, account: AccountSnapshot) -> CodexLimit
         reset_credits: limits.reset_credits,
         updated_at: Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true),
         source: limits.source.to_string(),
+        quota_observed_at: None,
         account: account.account,
         membership_level: account.membership_level,
         workspace_name: account.subscription.workspace_name,
@@ -1651,6 +1662,7 @@ mod tests {
             reset_credits: None,
             updated_at: "2026-09-10T00:00:00.000Z".to_string(),
             source: "test".to_string(),
+            quota_observed_at: None,
             account: None,
             membership_level: Some("plus".to_string()),
             workspace_name: None,
@@ -1840,6 +1852,7 @@ mod tests {
         WindowActivationSnapshot {
             auth: parse_codex_auth(r#"{"tokens":{"access_token":"fixture"}}"#).unwrap(),
             auth_context: "fixture".into(),
+            quota_observed_at: Utc::now(),
             limits: LimitsSnapshot {
                 primary: Some(RateLimitWindow {
                     used_percent,

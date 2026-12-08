@@ -169,6 +169,7 @@ export type CodexLimitsResponse = {
   resetCredits?: CodexResetCredit[] | null;
   updatedAt: string;
   source: string;
+  quotaObservedAt?: string | null;
   account?: string | null;
   membershipLevel?: string | null;
   workspaceName?: string | null;

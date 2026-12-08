@@ -74,6 +74,10 @@ export function hasSubscription(limits: CodexLimitsResponse | null | undefined):
   return ["plus", "pro", "prolite", "promax", "team", "business", "enterprise", "self_serve_business_prolite", "self_serve_business_usage_based"].includes(level);
 }
 
+export function hasShortQuotaWindows(limits: CodexLimitsResponse | null): boolean {
+  return limits?.source === "local" || hasSubscription(limits);
+}
+
 export function CodexLimitsCard({ limits, isLimitsLoading = false, limitsError = null, isResetLoading = false, resetError = null, latestReset, recentResets, onOpenResetHistory, onOpenResetCredits }: CodexLimitsCardProps) {
   return (
     <Card className="h-full flex flex-col rounded-lg">
@@ -98,7 +102,7 @@ export function CodexLimitsCard({ limits, isLimitsLoading = false, limitsError =
 export function CodexSidebarLimits({ compact = false, account, limits, error, isLimitsRefreshing = false, isWindowActivating = false, windowActivationStatus, windowActivationError, onRefreshLimits, onActivateWindow, onManageAccounts }: CodexSidebarLimitsProps) {
   const { t } = useTranslation();
   const savedAccount = account?.current === false;
-  const hasShortWindows = hasSubscription(limits) || (savedAccount && (limits?.session?.windowMinutes === 300 || limits?.weekly?.windowMinutes === 10080));
+  const hasShortWindows = hasShortQuotaWindows(limits) || (savedAccount && (limits?.session?.windowMinutes === 300 || limits?.weekly?.windowMinutes === 10080));
   const errorLabel = error && savedAccount ? t(`accounts.errors.${error.split(":")[0]}`, { defaultValue: t("accounts.errors.generic") }) : null;
   const showRefreshFailure = !!(error && limits && !isLimitsRefreshing);
   const refreshFailedLabel = t("limits.refresh_failed");

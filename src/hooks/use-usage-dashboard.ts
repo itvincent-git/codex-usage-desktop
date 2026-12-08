@@ -1,4 +1,4 @@
-import { currentCodexAuthContext, getCurrentCodexQuota, type AccountList } from "@/lib/codex-accounts";
+import { currentCodexAuthContext, getCurrentCodexQuota, retainLatestApiQuota, type AccountList } from "@/lib/codex-accounts";
 import { useCodexForecast } from "@/hooks/use-codex-forecast";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { disable as disableAutostart, enable as enableAutostart, isEnabled as isAutostartEnabled } from "@tauri-apps/plugin-autostart";
@@ -47,7 +47,7 @@ import type { TrayPopoverData } from "@/lib/tray-popover";
 import type { DashboardView } from "@/components/dashboard-header";
 import { getExportDialogOptions, getExportFileName, getRangeLabel } from "@/lib/usage-dashboard";
 import tauriConfig from "../../src-tauri/tauri.conf.json";
-import { formatResetTime, hasSubscription, RECENT_RESET_OVERVIEW_DAYS } from "@/components/codex-limits-card";
+import { formatResetTime, hasShortQuotaWindows, RECENT_RESET_OVERVIEW_DAYS } from "@/components/codex-limits-card";
 import {
   DEFAULT_TRAY_COUNTDOWN_UNITS,
   TRAY_TITLE_TEMPLATES,
@@ -395,7 +395,7 @@ export function useUsageDashboard(accountList: AccountList | null, keepSessionsC
       if (generation !== limitsGeneration.current) return;
       if (data.authContext && data.authContext !== await currentCodexAuthContext()) return;
       if (generation !== limitsGeneration.current) return;
-      setCodexLimits(data);
+      setCodexLimits((previous) => retainLatestApiQuota(previous, data));
       setCodexLimitsError(null);
     } catch (limitsError) {
       if (generation !== limitsGeneration.current) return;
@@ -547,8 +547,9 @@ export function useUsageDashboard(accountList: AccountList | null, keepSessionsC
   const handleBackgroundRefreshCompleted = useEffectEvent(async (refresh: UsageRefreshResponse) => {
     const generation = limitsGeneration.current;
     const matches = !refresh.limits?.authContext || refresh.limits.authContext === await currentCodexAuthContext().catch(() => null);
-    if (refresh.limits && matches && generation === limitsGeneration.current) {
-      setCodexLimits(refresh.limits);
+    const limits = refresh.limits;
+    if (limits && matches && generation === limitsGeneration.current) {
+      setCodexLimits((previous) => retainLatestApiQuota(previous, limits));
       setCodexLimitsError(null);
       lastLimitsFetchTimeRef.current = Date.now();
     } else if (refresh.limitsError) {
@@ -673,7 +674,7 @@ export function useUsageDashboard(accountList: AccountList | null, keepSessionsC
     const todayTokensLabel = formatTrayTokens(todayTokens);
     const todayCost = todayRow ? todayRow.costUSD : 0;
 
-    const hasSub = hasSubscription(trayLimits);
+    const hasSub = hasShortQuotaWindows(trayLimits);
 
     const titleParts: string[] = [];
     const indicators: TrayQuotaIndicator[] = [];
@@ -973,7 +974,7 @@ export function useUsageDashboard(accountList: AccountList | null, keepSessionsC
       const response = await activateCodexWindow();
       if (generation !== limitsGeneration.current || (response.limits.authContext && response.limits.authContext !== await currentCodexAuthContext())) return;
       if (generation !== limitsGeneration.current) return;
-      setCodexLimits(response.limits);
+      setCodexLimits((previous) => retainLatestApiQuota(previous, response.limits));
       setCodexLimitsError(null);
       setWindowActivationStatus(response.status);
       lastLimitsFetchTimeRef.current = Date.now();

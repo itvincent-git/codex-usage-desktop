@@ -296,6 +296,8 @@ pub struct CodexLimitsResponse {
     pub reset_credits: Option<Vec<CodexResetCredit>>,
     pub updated_at: String,
     pub source: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub quota_observed_at: Option<chrono::DateTime<chrono::Utc>>,
     pub account: Option<String>,
     pub membership_level: Option<String>,
     pub workspace_name: Option<String>,

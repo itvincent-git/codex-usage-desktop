@@ -45,7 +45,7 @@ pub(super) fn lock(path: &Path) -> Result<File, String> {
     }
 }
 
-pub(super) fn read<T: DeserializeOwned + Default>(path: &Path) -> Result<T, String> {
+pub(crate) fn read<T: DeserializeOwned + Default>(path: &Path) -> Result<T, String> {
     match fs::read(path) {
         Ok(bytes) => serde_json::from_slice(&bytes).map_err(|_| "accountStorageInvalid".into()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(T::default()),
@@ -53,7 +53,7 @@ pub(super) fn read<T: DeserializeOwned + Default>(path: &Path) -> Result<T, Stri
     }
 }
 
-pub(super) fn save(path: &Path, value: &impl Serialize) -> Result<(), String> {
+pub(crate) fn save(path: &Path, value: &impl Serialize) -> Result<(), String> {
     let bytes = serde_json::to_vec_pretty(value).map_err(|_| "accountStorageInvalid")?;
     atomic_write(path, &bytes)
 }

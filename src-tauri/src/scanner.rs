@@ -48,11 +48,11 @@ struct UsageEvent {
 }
 
 #[derive(Debug, Clone)]
-struct QuotaSnapshot {
-    timestamp: DateTime<Utc>,
-    window_minutes: i64,
-    used_percent: f64,
-    resets_at: Option<String>,
+pub(crate) struct QuotaSnapshot {
+    pub timestamp: DateTime<Utc>,
+    pub window_minutes: i64,
+    pub used_percent: f64,
+    pub resets_at: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -678,7 +678,9 @@ fn parse_session_file_with_quota(
         };
 
         let info = payload.get("info").unwrap_or(&Value::Null);
-        extract_quota_snapshots(payload, timestamp, &mut quota_snapshots);
+        if let Some(limits) = quota_rate_limits(payload) {
+            extract_quota_snapshots(limits, timestamp, &mut quota_snapshots);
+        }
         let last_usage = normalize_raw_usage(info.get("last_token_usage"));
         let total_usage = normalize_raw_usage(info.get("total_token_usage"));
         let raw = last_usage.or_else(|| {
@@ -770,20 +772,21 @@ fn backfill_session_metadata(path: &Path, timezone: &str, rollup: &mut SessionFi
     }
 }
 
-fn extract_quota_snapshots(
-    payload: &Value,
-    timestamp: DateTime<Utc>,
-    output: &mut Vec<QuotaSnapshot>,
-) {
-    let limits = payload
+pub(crate) fn quota_rate_limits(payload: &Value) -> Option<&Value> {
+    payload
         .get("rate_limits")
         .or_else(|| payload.get("rateLimits"))
         .or_else(|| {
             let info = payload.get("info")?;
             info.get("rate_limits").or_else(|| info.get("rateLimits"))
-        });
-    let Some(limits) = limits else { return };
+        })
+}
 
+pub(crate) fn extract_quota_snapshots(
+    limits: &Value,
+    timestamp: DateTime<Utc>,
+    output: &mut Vec<QuotaSnapshot>,
+) {
     for key in ["primary", "secondary"] {
         let Some(window) = limits.get(key) else {
             continue;

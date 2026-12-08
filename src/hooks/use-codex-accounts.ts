@@ -28,9 +28,16 @@ export function useCodexAccounts() {
 
   useEffect(() => {
     let active = true;
-    const subscriptions = ["codex-accounts-changed", "codex-account-statuses-updated"].map((event) =>
-      listen(event, () => { if (active) return reload(); }),
-    );
+    const subscriptions = [
+      listen("codex-accounts-changed", () => {
+        if (!active) return;
+        setList((previous) => previous?.localQuota?.enabled ? { ...previous, localQuota: undefined } : previous);
+        return reload();
+      }),
+      ...["codex-account-statuses-updated", "codex-local-quota-updated"].map((event) =>
+        listen(event, () => { if (active) return reload(); }),
+      ),
+    ];
     void Promise.allSettled(subscriptions).then(() => { if (active) void reload(); });
     return () => {
       active = false;

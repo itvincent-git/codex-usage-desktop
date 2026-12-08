@@ -11,6 +11,7 @@ mod date;
 mod db;
 mod exporter;
 mod http_diagnostics;
+mod local_quota;
 mod overview;
 mod pricing;
 mod project_sessions;
@@ -79,12 +80,17 @@ async fn schedule_cache_rebuild(state: tauri::State<'_, AppState>) -> Result<Str
 async fn configure_codex_home(
     app: tauri::AppHandle,
     state: tauri::State<'_, AppState>,
+    local_quota: tauri::State<'_, Arc<local_quota::LocalQuota>>,
     home: Option<String>,
 ) -> Result<(), String> {
     let settings_path = state.codex_home_path.clone();
+    let local_quota = local_quota.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let _operation = codex_accounts::native::AUTH_OPERATION.lock().unwrap();
-        usage_diagnostics::configure(&settings_path, home.map(PathBuf::from))
+        usage_diagnostics::configure(&settings_path, home.map(PathBuf::from))?;
+        local_quota.home_changed(&codex_environment::selected_codex_environment().home);
+        local_quota.auth_changed();
+        Ok::<(), String>(())
     })
     .await
     .map_err(|error| error.to_string())??;
@@ -1270,6 +1276,13 @@ pub fn run() {
             }
             let codex_home_path = app_data_dir.join("codex-home.json");
             usage_diagnostics::load_selection(&codex_home_path);
+            let local_quota = Arc::new(local_quota::LocalQuota::new(app_data_dir.join("local-quota.json")));
+            app.manage(local_quota.clone());
+            let quota_worker = local_quota.clone();
+            let quota_app = app.handle().clone();
+            std::thread::Builder::new()
+                .name("local-quota".into())
+                .spawn(move || quota_worker.run(quota_app))?;
             let pricing_cache_path = app_data_dir.join("codex-pricing-cache.json");
             let install_id =
                 update_analytics::load_install_id(&app_data_dir.join("analytics-install-id.v1"))
@@ -1383,7 +1396,7 @@ pub fn run() {
                     match refresh_usage_data_blocking(
                         &database_path,
                         &pricing_cache_path,
-                        false,
+                        local_quota.is_active(),
                         Some(reuse_since),
                     ) {
                         Ok(refresh_response) => {
@@ -1401,6 +1414,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             codex_accounts::current_codex_auth_context,
+            local_quota::configure_local_quota,
             codex_accounts::list_codex_accounts,
             codex_accounts::import_current_codex_account,
             codex_accounts::add_codex_api_key,
@@ -1506,6 +1520,7 @@ mod tests {
             reset_credits: None,
             updated_at: "2026-06-11T00:00:00.000Z".to_string(),
             source: "test".to_string(),
+            quota_observed_at: None,
             account: None,
             membership_level: None,
             workspace_name: None,

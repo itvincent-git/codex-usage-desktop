@@ -1,7 +1,7 @@
 mod api_key;
 pub(crate) mod login;
 pub(crate) mod native;
-mod storage;
+pub(crate) mod storage;
 #[cfg(windows)]
 mod windows;
 
@@ -87,6 +87,10 @@ pub(crate) struct AccountList {
     switch_error: Option<String>,
     recovery_conflict: bool,
     login_task: Option<login::LoginTask>,
+    #[serde(skip)]
+    home: PathBuf,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    local_quota: Option<crate::local_quota::LocalQuotaSnapshot>,
 }
 
 #[derive(Serialize)]
@@ -246,6 +250,8 @@ impl AccountService {
             switch_error: error,
             recovery_conflict: store.recovery_conflict,
             login_task: self.active_login(),
+            home: environment.home,
+            local_quota: None,
         })
     }
     pub fn import_current(&self) -> Result<String, String> {
@@ -522,6 +528,7 @@ impl AccountService {
                 data.session = old.session.clone();
                 data.weekly = old.weekly.clone();
                 data.credits = old.credits.clone();
+                data.quota_observed_at = old.quota_observed_at;
             }
             if errors.contains_key("subscription") {
                 data.workspace_name = old.workspace_name.clone();
@@ -849,6 +856,18 @@ fn credential_identity(content: &str) -> Result<Identity, String> {
         workspace_id: auth.account_id.ok_or("identityUnavailable")?,
     })
 }
+
+pub(crate) fn snapshot_identity(snapshot: &native::Snapshot) -> Result<Option<Identity>, String> {
+    api_key::snapshot_content(snapshot)?.as_deref().map(credential_identity).transpose()
+}
+
+pub(crate) fn snapshot_chatgpt_identity(snapshot: &native::Snapshot) -> Result<Option<Identity>, String> {
+    let Some(content) = snapshot.content.as_deref() else { return Ok(None) };
+    if !parse_codex_auth(content)?.is_chatgpt {
+        return Ok(None);
+    }
+    credential_identity(content).map(Some)
+}
 fn refresh_credentials(credentials: &Value) -> Result<Value, String> {
     let refresh = credentials["tokens"]["refresh_token"]
         .as_str()
@@ -1025,9 +1044,16 @@ pub(crate) fn changed(app: &tauri::AppHandle) {
 #[tauri::command]
 pub(crate) async fn list_codex_accounts(
     service: tauri::State<'_, Arc<AccountService>>,
+    local_quota: tauri::State<'_, Arc<crate::local_quota::LocalQuota>>,
 ) -> Result<AccountList, String> {
     let service = service.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || service.list())
+    let local_quota = local_quota.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut list = service.list()?;
+        let identity = list.current_chatgpt.as_ref().and(list.current_identity.as_ref());
+        list.local_quota = Some(local_quota.snapshot(&list.home, identity));
+        Ok(list)
+    })
         .await
         .map_err(|_| "accountTaskFailed")?
 }
@@ -1081,12 +1107,16 @@ pub(crate) async fn fetch_codex_account_status(
 pub(crate) async fn switch_codex_account(
     app: tauri::AppHandle,
     service: tauri::State<'_, Arc<AccountService>>,
+    local_quota: tauri::State<'_, Arc<crate::local_quota::LocalQuota>>,
     account_id: String,
     expected_auth_context: String,
 ) -> Result<SwitchResult, String> {
     let service = service.inner().clone();
+    let local_quota = local_quota.inner().clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
-        service.switch(&account_id, &expected_auth_context)
+        let result = service.switch(&account_id, &expected_auth_context);
+        local_quota.auth_changed();
+        result
     })
     .await
     .map_err(|_| "accountTaskFailed")??;

@@ -656,6 +656,7 @@ export default function App() {
               onShowLogsTabChange={setShowLogsTab}
               autoRefreshIntervalMinutes={autoRefreshIntervalMinutes}
               onAutoRefreshIntervalChange={setAutoRefreshIntervalMinutes}
+              accountList={accounts.list}
               trayTitleShow={trayTitleShow}
               onTrayTitleShowChange={handleTrayTitleShowChange}
               trayMenuShow={trayMenuShow}
