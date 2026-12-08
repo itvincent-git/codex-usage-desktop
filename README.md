@@ -24,9 +24,12 @@
 <p align="center"><strong>No API key required.</strong> Your session logs stay on your device.</p>
 
 <p align="center">
+  ⭐ <strong><a href="https://github.com/itvincent-git/codex-usage-desktop">Star this project on GitHub</a></strong> to support its development.
+</p>
+
+<p align="center">
   <a href="#install-and-quick-start">Installation guide</a> ·
-  <a href="#homebrew">Homebrew</a> ·
-  <a href="https://github.com/itvincent-git/codex-usage-desktop">Star on GitHub</a>
+  <a href="#homebrew">Homebrew</a>
 </p>
 
 <p align="center">
