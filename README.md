@@ -11,8 +11,8 @@
 </p>
 
 <p align="center">
-  <strong>Break down quota use by model, project, and session.</strong>
-  Track tokens and estimated costs, compare accounts, and switch in one click.
+  <strong>See how much Codex subscription quota you used by model, project, and session.</strong>
+  Track token usage and estimated costs, compare remaining quota across saved accounts, and switch accounts in one click.
 </p>
 
 <p align="center">
