@@ -1,6 +1,6 @@
 import { $, $$, browser, expect } from "@wdio/globals";
 import { cleanupWdioSession, createTauriCapabilities, startWdioSession } from "@wdio/tauri-service";
-import { mkdir, readFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { availablePort } from "./fixtures/available-port";
 import type { CodexLimitsResponse } from "../src/lib/api";
@@ -366,5 +366,39 @@ describe("macOS Screen Edge", () => {
     await expect(enabled).not.toBeSelected();
     expect((await inspect()).overlays).toHaveLength(0);
     expect((await inspect()).state.showIntro).toBe(false);
+  }).timeout(180_000);
+
+  it("hides the empty monthly quota in Screen Edge and the menu bar for an API key", async function () {
+    if (process.platform !== "darwin" || process.env.CODEX_USAGE_SCREEN_EDGE_E2E !== "1") this.skip();
+
+    await browser.execute(() => {
+      localStorage.setItem("language", "en");
+      localStorage.setItem("tray_menu_show", JSON.stringify({ limit5h: true, limitWeekly: true, tokens: true, cost: true }));
+    });
+    await reloadMain();
+    const getPopover = async () => await browser.tauri.execute(({ core }) => core.invoke("get_tray_popover")) as TrayPopoverData;
+    await browser.waitUntil(async () => (await getPopover())?.quotas.some(
+      ({ kind, remainingPercent }) => kind === "monthly" && remainingPercent === null,
+    ));
+
+    await writeFile(join(process.env.CODEX_HOME!, "auth.json"), JSON.stringify({
+      auth_mode: "apikey",
+      OPENAI_API_KEY: "fixture-screen-edge-api-key",
+    }));
+    await reloadMain();
+    await browser.tauri.execute(({ core }) => core.invoke("set_screen_edge_settings", {
+      change: { enabled: true, display: { mode: "followActive" }, edge: "right" },
+    }));
+    const { panel } = (await inspect()).overlays[0]!;
+    await inspect({ type: "pointer", ...center(panel.capsule) });
+    await browser.waitUntil(async () => {
+      const labels = (await inspect()).overlays[0]?.panel.labels;
+      return labels?.includes("Tokens") && !labels.includes("Monthly quota");
+    }, { timeoutMsg: "Screen Edge still shows an empty monthly quota for an API key" });
+
+    await browser.tauri.execute(({ core }) => core.invoke("tray_popover_action", { action: "rightClick" }));
+    await browser.switchToWindow("tray");
+    await expect($(".tray-today")).toBeDisplayed();
+    await expect($('[data-quota="monthly"]')).not.toExist();
   }).timeout(180_000);
 });

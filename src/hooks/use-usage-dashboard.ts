@@ -133,6 +133,7 @@ export function useUsageDashboard(accountList: AccountList | null, keepSessionsC
   const [codexLimits, setCodexLimits] = useState<CodexLimitsResponse | null>(null);
   const currentQuota = useMemo(() => getCurrentCodexQuota(accountList, codexLimits), [accountList, codexLimits]);
   const trayLimits = currentQuota.limits;
+  const isApiKeyAccount = !!accountList?.currentIdentity && !accountList.currentChatgpt;
   const [codexLimitsError, setCodexLimitsError] = useState<string | null>(null);
   const [isLimitsRefreshing, setIsLimitsRefreshing] = useState(false);
   const [isWindowActivating, setIsWindowActivating] = useState(false);
@@ -675,6 +676,8 @@ export function useUsageDashboard(accountList: AccountList | null, keepSessionsC
     const todayCost = todayRow ? todayRow.costUSD : 0;
 
     const hasSub = hasShortQuotaWindows(trayLimits);
+    const monthlyWindow = trayLimits?.weekly ?? trayLimits?.session;
+    const showMonthlyMenuQuota = (trayMenuShow.limit5h || trayMenuShow.limitWeekly) && (!!monthlyWindow || !isApiKeyAccount);
 
     const titleParts: string[] = [];
     const indicators: TrayQuotaIndicator[] = [];
@@ -696,9 +699,8 @@ export function useUsageDashboard(accountList: AccountList | null, keepSessionsC
       }
     } else {
       if (trayTitleShow.limit5h || trayTitleShow.limitWeekly) {
-        const activeWindow = trayLimits?.weekly ?? trayLimits?.session;
-        titleParts.push(formatTrayLimitTitle(TRAY_TITLE_TEMPLATES.limitMonthly, activeWindow, trayCountdownUnits));
-        addIndicator(activeWindow, "monthly");
+        titleParts.push(formatTrayLimitTitle(TRAY_TITLE_TEMPLATES.limitMonthly, monthlyWindow, trayCountdownUnits));
+        addIndicator(monthlyWindow, "monthly");
       }
     }
 
@@ -736,14 +738,11 @@ export function useUsageDashboard(accountList: AccountList | null, keepSessionsC
           : `${t("limits.window_weekly")}: ${t("limits.unavailable")}`;
         items.push({ id: "status_weekly", text, enabled: false });
       }
-    } else {
-      if (trayMenuShow.limit5h || trayMenuShow.limitWeekly) {
-        const activeWindow = trayLimits?.weekly ?? trayLimits?.session;
-        const text = activeWindow
-          ? `${t("limits.window_monthly")}: ${Math.round(activeWindow.remainingPercent)}% ${t("limits.remaining")} (${t("limits.consumed")}: ${Math.round(activeWindow.usedPercent)}%)`
-          : `${t("limits.window_monthly")}: ${t("limits.unavailable")}`;
-        items.push({ id: "status_monthly", text, enabled: false });
-      }
+    } else if (showMonthlyMenuQuota) {
+      const text = monthlyWindow
+        ? `${t("limits.window_monthly")}: ${Math.round(monthlyWindow.remainingPercent)}% ${t("limits.remaining")} (${t("limits.consumed")}: ${Math.round(monthlyWindow.usedPercent)}%)`
+        : `${t("limits.window_monthly")}: ${t("limits.unavailable")}`;
+      items.push({ id: "status_monthly", text, enabled: false });
     }
 
     if (items.length > accountItemCount && (trayMenuShow.tokens || trayMenuShow.cost)) {
@@ -788,8 +787,8 @@ export function useUsageDashboard(accountList: AccountList | null, keepSessionsC
     if (hasSub) {
       if (trayMenuShow.limit5h && trayLimits?.session) addQuota("5h", trayLimits.session);
       if (trayMenuShow.limitWeekly) addQuota("weekly", trayLimits?.weekly);
-    } else if (trayMenuShow.limit5h || trayMenuShow.limitWeekly) {
-      addQuota("monthly", trayLimits?.weekly ?? trayLimits?.session);
+    } else if (showMonthlyMenuQuota) {
+      addQuota("monthly", monthlyWindow);
     }
 
     void updateTray({
@@ -822,6 +821,7 @@ export function useUsageDashboard(accountList: AccountList | null, keepSessionsC
   }, [
     bootstrapped,
     trayLimits,
+    isApiKeyAccount,
     overview,
     trayTitleShow,
     trayMenuShow,
