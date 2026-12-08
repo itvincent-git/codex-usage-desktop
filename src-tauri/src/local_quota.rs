@@ -55,17 +55,23 @@ pub(crate) struct LocalQuotaSnapshot {
 }
 
 impl LocalQuotaSnapshot {
-    fn merge(&mut self, newer: Self) -> bool {
+    fn merge(&mut self, newer: Self, mut on_window_change: impl FnMut(&str, f64)) -> bool {
         let mut changed = false;
-        for (saved, sample) in [
-            (&mut self.session, newer.session),
-            (&mut self.weekly, newer.weekly),
+        for (label, saved, sample) in [
+            ("5-hour", &mut self.session, newer.session),
+            ("weekly", &mut self.weekly, newer.weekly),
         ] {
             if let Some(sample) = sample.filter(|sample| {
                 saved
                     .as_ref()
                     .is_none_or(|previous| sample.observed_at > previous.observed_at)
             }) {
+                if saved
+                    .as_ref()
+                    .is_none_or(|previous| previous.window != sample.window)
+                {
+                    on_window_change(label, sample.window.remaining_percent);
+                }
                 *saved = Some(sample);
                 changed = true;
             }
@@ -168,10 +174,17 @@ impl LocalQuota {
                 continue;
             }
             let (active, cleared) = self.sync_scope();
-            let changed = active.as_ref() == Some(&logs.scope) && {
-                let mut state = self.state.lock().unwrap();
-                state.scope.as_ref() == active.as_ref() && state.quota.merge(samples)
-            };
+            let changed = active.as_ref() == Some(&logs.scope)
+                && {
+                    let mut state = self.state.lock().unwrap();
+                    state.scope.as_ref() == active.as_ref()
+                    && state.quota.merge(samples, |label, remaining| {
+                        let percent = remaining.round();
+                        log::info!(
+                            "Live Codex quota updated from session logs: {label} quota {percent}% remaining"
+                        );
+                    })
+                };
             if changed || cleared {
                 let _ = app.emit(UPDATED, ());
             }
@@ -350,7 +363,7 @@ impl Logs {
         for (path, attempts) in jobs {
             match self.read_file(&path, attempts > 0) {
                 Ok(latest) => {
-                    samples.merge(latest);
+                    samples.merge(latest, |_, _| {});
                 }
                 Err(error) if error.kind() == io::ErrorKind::NotFound => {
                     self.files.remove(&path);

@@ -38,11 +38,12 @@ const archive = (data: string) => zstdCompressSync(Buffer.from(data));
 describe("live quota from session logs", () => {
   const run = process.env.CODEX_USAGE_ACCOUNTS_TEST_URL ? it : it.skip;
 
-  run("merges both log formats into the sidebar and tray without requesting quota", async () => {
+  run("merges both log formats into the sidebar, tray, and diagnostics log without requesting quota", async () => {
     await browser.execute(() => {
       localStorage.setItem("language", "en");
       localStorage.setItem("sidebar_width", "160");
       localStorage.setItem("sidebar_collapsed", "false");
+      localStorage.setItem("show_logs_tab", "true");
     });
     await browser.refresh();
 
@@ -108,6 +109,13 @@ describe("live quota from session logs", () => {
       return tray?.quotas.some(({ kind, remainingPercent }) => kind === "5h" && remainingPercent === 56)
         && tray.quotas.some(({ kind, remainingPercent }) => kind === "weekly" && remainingPercent === 47);
     });
+    const logEntry = (quota: string) => $(`span*=Live Codex quota updated from session logs: ${quota} remaining`);
+    await $("#logs-nav-tab").click();
+    await expect(logEntry("5-hour quota 67%")).toBeDisplayed();
+    await expect(logEntry("weekly quota 47%")).toBeDisplayed();
+    appendFileSync(first, quota(300, 43));
+    await expect(logEntry("5-hour quota 57%")).toBeDisplayed();
+    await $("#dashboard-nav-tab").click();
     expect(await control()).toEqual(before);
 
     const usage = "alice:/backend-api/wham/usage";
