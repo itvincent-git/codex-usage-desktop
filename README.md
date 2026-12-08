@@ -1,18 +1,41 @@
-# Codex Usage Desktop — OpenAI Codex Quota Monitor & Usage Tracker
+<p align="center">
+  <img src="src-tauri/icons/icon.png" width="80" height="80" alt="Codex Usage Desktop icon">
+</p>
 
-See your remaining Codex quota and when your 5-hour and weekly limits reset. Check from the macOS menu bar, the Windows system tray, or **Screen Edge** by hovering at the edge of your screen.
+<h1 align="center">Codex Usage Desktop</h1>
 
-**See how much Codex subscription quota you used by model, project, and session.** Track token usage and estimated costs, compare remaining quota across saved accounts, and switch accounts in one click.
+<h3 align="center">See your remaining Codex quota and when it resets</h3>
 
-**[Download for Windows x64](https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-windows-x64-setup.exe)** · **[Download for Mac (Apple Silicon)](https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-macos-arm64.dmg)** · **[Download for Mac (Intel)](https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-macos-x64.dmg)**
+<p align="center">
+  Check 5-hour and weekly limits from the macOS menu bar, Windows system tray, or <strong>Screen Edge</strong>.
+</p>
 
-⭐ **[Star this project on GitHub](https://github.com/itvincent-git/codex-usage-desktop)** if it helps you keep track of your Codex usage. It’s a simple way to support the project.
+<p align="center">
+  <strong>Break down quota use by model, project, and session.</strong>
+  Track tokens and estimated costs, compare accounts, and switch in one click.
+</p>
 
-[Installation guide](#install-and-quick-start) · [Homebrew](#homebrew)
+<p align="center">
+  <a href="https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-windows-x64-setup.exe"><img src="docs/download-windows-x64.svg" alt="Download for Windows x64"></a>
+  <a href="https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-macos-arm64.dmg"><img src="docs/download-macos-arm64.svg" alt="Download for Mac (Apple Silicon)"></a>
+  <a href="https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-macos-x64.dmg"><img src="docs/download-macos-x64.svg" alt="Download for Mac (Intel)"></a>
+</p>
 
-[简体中文](README_zh.md) · [日本語](README_ja.md) · [繁體中文](README_zh-TW.md) · [한국어](README_ko.md) · [Deutsch](README_de.md)
+<p align="center"><strong>No API key required.</strong> Your session logs stay on your device.</p>
 
-**No API key required. Your session logs stay on your device.**
+<p align="center">
+  <a href="#install-and-quick-start">Installation guide</a> ·
+  <a href="#homebrew">Homebrew</a> ·
+  <a href="https://github.com/itvincent-git/codex-usage-desktop">Star on GitHub</a>
+</p>
+
+<p align="center">
+  <a href="README_zh.md">简体中文</a> ·
+  <a href="README_ja.md">日本語</a> ·
+  <a href="README_zh-TW.md">繁體中文</a> ·
+  <a href="README_ko.md">한국어</a> ·
+  <a href="README_de.md">Deutsch</a>
+</p>
 
 ## Check your Codex quota and reset times
 
