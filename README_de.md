@@ -28,7 +28,8 @@
 
 <p align="center">
   <a href="#installation-und-schnellstart">Installationsanleitung</a> ·
-  <a href="#homebrew">Homebrew</a>
+  <a href="#homebrew">Homebrew</a> ·
+  <a href="https://github.com/itvincent-git/codex-usage-desktop/discussions">Funktionsideen und Feedback diskutieren</a>
 </p>
 
 <p align="center">

@@ -28,7 +28,8 @@
 
 <p align="center">
   <a href="#설치-및-빠른-시작">설치 안내</a> ·
-  <a href="#homebrew">Homebrew</a>
+  <a href="#homebrew">Homebrew</a> ·
+  <a href="https://github.com/itvincent-git/codex-usage-desktop/discussions">기능 제안 및 의견 나누기</a>
 </p>
 
 <p align="center">
