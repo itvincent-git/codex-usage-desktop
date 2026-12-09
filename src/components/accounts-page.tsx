@@ -174,7 +174,9 @@ export function AccountsPage({ list, listError, reload, refresh, refreshing, ref
       minutes %= size;
       if (parts.length === 2) break;
     }
-    return t("accounts.reset_in", { time: parts.join(" ") });
+    const resetAt = new Date(at);
+    const absolute = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false }).format(resetAt);
+    return `${t("accounts.reset_in", { time: parts.join(" ") })} (${absolute})`;
   };
   return <section className="accounts-page space-y-4" aria-label={t("common.accounts")}>
     <div className="flex flex-wrap items-center justify-between gap-4">
