@@ -1,4 +1,8 @@
 {
+  "8.4.0": {
+    "zh": "- feat(accounts): show local quota reset times",
+    "en": "- feat(accounts): show local quota reset times"
+  },
   "8.3.0": {
     "zh": "- feat: update Codex quota from local session logs\n- fix: hide empty monthly quota for API key accounts\n- fix: refresh quota while Codex keeps session logs open\n- feat: enable live Codex quota updates by default\n- feat: show live quota updates in diagnostics logs\n- feat: show source file in live quota logs",
     "en": "- feat: update Codex quota from local session logs\n- fix: hide empty monthly quota for API key accounts\n- fix: refresh quota while Codex keeps session logs open\n- feat: enable live Codex quota updates by default\n- feat: show live quota updates in diagnostics logs\n- feat: show source file in live quota logs"
