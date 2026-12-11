@@ -42,6 +42,7 @@
 .account-meter span { display: block; height: 100%; border-radius: 8px; background: #36b883; }
 .account-meter[data-quota="weekly"] span, .account-meter[data-quota="monthly"] span { background: #9971f5; }
 .account-reset { color: rgb(var(--muted-foreground)); font-size: 11px; margin-top: 6px; }
+.account-reset-at { display: inline-block; white-space: nowrap; color: rgb(var(--primary)); font-weight: 600; font-variant-numeric: tabular-nums; }
 .account-quota-low .account-number, .account-quota-low .account-quota-name { color: #a86208; }
 .account-quota-stale .account-meter span { background: rgb(var(--muted-foreground)); }
 .account-resources { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px 20px; padding: 13px 0 12px; margin-top: 14px; border-top: 1px solid rgb(var(--border)); font-size: 11px; color: rgb(var(--muted-foreground)); }

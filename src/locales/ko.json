@@ -1137,6 +1137,7 @@
     "not_updated": "업데이트 전",
     "just_updated": "방금 업데이트",
     "reset_in": "{{time}} 후 초기화",
+    "reset_at_parenthetical": "({{time}})",
     "data_details": "데이터 상세",
     "data_source": "출처"
   }

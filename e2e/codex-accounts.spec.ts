@@ -139,6 +139,51 @@ describe("native saved Codex accounts", () => {
     await browser.saveScreenshot("/tmp/codex-accounts-quota-colors.png");
   });
 
+  run("shows local quota reset times alongside countdowns in English and Chinese", async () => {
+    await browser.setWindowSize(1100, 1000);
+    for (const [language, countdown, pending, open, close] of [
+      ["en", "Resets in", "Reset time needs refresh", "(", ")"],
+      ["zh", "后重置", "重置时间待刷新", "（", "）"],
+    ]) {
+      await browser.execute((locale) => {
+        localStorage.clear();
+        localStorage.setItem("language", locale);
+        localStorage.setItem("sidebar_width", "360");
+      }, language);
+      await browser.refresh();
+      await $('[data-testid="accounts-nav-tab"]').waitForDisplayed({ timeout: 90_000 });
+      await $('[data-testid="accounts-nav-tab"]').click();
+      for (const [id, quota, windowKey] of [
+        ["alice", "5h", "session"],
+        ["bob", "weekly", "weekly"],
+        ["free", "monthly", "session"],
+      ] as const) {
+        const reset = $(`[data-account-id="${id}"] section:has([data-quota="${quota}"]) .account-reset`);
+        await expect(reset).toHaveText(expect.stringContaining(countdown));
+        const account = (await invoke<AccountList>("list_codex_accounts")).accounts.find((account) => account.id === id);
+        const resetsAt = account?.status?.data?.[windowKey]?.resetsAt;
+        expect(resetsAt).toBeTruthy();
+        const localTime = await browser.execute((timestamp, includeDate) => {
+          const date = new Date(timestamp);
+          const pad = (value: number) => String(value).padStart(2, "0");
+          const clock = `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+          return includeDate ? `${pad(date.getMonth() + 1)}/${pad(date.getDate())} ${clock}` : clock;
+        }, resetsAt!, quota !== "5h");
+        const time = reset.$("time");
+        await expect(time).toHaveAttribute("datetime", resetsAt!);
+        await expect(time).toHaveText(`${open}${localTime}${close}`);
+        expect(await time.execute((element) => {
+          const bounds = element.getBoundingClientRect();
+          const row = element.parentElement!.getBoundingClientRect();
+          return bounds.left >= row.left && bounds.right <= row.right;
+        })).toBe(true);
+      }
+      const stale = $('[data-account-id="archive"] .account-reset');
+      await expect(stale).toHaveText(pending);
+      await expect(stale.$("time")).not.toExist();
+    }
+  });
+
   run("shows credits balances without currency symbols in English and Chinese", async () => {
     for (const [language, label, cachedLabel] of [
       ["en", "Credits balance", "Last credits balance"],

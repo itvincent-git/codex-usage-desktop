@@ -1137,6 +1137,7 @@
     "not_updated": "Not updated",
     "just_updated": "Just updated",
     "reset_in": "Resets in {{time}}",
+    "reset_at_parenthetical": "({{time}})",
     "data_details": "Data details",
     "data_source": "Source"
   }

@@ -9,6 +9,7 @@ import { accountVersionKey, type CodexAccounts } from "@/hooks/use-codex-account
 import { useModalFocus } from "@/hooks/use-modal-focus";
 import { openUrl } from "@/lib/api";
 import { addCodexApiKey, cancelCodexAccountLogin, getCodexAccountLogin, importCurrentCodexAccount, removeCodexAccount, startCodexAccountLogin, switchCodexAccount, type CodexAccount, type LoginTask } from "@/lib/codex-accounts";
+import { formatQuotaResetTime } from "@/lib/quota-reset-time";
 
 const restartReminderKey = "accounts_hide_restart_reminder:v1";
 
@@ -163,9 +164,11 @@ export function AccountsPage({ list, listError, reload, refresh, refreshing, ref
     const unit = minutes < 60 ? "minute" : minutes < 1440 ? "hour" : "day";
     return new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(-Math.floor(minutes / (unit === "day" ? 1440 : unit === "hour" ? 60 : 1)), unit);
   };
-  const resetTime = (at: string | null) => {
+  const renderResetTime = (at: string | null, includeDate: boolean) => {
     if (!at) return t("limits.reset_unavailable");
-    let minutes = Math.ceil((Date.parse(at) - Date.now()) / 60_000);
+    const timestamp = Date.parse(at);
+    if (!Number.isFinite(timestamp)) return t("limits.reset_unavailable");
+    let minutes = Math.ceil((timestamp - Date.now()) / 60_000);
     if (minutes <= 0) return t("limits.resetting_soon");
     const parts: string[] = [];
     for (const [unit, size] of [["day", 1440], ["hour", 60], ["minute", 1]] as const) {
@@ -174,7 +177,12 @@ export function AccountsPage({ list, listError, reload, refresh, refreshing, ref
       minutes %= size;
       if (parts.length === 2) break;
     }
-    return t("accounts.reset_in", { time: parts.join(" ") });
+    return <>
+      {t("accounts.reset_in", { time: parts.join(" ") })}{" "}
+      <time className="account-reset-at" dateTime={at}>
+        {t("accounts.reset_at_parenthetical", { time: formatQuotaResetTime(timestamp, includeDate) })}
+      </time>
+    </>;
   };
   return <section className="accounts-page space-y-4" aria-label={t("common.accounts")}>
     <div className="flex flex-wrap items-center justify-between gap-4">
@@ -356,7 +364,7 @@ export function AccountsPage({ list, listError, reload, refresh, refreshing, ref
                 <div className="account-quota-name">{t(name)}{limitsStale ? ` · ${t("accounts.last_data")}` : low ? ` · ${t("accounts.low_quota")}` : ""}</div>
                 <div className="account-amount"><span className="account-number">{remaining ?? "—"}{remaining != null ? <small>%</small> : null}</span><span className="account-remaining">{remaining != null ? t("limits.remaining") : t("accounts.unknown")}</span></div>
                 <div className="account-meter" data-quota={kind} role="meter" aria-label={t(name)} aria-valuemin={0} aria-valuemax={100} aria-valuenow={remaining ?? undefined} aria-valuetext={remaining == null ? t("accounts.unknown") : `${remaining}% ${t("limits.remaining")}`}><span style={{ width: `${remaining ?? 0}%` }} /></div>
-                <p className="account-reset">{limitsStale ? t("accounts.reset_pending") : resetTime(window?.resetsAt ?? null)}</p>
+                <p className="account-reset">{limitsStale ? t("accounts.reset_pending") : renderResetTime(window?.resetsAt ?? null, kind !== "5h")}</p>
               </section>;
             })}
           </div>

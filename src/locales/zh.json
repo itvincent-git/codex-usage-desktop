@@ -1143,6 +1143,7 @@
     "not_updated": "尚未更新",
     "just_updated": "刚刚更新",
     "reset_in": "{{time}}后重置",
+    "reset_at_parenthetical": "（{{time}}）",
     "data_details": "数据详情",
     "data_source": "数据来源"
   }

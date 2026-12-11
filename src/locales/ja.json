@@ -1173,6 +1173,7 @@
     "not_updated": "未更新",
     "just_updated": "更新したばかり",
     "reset_in": "{{time}}後にリセット",
+    "reset_at_parenthetical": "（{{time}}）",
     "data_details": "データ詳細",
     "data_source": "取得元"
   }

@@ -1180,6 +1180,7 @@
     "not_updated": "Noch nicht aktualisiert",
     "just_updated": "Gerade aktualisiert",
     "reset_in": "Reset in {{time}}",
+    "reset_at_parenthetical": "({{time}})",
     "data_details": "Datendetails",
     "data_source": "Quelle"
   }

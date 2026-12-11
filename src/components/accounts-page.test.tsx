@@ -475,6 +475,19 @@ describe("saved Codex accounts", () => {
 });
 
 describe("account card presentation", () => {
+  it.each([
+    [null, "Reset unavailable"],
+    ["invalid", "Reset unavailable"],
+    ["2000-01-01T00:00:00Z", "Resetting soon"],
+  ])("shows the appropriate message for reset time %s", async (resetsAt, message) => {
+    list.accounts[0].status!.data!.session!.resetsAt = resetsAt;
+    render(<AccountsPage />);
+    await screen.findByRole("heading", { name: "a@example.test" });
+    const quota = within(card("a@example.test")).getByRole("region", { name: "5-hour quota" });
+    expect(within(quota).getByText(message)).toBeVisible();
+    expect(quota.querySelector("time")).toBeNull();
+  });
+
   it.each(["matching", "different", "missing"])("shows %s update times without hiding older or missing data", async (state) => {
     const status = list.accounts[0].status!;
     status.updatedAt = { limits: "2030-01-01T00:00:00.100Z", subscription: "2030-01-01T00:00:00.200Z", resetCredits: "2030-01-01T00:00:00.300Z" };

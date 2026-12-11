@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { LatestResetButton } from "@/components/codex-reset-history";
 import type { CodexLimitWindow, CodexLimitsResponse, CodexResetAnnouncement, CodexResetCredit, CodexWindowActivationStatus } from "@/lib/api";
+import { formatQuotaResetTime } from "@/lib/quota-reset-time";
 import { cn } from "@/lib/utils";
 import dayjs from "dayjs";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -375,9 +376,10 @@ function LimitRow({ label, window, now, compact }: LimitRowProps & { now: number
   const friendlyLabel = t(label === "monthly" ? "limits.sidebar_monthly" : label === "Weekly" ? "limits.sidebar_weekly" : "limits.sidebar_5hour");
   const remaining = window && Number.isFinite(window.remainingPercent) ? Math.min(100, Math.max(0, window.remainingPercent)) : 0;
   const outlineClass = remaining < 30 ? "stroke-error" : remaining < 70 ? "stroke-warning" : "stroke-success";
-  const countdown = formatSidebarCountdown(window?.resetsAt ?? null, now);
+  const resetsAt = window?.resetsAt ?? null;
+  const countdown = formatSidebarCountdown(resetsAt, now);
   const expired = countdown === "0m";
-  const reset = countdown !== null ? dayjs(window!.resetsAt).format(label === "5 hour" ? "HH:mm" : "MM/DD HH:mm") : null;
+  const reset = resetsAt && countdown !== null ? formatQuotaResetTime(resetsAt, label !== "5 hour") : null;
 
   return (
     <div data-testid={`limit-row-${label.toLowerCase().replaceAll(" ", "-")}`} className={cn("relative rounded-xl bg-primary/[0.025]", compact ? "px-1 py-2 text-center" : "px-3 pb-2.5 pt-3.5")}>
@@ -391,7 +393,7 @@ function LimitRow({ label, window, now, compact }: LimitRowProps & { now: number
         <span className={cn("text-xl font-bold tabular-nums tracking-tight", expired ? "text-muted-foreground" : "text-primary")}>{window ? `${Math.round(remaining)}%` : "—"}</span>
       </div>
       {!compact ? <div className="quota-reset-row mt-1 flex items-center justify-between gap-1 whitespace-nowrap text-xs tabular-nums">
-        <span className="min-w-0 text-muted-foreground" title={reset ? t("limits.sidebar_reset_at", { time: dayjs(window!.resetsAt).format("YYYY-MM-DD HH:mm") }) : t("limits.no_window_returned")}>
+        <span className="min-w-0 text-muted-foreground" title={reset ? t("limits.sidebar_reset_at", { time: dayjs(resetsAt).format("YYYY-MM-DD HH:mm") }) : t("limits.no_window_returned")}>
           {reset ? <>{reset}<span className="quota-reset-word"> {t("limits.sidebar_reset")}</span></> : t("limits.reset_unavailable")}
         </span>
         {countdown !== null && !expired ? <span className="flex shrink-0 items-center gap-1 font-medium text-primary" title={t("limits.sidebar_countdown")}><Clock3 className="h-3 w-3" aria-hidden="true" /><span data-quota-countdown>{countdown}</span></span> : null}
