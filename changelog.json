@@ -1,4 +1,8 @@
 {
+  "8.5.0": {
+    "zh": "### Features\n\n- **releases** Release notes group features, fixes, and performance improvements with formatted descriptions and installer links\n- **models** search providers and show official providers first\n\n### Bug Fixes\n\n- **releases** Releases now use your existing GitHub login to avoid anonymous API rate limits.",
+    "en": "### Features\n\n- **releases** Release notes group features, fixes, and performance improvements with formatted descriptions and installer links\n- **models** search providers and show official providers first\n\n### Bug Fixes\n\n- **releases** Releases now use your existing GitHub login to avoid anonymous API rate limits."
+  },
   "8.4.0": {
     "zh": "### Features\n\n- **accounts** Quota reset times now show in your local time",
     "en": "### Features\n\n- **accounts** Quota reset times now show in your local time"
