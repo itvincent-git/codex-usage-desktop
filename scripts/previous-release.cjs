@@ -1,17 +1,34 @@
+const { spawnSync } = require('child_process');
 const { git } = require('./git-utils.cjs');
 
 async function previousRelease(cwd, ref = 'HEAD') {
   const repo = process.env.GITHUB_REPOSITORY || 'itvincent-git/codex-usage-desktop';
+  let token = process.env.GITHUB_TOKEN || process.env.GH_TOKEN;
+  if (!token) {
+    const auth = spawnSync('gh', ['auth', 'token', '--hostname', 'github.com'], {
+      cwd,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      timeout: 15000
+    });
+    if (auth.status === 0) token = auth.stdout.trim();
+  }
+  const headers = { Accept: 'application/vnd.github+json', 'User-Agent': 'codex-usage-desktop-release' };
+  if (token) headers.Authorization = `Bearer ${token}`;
   const tags = new Set();
   for (let page = 1; ; page += 1) {
-    const headers = { Accept: 'application/vnd.github+json', 'User-Agent': 'codex-usage-desktop-release' };
-    const token = process.env.GITHUB_TOKEN || process.env.GH_TOKEN;
-    if (token) headers.Authorization = `Bearer ${token}`;
     const response = await fetch(`https://api.github.com/repos/${repo}/releases?per_page=100&page=${page}`, {
       headers,
       signal: AbortSignal.timeout(15000)
     });
-    if (!response.ok) throw new Error(`GitHub releases query failed (HTTP ${response.status}).`);
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      const message = data.message ? ` ${data.message}` : '';
+      const hint = [401, 403, 429].includes(response.status)
+        ? ' Run gh auth login --hostname github.com or set a valid GITHUB_TOKEN/GH_TOKEN with repository access.'
+        : '';
+      throw new Error(`GitHub releases query failed (HTTP ${response.status}).${message}${hint}`);
+    }
     const releases = await response.json();
     if (!Array.isArray(releases)) throw new Error('GitHub API returned an unexpected response.');
     for (const release of releases) {

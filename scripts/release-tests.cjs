@@ -8,6 +8,7 @@ const test = require('node:test');
 const scriptsDirectory = __dirname; // Copy the scripts under test into each isolated repository.
 
 function command(commandName, args, cwd, options = {}) {
+  const { env, ...commandOptions } = options;
   try {
     const stdout = execFileSync(commandName, args, {
       cwd,
@@ -15,9 +16,12 @@ function command(commandName, args, cwd, options = {}) {
       stdio: ['ignore', 'pipe', 'pipe'],
       env: {
         ...process.env,
-        NODE_OPTIONS: `${process.env.NODE_OPTIONS || ''} --require=${JSON.stringify(path.join(cwd, '.git', 'mock-github.cjs'))}`
+        GITHUB_TOKEN: '',
+        GH_TOKEN: '',
+        NODE_OPTIONS: `${process.env.NODE_OPTIONS || ''} --require=${JSON.stringify(path.join(cwd, '.git', 'mock-github.cjs'))}`,
+        ...env
       },
-      ...options
+      ...commandOptions
     });
     return { status: 0, output: stdout };
   } catch (error) {
@@ -83,13 +87,24 @@ function createRepository() {
   fs.writeFileSync(path.join(root, '.git', 'mock-github.cjs'), `
     const fs = require('node:fs');
     const path = require('node:path');
-    global.fetch = async url => {
+    const childProcess = require('node:child_process');
+    const spawnSync = childProcess.spawnSync;
+    childProcess.spawnSync = (command, args, options) => {
+      if (command !== 'gh') return spawnSync(command, args, options);
+      fs.appendFileSync(path.join(__dirname, 'auth-calls.jsonl'), JSON.stringify(args) + '\\n');
+      const authPath = path.join(__dirname, 'auth.json');
+      return fs.existsSync(authPath)
+        ? JSON.parse(fs.readFileSync(authPath, 'utf8'))
+        : { status: 1, stdout: '', stderr: 'Not logged in' };
+    };
+    global.fetch = async (url, options) => {
+      fs.appendFileSync(path.join(__dirname, 'requests.jsonl'), JSON.stringify(options.headers) + '\\n');
       const data = JSON.parse(fs.readFileSync(path.join(__dirname, 'releases.json'), 'utf8'));
       const page = Number(new URL(url).searchParams.get('page'));
       return {
         ok: Array.isArray(data),
-        status: 503,
-        json: async () => data.slice((page - 1) * 100, page * 100)
+        status: data.status || 503,
+        json: async () => Array.isArray(data) ? data.slice((page - 1) * 100, page * 100) : data
       };
     };
   `);
@@ -359,6 +374,71 @@ test('fails before changing version files when GitHub cannot be queried', () => 
   const result = runRelease(root, '1.1.0');
   assert.notEqual(result.status, 0);
   assert.match(result.output, /GitHub releases query failed/);
+  assert.equal(git(root, 'status', '--porcelain'), '');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(root, 'package.json'))).version, '1.0.0');
+  assert.equal(git(root, 'tag', '--list', 'app-v1.1.0'), '');
+});
+
+test('releases using the GitHub CLI login when no environment token is set', () => {
+  const root = createRepository();
+  fs.writeFileSync(path.join(root, '.git', 'auth.json'), JSON.stringify({
+    status: 0, stdout: 'test-cli-token\n', stderr: ''
+  }));
+
+  const result = runRelease(root, 'minor');
+
+  assert.equal(result.status, 0, result.output);
+  assertRelease(root, '1.1.0');
+  assert.equal(result.output.includes('test-cli-token'), false);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(root, '.git', 'auth-calls.jsonl'), 'utf8')), [
+    'auth', 'token', '--hostname', 'github.com'
+  ]);
+  const headers = JSON.parse(fs.readFileSync(path.join(root, '.git', 'requests.jsonl'), 'utf8'));
+  assert.equal(headers.Authorization, 'Bearer test-cli-token');
+});
+
+test('prefers environment tokens without consulting the GitHub CLI', () => {
+  for (const env of [
+    { GITHUB_TOKEN: 'test-github-token', GH_TOKEN: 'test-gh-token' },
+    { GH_TOKEN: 'test-gh-token' }
+  ]) {
+    const root = createRepository();
+    const result = command(process.execPath, ['scripts/previous-release.cjs'], root, { env });
+
+    assert.equal(result.status, 0, result.output);
+    assert.equal(result.output.trim(), 'app-v1.0.0');
+    assert.equal(fs.existsSync(path.join(root, '.git', 'auth-calls.jsonl')), false);
+    const headers = JSON.parse(fs.readFileSync(path.join(root, '.git', 'requests.jsonl'), 'utf8'));
+    assert.equal(headers.Authorization, `Bearer ${env.GITHUB_TOKEN || env.GH_TOKEN}`);
+  }
+});
+
+test('allows anonymous lookups when the GitHub CLI is unavailable or logged out', () => {
+  for (const status of [null, 1]) {
+    const root = createRepository();
+    fs.writeFileSync(path.join(root, '.git', 'auth.json'), JSON.stringify({ status, stdout: '', stderr: '' }));
+    const result = command(process.execPath, ['scripts/previous-release.cjs'], root);
+
+    assert.equal(result.status, 0, result.output);
+    assert.equal(result.output.trim(), 'app-v1.0.0');
+    const headers = JSON.parse(fs.readFileSync(path.join(root, '.git', 'requests.jsonl'), 'utf8'));
+    assert.equal(headers.Authorization, undefined);
+  }
+});
+
+test('explains rate limits and leaves the release untouched on HTTP 403', () => {
+  const root = createRepository();
+  fs.writeFileSync(path.join(root, '.git', 'releases.json'), JSON.stringify({
+    status: 403, message: 'API rate limit exceeded.'
+  }));
+
+  const result = runRelease(root, 'minor');
+
+  assert.notEqual(result.status, 0);
+  assert.match(result.output, /HTTP 403/);
+  assert.match(result.output, /API rate limit exceeded/);
+  assert.match(result.output, /gh auth login --hostname github.com/);
+  assert.match(result.output, /GITHUB_TOKEN\/GH_TOKEN/);
   assert.equal(git(root, 'status', '--porcelain'), '');
   assert.equal(JSON.parse(fs.readFileSync(path.join(root, 'package.json'))).version, '1.0.0');
   assert.equal(git(root, 'tag', '--list', 'app-v1.1.0'), '');

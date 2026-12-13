@@ -22,6 +22,11 @@ Empty sections are omitted. Each entry describes one change a user can notice:
 `feat`, `fix`, and `perf` commits, removes their type prefixes, bolds their optional
 scopes, and removes identical entries. Other commit types are omitted by default.
 
+The release lookup uses `GITHUB_TOKEN` or `GH_TOKEN` when set. Otherwise, it uses
+your GitHub CLI login (`gh auth login --hostname github.com`). Without either,
+it queries GitHub anonymously and may hit the shared API rate limit. Lookup
+failures stop the command before version files are changed.
+
 Write descriptions in plain English: say what users can do, when a problem is
 fixed, or which operation becomes faster. Keep related work in one concise entry.
 When a technical commit title needs a clearer description, add a Git trailer:
