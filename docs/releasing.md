@@ -48,3 +48,18 @@ Preview a release body without creating or publishing a release:
 ```bash
 node scripts/release-notes.cjs app-v8.4.0 app-v8.3.0
 ```
+
+To validate the scripts in GitHub Actions, push the code to `main`, then run:
+
+```bash
+gh workflow run release-notes-validation.yml --ref main
+gh run list --workflow release-notes-validation.yml --limit 5
+gh run watch <run-id> --exit-status
+```
+
+The manual **Release Notes Validation** workflow tests release scripts in isolated
+temporary repositories, runs the full TypeScript check, and generates a preview
+with the same scripts used by the release workflow. Read the preview in the run
+summary or download the `release-notes-preview` artifact. The workflow has
+read-only repository permissions and does not publish releases, upload installers,
+or push commits or tags to the repository.

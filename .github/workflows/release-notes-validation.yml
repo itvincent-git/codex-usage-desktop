@@ -1,0 +1,59 @@
+name: Release Notes Validation
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Setup Rust for isolated release script tests
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Test release scripts
+        run: node --test scripts/release-tests.cjs
+
+      - name: Typecheck application and e2e code
+        run: pnpm typecheck
+
+      - name: Preview release notes
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          release_tag="app-v$(node -p "require('./src-tauri/tauri.conf.json').version")"
+          previous_tag="$(node scripts/previous-release.cjs "${release_tag}^")"
+          node scripts/release-notes.cjs "${release_tag}" "${previous_tag}" > release-notes.md
+          cat release-notes.md >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Upload release notes preview
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-notes-preview
+          path: release-notes.md
+          if-no-files-found: error
