@@ -20,6 +20,10 @@
   <a href="https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-macos-x64.dmg"><img src="docs/download-macos-x64.svg" alt="下載 Mac 版（Intel）"></a>
 </p>
 
+<p align="center">
+  <a href="https://github.com/itvincent-git/codex-usage-desktop/releases"><img src="https://img.shields.io/github/downloads/itvincent-git/codex-usage-desktop/total?style=flat-square&amp;logo=github" alt="GitHub 發行附件累計下載次數"></a>
+</p>
+
 <p align="center"><strong>無需 API 金鑰。</strong>工作階段日誌保留在你的裝置上。</p>
 
 <p align="center">

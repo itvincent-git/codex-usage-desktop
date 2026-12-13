@@ -21,6 +21,10 @@
   <a href="https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-macos-x64.dmg"><img src="docs/download-macos-x64.svg" alt="Download for Mac (Intel)"></a>
 </p>
 
+<p align="center">
+  <a href="https://github.com/itvincent-git/codex-usage-desktop/releases"><img src="https://img.shields.io/github/downloads/itvincent-git/codex-usage-desktop/total?style=flat-square&amp;logo=github" alt="Total GitHub release downloads"></a>
+</p>
+
 <p align="center"><strong>No API key required.</strong> Your session logs stay on your device.</p>
 
 <p align="center">

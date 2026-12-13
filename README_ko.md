@@ -20,6 +20,10 @@
   <a href="https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-macos-x64.dmg"><img src="docs/download-macos-x64.svg" alt="Mac용 다운로드(Intel)"></a>
 </p>
 
+<p align="center">
+  <a href="https://github.com/itvincent-git/codex-usage-desktop/releases"><img src="https://img.shields.io/github/downloads/itvincent-git/codex-usage-desktop/total?style=flat-square&amp;logo=github" alt="GitHub 릴리스 누적 다운로드 수"></a>
+</p>
+
 <p align="center"><strong>API 키가 필요 없으며</strong> 세션 로그는 사용자의 기기에 보관됩니다.</p>
 
 <p align="center">

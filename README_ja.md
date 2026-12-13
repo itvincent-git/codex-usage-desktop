@@ -20,6 +20,10 @@
   <a href="https://github.com/itvincent-git/codex-usage-desktop/releases/latest/download/codex-usage-desktop-macos-x64.dmg"><img src="docs/download-macos-x64.svg" alt="Mac 版（Intel）をダウンロード"></a>
 </p>
 
+<p align="center">
+  <a href="https://github.com/itvincent-git/codex-usage-desktop/releases"><img src="https://img.shields.io/github/downloads/itvincent-git/codex-usage-desktop/total?style=flat-square&amp;logo=github" alt="GitHub リリースの累計ダウンロード数"></a>
+</p>
+
 <p align="center"><strong>API キーは不要です。</strong>セッションログはお使いの端末に保存されます。</p>
 
 <p align="center">
