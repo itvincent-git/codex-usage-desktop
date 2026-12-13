@@ -28,10 +28,12 @@ import { buildMetricCards, getRangeLabel } from "@/lib/usage-dashboard";
 import { getReleaseNotes } from "@/lib/release-notes";
 import type { ScanResponse, SessionDetailRow } from "@/lib/api";
 import { useCodexAccounts } from "@/hooks/use-codex-accounts";
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Sparkles, X, ChevronDown, ChevronUp, AlertTriangle, ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useTranslation } from "react-i18next";
+
+const MarkdownContent = lazy(() => import("@/components/markdown-content").then((module) => ({ default: module.MarkdownContent })));
 
 function isSameSession(first: SessionDetailRow, second: SessionDetailRow) {
   return first.threadId && second.threadId ? first.threadId === second.threadId : first.path === second.path;
@@ -438,8 +440,8 @@ export default function App() {
                               </div>
                             </div>
                           ) : (
-                            <div className="mt-2 max-h-36 overflow-y-auto rounded-lg bg-indigo-50/50 dark:bg-black/25 p-3 text-xs text-muted-foreground border border-indigo-100 dark:border-white/5 font-mono whitespace-pre-wrap leading-relaxed select-text">
-                              {parsedReleaseNotes}
+                            <div className="mt-2 max-h-36 overflow-y-auto rounded-lg bg-indigo-50/50 dark:bg-black/25 p-3 text-xs text-muted-foreground border border-indigo-100 dark:border-white/5 leading-relaxed select-text">
+                              <Suspense fallback={null}><MarkdownContent content={parsedReleaseNotes} /></Suspense>
                             </div>
                           )
                         ) : null}

@@ -114,42 +114,7 @@ jobs:
           set -euo pipefail
 
           previous_tag="$(node scripts/previous-release.cjs "${RELEASE_TAG}^")"
-          if [[ -n "${previous_tag}" ]]; then
-            range="${previous_tag}..${RELEASE_TAG}"
-          else
-            range="${RELEASE_TAG}"
-          fi
-
-          {
-            echo "## What's Changed"
-            echo
-
-            has_changes=false
-            while IFS= read -r note; do
-              [[ -n "${note}" ]] || continue
-              has_changes=true
-              echo "- ${note}"
-            done < <(git log --format='%(trailers:key=Release-note,valueonly)' --reverse "${range}")
-
-            release_commit_regex='^(feat|fix)(\([^)]+\))?!?:'
-            while IFS= read -r subject; do
-              [[ "${subject}" =~ ${release_commit_regex} ]] || continue
-
-              has_changes=true
-              echo "- ${subject}"
-            done < <(git log --format=%s --reverse "${range}")
-
-            if [[ "${has_changes}" == "false" ]]; then
-              echo "No notable commit changes."
-            fi
-
-            echo
-            if [[ -n "${previous_tag}" ]]; then
-              echo "**Full Changelog**: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/compare/${previous_tag}...${RELEASE_TAG}"
-            else
-              echo "**Full Changelog**: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/commits/${RELEASE_TAG}"
-            fi
-          } > release-notes.md
+          node scripts/release-notes.cjs "${RELEASE_TAG}" "${previous_tag}" > release-notes.md
 
           {
             echo "body<<EOF"

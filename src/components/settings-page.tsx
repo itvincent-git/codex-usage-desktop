@@ -12,7 +12,7 @@ import { hasShortQuotaWindows } from "./codex-limits-card";
 import { ScreenEdgeSettings } from "./screen-edge-settings";
 import tauriConfig from "../../src-tauri/tauri.conf.json";
 import { Trans, useTranslation } from "react-i18next";
-import { useMemo, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 import { shortcutLabel } from "@/lib/keyboard-shortcuts";
 import { getReleaseNotes } from "@/lib/release-notes";
 import { getLanguage, languageCodes, languages } from "@/lib/languages";
@@ -24,6 +24,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+
+const MarkdownContent = lazy(() => import("./markdown-content").then((module) => ({ default: module.MarkdownContent })));
 
 type SettingsPageProps = {
   isResetting: boolean;
@@ -238,8 +240,8 @@ export function SettingsPage({
                           </div>
                         </div>
                       ) : (
-                        <div className="rounded-lg bg-indigo-50/50 dark:bg-black/25 border border-indigo-100 dark:border-white/5 p-3 text-xs font-mono text-muted-foreground max-h-32 overflow-y-auto whitespace-pre-wrap leading-relaxed select-text">
-                          {parsedReleaseNotes}
+                        <div className="rounded-lg bg-indigo-50/50 dark:bg-black/25 border border-indigo-100 dark:border-white/5 p-3 text-xs text-muted-foreground max-h-32 overflow-y-auto leading-relaxed select-text">
+                          <Suspense fallback={null}><MarkdownContent content={parsedReleaseNotes} /></Suspense>
                         </div>
                       )
                     ) : null}

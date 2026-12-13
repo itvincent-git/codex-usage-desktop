@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const { git, printGitFailure } = require('./git-utils.cjs');
+const { collectReleaseNotes } = require('./release-notes.cjs');
 
 // Get version from command line argument
 let version = process.argv[2];
@@ -104,19 +105,7 @@ function updateChangelog(version) {
     range = `${previousTag}..HEAD`;
   }
 
-  let commits = [];
-  try {
-    const gitLogArgs = ['log', '--format=%s', '--reverse'];
-    if (range) gitLogArgs.push(range);
-    const logOutput = git(gitLogArgs, { cwd: path.join(__dirname, '..') });
-    commits = logOutput.split('\n');
-  } catch (e) {
-    console.warn('Warning: Failed to get git log.');
-  }
-
-  const releaseCommitRegex = /^(feat|fix)(\([^)]+\))?!?:/;
-  const releaseNotes = commits.filter(subject => releaseCommitRegex.test(subject))
-    .map(subject => `- ${subject}`).join('\n') || 'No notable commit changes.';
+  const releaseNotes = collectReleaseNotes(path.join(__dirname, '..'), range);
 
   // Order keys: put the new version at the top of the json object
   const newChangelog = {

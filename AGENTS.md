@@ -84,6 +84,7 @@ Known pitfalls to avoid:
 - If data is already on screen, avoid replacing the whole view with a full-page loading card for background refreshes unless that behavior is explicitly desired.
 
 ## Git
+- Write release descriptions for users: describe the visible feature, resolved problem, or faster operation. Use `feat`, `fix`, or `perf` with an optional scope. When the commit title is technical, add a `Release-note:` trailer with a plain-English description. See [docs/releasing.md](docs/releasing.md) for the generated format.
 - After completing the task, if there are no issues, commit the changes to Git. Write by Conventional Commits style in English.
 - Before committing, run `rtk proxy pnpm typecheck` and require exit code 0. This must execute the full `package.json` script, currently `tsc --noEmit && tsc --noEmit -p tsconfig.e2e.json`, including both application and e2e type checks.
 - Do not use `rtk pnpm typecheck` as verification: RTK 1.0.1 replaces it with a direct `tsc` invocation, skipping the e2e check and potentially reporting a false success. A standalone `tsc` check does not satisfy the pre-commit requirement.

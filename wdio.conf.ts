@@ -22,7 +22,33 @@ let updatesFixture: Server | undefined;
 export const config: WebdriverIO.Config = {
   async onPrepare() {
     const buildArgs = ["test:e2e:build"];
-    if (process.env.CODEX_USAGE_PERF_FIXTURE) {
+    if (process.argv.some((arg) => arg.includes("release-notes.spec.ts"))) {
+      archivedSessionsHome = mkdtempSync(join(tmpdir(), "codex-release-notes-e2e-"));
+      process.env.CODEX_HOME = join(archivedSessionsHome, "codex");
+      process.env.CODEX_USAGE_TEST_DATA_DIR = join(archivedSessionsHome, "app-data");
+      mkdirSync(process.env.CODEX_USAGE_TEST_DATA_DIR);
+      const { renderGitHubRelease } = createRequire(import.meta.url)("./scripts/release-notes.cjs");
+      const notes = [
+        "### Features", "", "- **accounts** Quota reset times now show in your local time", "",
+        "### Bug Fixes", "", "- **updater** Updates can be checked again after a failed request", "",
+        "### Performance", "", "- **sessions** Large sessions open faster",
+      ].join("\n");
+      writeFileSync(join(process.env.CODEX_USAGE_TEST_DATA_DIR, "update-check.e2e.json"), JSON.stringify({
+        app_version: tauriConfig.version,
+        next_check_at_ms: Date.now() + 24 * 60 * 60 * 1000,
+        result: {
+          hasUpdate: true,
+          currentVersion: tauriConfig.version,
+          latestVersion: "999.0.0",
+          latestTag: "app-v999.0.0",
+          releaseName: "v999.0.0",
+          releaseNotes: renderGitHubRelease(notes, "app-v999.0.0", `app-v${tauriConfig.version}`,
+            "https://github.com/itvincent-git/codex-usage-desktop"),
+          releaseUrl: "https://github.com/itvincent-git/codex-usage-desktop/releases/tag/app-v999.0.0",
+        },
+      }));
+      buildArgs.push("--config", JSON.stringify({ identifier: "com.codexusage.desktop.e2e.releasenotes" }));
+    } else if (process.env.CODEX_USAGE_PERF_FIXTURE) {
       process.env.CODEX_HOME = join(process.env.CODEX_USAGE_PERF_FIXTURE, "codex");
       process.env.CODEX_USAGE_TEST_DATA_DIR = join(process.env.CODEX_USAGE_PERF_FIXTURE, "app-data");
       buildArgs.push("--config", JSON.stringify({ identifier: "com.codexusage.desktop.e2e.sessionperf" }));

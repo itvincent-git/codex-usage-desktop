@@ -38,7 +38,7 @@ function createRepository() {
   fs.mkdirSync(path.join(root, 'src-tauri'));
   fs.mkdirSync(path.join(root, 'src-tauri', 'src'));
 
-  for (const filename of ['bump-version.cjs', 'git-utils.cjs', 'preversion.cjs', 'release.cjs', 'previous-release.cjs']) {
+  for (const filename of ['bump-version.cjs', 'git-utils.cjs', 'preversion.cjs', 'release.cjs', 'release-notes.cjs', 'previous-release.cjs']) {
     fs.copyFileSync(path.join(scriptsDirectory, filename), path.join(root, 'scripts', filename));
   }
 
@@ -251,7 +251,7 @@ test('includes changes from failed releases and skips drafts and prereleases', (
   assert.equal(result.status, 0, result.output);
   assertRelease(root, '1.2.0');
   const notes = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json')))['1.2.0'];
-  assert.equal(notes.en, '- feat: before failed release\n- fix: after failed release');
+  assert.equal(notes.en, '### Features\n\n- before failed release\n\n### Bug Fixes\n\n- after failed release');
   assert.equal(notes.zh, notes.en);
   const baseline = command(process.execPath, ['scripts/previous-release.cjs', 'app-v1.2.0^'], root);
   assert.equal(baseline.status, 0, baseline.output);
@@ -277,7 +277,7 @@ test('uses the last published ancestor across API pages, excluding the current a
   assert.equal(baseline.output.trim(), 'app-v1.1.0');
 });
 
-test('includes only features and fixes across all history when no published release exists', () => {
+test('groups features, fixes, and performance across all history when no published release exists', () => {
   const root = createRepository();
   fs.writeFileSync(path.join(root, '.git', 'releases.json'), '[]');
   git(root, 'commit', '--allow-empty', '-qm', 'feat: first public feature');
@@ -285,15 +285,72 @@ test('includes only features and fixes across all history when no published rele
   git(root, 'commit', '--allow-empty', '-qm', 'fix(updater): correct release note formatting');
   git(root, 'commit', '--allow-empty', '-qm', 'feature: this is a different type');
   git(root, 'commit', '--allow-empty', '-qm', 'feat(api)!: change the API');
+  git(root, 'commit', '--allow-empty', '-qm', 'perf(sessions): open large sessions faster');
   const result = runRelease(root, '1.1.0');
   assert.equal(result.status, 0, result.output);
   const notes = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json')))['1.1.0'];
   assert.equal(notes.en, [
-    '- feat: first public feature',
-    '- fix(updater): correct release note formatting',
-    '- feat(api)!: change the API'
+    '### Features',
+    '',
+    '- first public feature',
+    '- **api** change the API',
+    '',
+    '### Bug Fixes',
+    '',
+    '- **updater** correct release note formatting',
+    '',
+    '### Performance',
+    '',
+    '- **sessions** open large sessions faster'
   ].join('\n'));
   assert.equal(notes.zh, notes.en);
+});
+
+test('uses user-facing release trailers instead of implementation titles and removes duplicates', () => {
+  const root = createRepository();
+  git(root, 'commit', '--allow-empty', '-qm', 'fix(updater): reset the request state',
+    '-m', 'Release-note: Updates: failed requests no longer block the next check');
+  git(root, 'commit', '--allow-empty', '-qm', 'fix(updater): retry the pending check',
+    '-m', 'Release-note: Updates: failed requests no longer block the next check');
+  git(root, 'commit', '--allow-empty', '-qm', 'chore: replace session storage',
+    '-m', 'Release-note: perf(sessions): Large sessions open faster');
+  const result = runRelease(root, '1.1.0');
+  assert.equal(result.status, 0, result.output);
+  const notes = JSON.parse(fs.readFileSync(path.join(root, 'changelog.json')))['1.1.0'];
+  assert.equal(notes.en, [
+    '### Bug Fixes', '',
+    '- **updater** Updates: failed requests no longer block the next check', '',
+    '### Performance', '',
+    '- **sessions** Large sessions open faster'
+  ].join('\n'));
+});
+
+test('publishes the reviewed changelog with release-specific downloads and a comparison link', () => {
+  const root = createRepository();
+  git(root, 'commit', '--allow-empty', '-qm', 'feat(accounts): show quota reset times');
+  assert.equal(runRelease(root, '1.1.0').status, 0);
+  const changelogPath = path.join(root, 'changelog.json');
+  const changelog = JSON.parse(fs.readFileSync(changelogPath));
+  changelog['1.1.0'].en = '### Features\n\n- **accounts** Quota reset times use your local time';
+  fs.writeFileSync(changelogPath, JSON.stringify(changelog));
+  const result = command(process.execPath, ['scripts/release-notes.cjs', 'app-v1.1.0', 'app-v1.0.0'], root);
+  assert.equal(result.status, 0, result.output);
+  assert.ok(result.output.startsWith(changelog['1.1.0'].en));
+  assert.ok(!result.output.includes('feat(accounts):'));
+  for (const asset of ['macos-arm64.dmg', 'macos-x64.dmg', 'windows-x64-setup.exe']) {
+    assert.ok(result.output.includes(`/releases/download/app-v1.1.0/codex-usage-desktop-${asset}`));
+  }
+  assert.ok(result.output.includes('/compare/app-v1.0.0...app-v1.1.0'));
+});
+
+test('generates GitHub notes from commits when the version has no stored changelog', () => {
+  const root = createRepository();
+  git(root, 'commit', '--allow-empty', '-qm', 'perf: use less memory when scanning');
+  const result = command(process.execPath, ['scripts/release-notes.cjs', 'HEAD'], root);
+  assert.equal(result.status, 0, result.output);
+  assert.ok(result.output.startsWith('### Performance\n\n- use less memory when scanning'));
+  assert.ok(result.output.includes('/commits/HEAD'));
+  assert.ok(!result.output.includes('/compare/'));
 });
 
 test('fails before changing version files when GitHub cannot be queried', () => {
