@@ -349,6 +349,8 @@
       "search": "搜索模型或供应商...",
       "provider": "供应商",
       "all_providers": "全部供应商",
+      "search_providers": "搜索供应商...",
+      "no_providers": "未找到匹配的供应商。",
       "model": "模型",
       "unit": "USD / 百万 Token",
       "loading": "正在加载价格目录...",

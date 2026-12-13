@@ -349,6 +349,8 @@
       "search": "Search models or providers...",
       "provider": "Provider",
       "all_providers": "All providers",
+      "search_providers": "Search providers...",
+      "no_providers": "No providers found.",
       "model": "Model",
       "unit": "USD / 1M tokens",
       "loading": "Loading pricing catalog...",

@@ -353,6 +353,8 @@
       "search": "Modelle oder Anbieter suchen...",
       "provider": "Anbieter",
       "all_providers": "Alle Anbieter",
+      "search_providers": "Anbieter suchen...",
+      "no_providers": "Keine Anbieter gefunden.",
       "model": "Modell",
       "unit": "USD / 1 Mio. Tokens",
       "loading": "Preiskatalog wird geladen...",

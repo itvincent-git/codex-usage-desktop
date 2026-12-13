@@ -48,6 +48,22 @@ export const config: WebdriverIO.Config = {
         },
       }));
       buildArgs.push("--config", JSON.stringify({ identifier: "com.codexusage.desktop.e2e.releasenotes" }));
+    } else if (process.argv.some((arg) => arg.includes("model-providers.spec.ts"))) {
+      archivedSessionsHome = mkdtempSync(join(tmpdir(), "codex-model-providers-e2e-"));
+      process.env.CODEX_HOME = join(archivedSessionsHome, "codex");
+      process.env.CODEX_USAGE_TEST_DATA_DIR = join(archivedSessionsHome, "app-data");
+      mkdirSync(process.env.CODEX_HOME);
+      mkdirSync(process.env.CODEX_USAGE_TEST_DATA_DIR);
+      const providers = ["azure", "openrouter", "openai", "anthropic", "gemini", "deepseek"];
+      writeFileSync(join(process.env.CODEX_USAGE_TEST_DATA_DIR, "codex-pricing-cache.json"), JSON.stringify({
+        version: 2,
+        is_complete: true,
+        last_successful_refresh_at: Math.floor(Date.now() / 1000),
+        pricing: Object.fromEntries(providers.map((provider) => [`${provider}/test-model`, {
+          litellm_provider: provider, mode: "chat", input_cost_per_token: 0.000001, output_cost_per_token: 0.000002,
+        }])),
+      }));
+      buildArgs.push("--config", JSON.stringify({ identifier: "com.codexusage.desktop.e2e.modelproviders" }));
     } else if (process.env.CODEX_USAGE_PERF_FIXTURE) {
       process.env.CODEX_HOME = join(process.env.CODEX_USAGE_PERF_FIXTURE, "codex");
       process.env.CODEX_USAGE_TEST_DATA_DIR = join(process.env.CODEX_USAGE_PERF_FIXTURE, "app-data");

@@ -1,16 +1,18 @@
 import { useMemo, useRef, useState } from "react";
-import { AlertTriangle, ChevronLeft, ChevronRight, LoaderCircle, RefreshCw, Search } from "lucide-react";
+import { AlertTriangle, Check, ChevronDown, ChevronLeft, ChevronRight, LoaderCircle, RefreshCw, Search } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { ModelUsageCard } from "@/components/model-usage-card";
 import { RangeSwitcher } from "@/components/range-switcher";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { fetchModelPricingCatalog, refreshModelPricing, type ModelPricingCatalogResponse, type OverviewResponse, type RangeKey } from "@/lib/api";
 import { formatCurrency } from "@/lib/formatters";
 import { cn } from "@/lib/utils";
 
 const PAGE_SIZE = 50;
+// Model makers' direct APIs precede cloud hosts and routing services.
+const DIRECT_PROVIDERS = new Set(["ai21", "anthropic", "cohere", "dashscope", "deepseek", "gemini", "minimax", "mistral", "moonshot", "nvidia", "openai", "xai", "z_ai"]);
 
 type ModelsPageProps = {
   models: OverviewResponse["models"];
@@ -26,6 +28,10 @@ export function ModelsPage({ models, range, onRangeChange, onPricingRefreshed }:
   const [error, setError] = useState(false);
   const [query, setQuery] = useState("");
   const [provider, setProvider] = useState("all");
+  const [providerOpen, setProviderOpen] = useState(false);
+  const [providerQuery, setProviderQuery] = useState("");
+  const [activeProvider, setActiveProvider] = useState(0);
+  const providerListRef = useRef<HTMLDivElement>(null);
   const [page, setPage] = useState(1);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const requestRef = useRef<Promise<ModelPricingCatalogResponse> | null>(null);
@@ -41,7 +47,14 @@ export function ModelsPage({ models, range, onRangeChange, onPricingRefreshed }:
   };
 
   const providers = useMemo(() => Array.from(new Set(catalog?.models.map((model) => model.provider) ?? []))
-    .sort((left, right) => left.localeCompare(right)), [catalog]);
+    .sort((left, right) => Number(DIRECT_PROVIDERS.has(right)) - Number(DIRECT_PROVIDERS.has(left)) || left.localeCompare(right)), [catalog]);
+  const matchingProviders = providers.filter((item) => item.toLowerCase().includes(providerQuery.trim().toLowerCase()));
+  const providerOptions = ["all", ...matchingProviders];
+  const selectProvider = (value: string) => {
+    setProvider(value);
+    setPage(1);
+    setProviderOpen(false);
+  };
   const filtered = useMemo(() => {
     const normalized = query.trim().toLowerCase();
     return (catalog?.models ?? []).filter((model) =>
@@ -97,7 +110,35 @@ export function ModelsPage({ models, range, onRangeChange, onPricingRefreshed }:
       {catalog?.isLimited ? <div role="status" className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-700 dark:text-amber-300"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />{t("models.catalog.limited")}</div> : null}
       {catalog ? <div className="flex flex-col gap-3 sm:flex-row">
         <label className="relative flex-1"><span className="sr-only">{t("models.catalog.search")}</span><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><input data-testid="pricing-search" value={query} onChange={(event) => { setQuery(event.target.value); resetPage(); }} placeholder={t("models.catalog.search")} className="h-10 w-full rounded-md border border-input bg-background pl-9 pr-3 text-sm outline-none focus:ring-2 focus:ring-ring" /></label>
-        <Select value={provider} onValueChange={(value) => { setProvider(value); resetPage(); }}><SelectTrigger aria-label={t("models.catalog.provider")} className="w-full sm:w-[220px]"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">{t("models.catalog.all_providers")}</SelectItem>{providers.map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent></Select>
+        <Popover open={providerOpen} onOpenChange={(open) => { setProviderOpen(open); setProviderQuery(""); setActiveProvider(0); }}>
+          <PopoverTrigger asChild>
+            <button type="button" role="combobox" aria-label={t("models.catalog.provider")} aria-expanded={providerOpen} aria-haspopup="listbox" aria-controls={providerOpen ? "pricing-provider-options" : undefined} className="flex h-10 w-full items-center justify-between gap-2 rounded-sm border border-border bg-surface px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring sm:w-[220px]">
+              <span className="truncate">{provider === "all" ? t("models.catalog.all_providers") : provider}</span><ChevronDown className="h-4 w-4 shrink-0 opacity-50" />
+            </button>
+          </PopoverTrigger>
+          <PopoverContent align="start" className="w-[var(--radix-popover-trigger-width)] p-1">
+            <label className="relative mb-1 block border-b border-border">
+              <Search className="absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <input role="combobox" aria-label={t("models.catalog.search_providers")} aria-autocomplete="list" aria-expanded="true" aria-controls="pricing-provider-options" aria-activedescendant={`pricing-provider-${activeProvider}`} value={providerQuery} placeholder={t("models.catalog.search_providers")} onChange={(event) => { setProviderQuery(event.target.value); setActiveProvider(0); }} onKeyDown={(event) => {
+                if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                  event.preventDefault();
+                  const next = (activeProvider + (event.key === "ArrowDown" ? 1 : -1) + providerOptions.length) % providerOptions.length;
+                  setActiveProvider(next);
+                  providerListRef.current?.children[next]?.scrollIntoView({ block: "nearest" });
+                } else if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+                  event.preventDefault();
+                  selectProvider(providerOptions[activeProvider]);
+                }
+              }} className="h-9 w-full bg-transparent pl-8 pr-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+            </label>
+            <div ref={providerListRef} id="pricing-provider-options" role="listbox" aria-label={t("models.catalog.provider")} className="max-h-64 overflow-y-auto">
+              {providerOptions.map((item, index) => <button key={item} id={`pricing-provider-${index}`} type="button" role="option" aria-selected={provider === item} tabIndex={-1} onMouseEnter={() => setActiveProvider(index)} onClick={() => selectProvider(item)} className={cn("relative flex w-full items-center rounded-sm py-1.5 pl-8 pr-2 text-left text-sm outline-none hover:bg-muted focus:bg-muted", activeProvider === index && "bg-muted")}>
+                {provider === item ? <Check className="absolute left-2 h-4 w-4" /> : null}{item === "all" ? t("models.catalog.all_providers") : item}
+              </button>)}
+            </div>
+            {matchingProviders.length === 0 ? <p role="status" className="px-2 py-3 text-center text-sm text-muted-foreground">{t("models.catalog.no_providers")}</p> : null}
+          </PopoverContent>
+        </Popover>
       </div> : null}
       {!catalog && !error ? <Card><CardContent className="py-14 text-center text-sm text-muted-foreground">{t("models.catalog.loading")}</CardContent></Card> : null}
       {error ? <Card><CardContent className="py-14 text-center text-sm text-destructive">{t("models.catalog.error")}</CardContent></Card> : null}

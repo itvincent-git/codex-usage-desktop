@@ -349,6 +349,8 @@
       "search": "搜尋模型或供應商...",
       "provider": "供應商",
       "all_providers": "全部供應商",
+      "search_providers": "搜尋供應商...",
+      "no_providers": "找不到符合的供應商。",
       "model": "模型",
       "unit": "USD / 百萬 Token",
       "loading": "正在載入價格目錄...",

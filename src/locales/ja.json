@@ -353,6 +353,8 @@
       "search": "モデルまたはプロバイダーを検索...",
       "provider": "プロバイダー",
       "all_providers": "すべてのプロバイダー",
+      "search_providers": "プロバイダーを検索...",
+      "no_providers": "プロバイダーが見つかりません。",
       "model": "モデル",
       "unit": "USD / 100万トークン",
       "loading": "価格カタログを読み込んでいます...",

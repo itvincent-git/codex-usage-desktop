@@ -122,4 +122,36 @@ describe("ModelsPage pricing catalog", () => {
     await userEvent.click(screen.getByRole("tab", { name: "Pricing Catalog" }));
     await waitFor(() => expect(screen.getByText("Failed to load the pricing catalog.")).toBeInTheDocument());
   });
+
+  it("puts direct providers first and searches the provider picker without changing the filter", async () => {
+    invokeMock.mockResolvedValue({ isLimited: false, models: ["azure", "openrouter", "openai", "anthropic", "gemini", "deepseek"].map((provider, index) => entry(index + 1, provider)) });
+    render(<ModelsPage models={[]} range="30d" onRangeChange={vi.fn()} />);
+    await userEvent.click(screen.getByRole("tab", { name: "Pricing Catalog" }));
+    await screen.findByText("model-01");
+    const picker = screen.getByRole("combobox", { name: "Provider" });
+    await userEvent.click(picker);
+
+    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["All providers", "anthropic", "deepseek", "gemini", "openai", "azure", "openrouter"]);
+    const search = screen.getByRole("combobox", { name: "Search providers..." });
+    expect(search).toHaveFocus();
+    await userEvent.type(search, "  OPENA  ");
+    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual(["All providers", "openai"]);
+    expect(screen.getByText("model-01")).toBeInTheDocument();
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    expect(picker).toHaveTextContent("openai");
+    expect(screen.queryByText("model-01")).not.toBeInTheDocument();
+    expect(screen.getByText("model-03")).toBeInTheDocument();
+
+    await userEvent.click(picker);
+    expect(screen.getByRole("combobox", { name: "Search providers..." })).toHaveValue("");
+    expect(screen.getByRole("option", { name: "openai" })).toHaveAttribute("aria-selected", "true");
+    await userEvent.type(screen.getByRole("combobox", { name: "Search providers..." }), "missing");
+    expect(screen.getByText("No providers found.")).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    expect(picker).toHaveFocus();
+    expect(picker).toHaveTextContent("openai");
+    await userEvent.click(picker);
+    await userEvent.click(screen.getByRole("option", { name: "All providers" }));
+    expect(screen.getByText("model-01")).toBeInTheDocument();
+  });
 });
