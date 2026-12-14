@@ -47,31 +47,42 @@ pub(crate) fn check_backend(environment: &CodexEnvironment) -> Result<(), String
 }
 
 fn read_config(environment: &CodexEnvironment) -> Result<String, String> {
-    // Managed/requirement layers cannot safely be inferred from auth.json.
+    // Managed layers cannot safely be inferred from auth.json.
     check_managed_preferences()?;
     let system = system_directory()?;
-    let paths = [
+    let config_paths = [
         environment.home.join("config.toml"),
         system.join("config.toml"),
     ];
+    let requirement_paths = [
+        environment.home.join("requirements.toml"),
+        system.join("requirements.toml"),
+    ];
     for path in [
         environment.home.join("managed_config.toml"),
-        environment.home.join("requirements.toml"),
         system.join("managed_config.toml"),
-        system.join("requirements.toml"),
     ] {
         if path.try_exists().map_err(|_| "accountBackendUnsupported")? {
             return Err("accountBackendUnsupported".into());
         }
     }
     let mut config = String::new();
-    for path in paths {
+    for path in config_paths {
         let text = match fs::read_to_string(&path) {
             Ok(text) => text,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
             Err(_) => return Err("accountBackendUnsupported".into()),
         };
         validate_config(&text)?;
+        config.push_str(&format!("{}:{text}\n", path.display()));
+    }
+    for path in requirement_paths {
+        let text = match fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+            Err(_) => return Err("accountBackendUnsupported".into()),
+        };
+        validate_requirements(&text)?;
         config.push_str(&format!("{}:{text}\n", path.display()));
     }
     Ok(config)
@@ -130,8 +141,16 @@ fn check_managed_preferences() -> Result<(), String> {
 }
 
 pub(super) fn validate_config(text: &str) -> Result<(), String> {
+    validate_document(text, false)
+}
+
+pub(super) fn validate_requirements(text: &str) -> Result<(), String> {
+    validate_document(text, true)
+}
+
+fn validate_document(text: &str, requirements: bool) -> Result<(), String> {
     let config: toml::Value = toml::from_str(text).map_err(|_| "accountBackendUnsupported")?;
-    fn check(value: &toml::Value, root: bool) -> bool {
+    fn check(value: &toml::Value, root: bool, requirements: bool) -> bool {
         let Some(table) = value.as_table() else {
             return true;
         };
@@ -146,10 +165,11 @@ pub(super) fn validate_config(text: &str) -> Result<(), String> {
                         .is_some_and(|v| v.iter().all(toml::Value::is_str)))
             }
             "profile" | "auth_mode" | "chatgpt_base_url" => false,
-            _ => check(value, false),
+            "model_provider" | "openai_base_url" | "allowed_auth_methods" if requirements => false,
+            _ => check(value, false, requirements),
         })
     }
-    if !check(&config, true) {
+    if !check(&config, true, requirements) {
         return Err("accountBackendUnsupported".into());
     }
     Ok(())
@@ -160,9 +180,12 @@ pub(super) fn config_documents(snapshot: &Snapshot) -> Result<Vec<String>, Strin
     {
         serde_json::from_str(&snapshot.config).map_err(|_| "accountBackendUnsupported")?
     } else {
+        let system = system_directory()?;
         let paths = [
             snapshot.environment.home.join("config.toml"),
-            system_directory()?.join("config.toml"),
+            system.join("config.toml"),
+            snapshot.environment.home.join("requirements.toml"),
+            system.join("requirements.toml"),
         ];
         paths
             .into_iter()
@@ -216,10 +239,17 @@ pub(crate) fn snapshot(environment: &CodexEnvironment) -> Result<Snapshot, Strin
             .as_str()
             .ok_or("accountBackendUnsupported")?
             .to_owned();
-        for doc in
-            serde_json::from_str::<Vec<String>>(&config).map_err(|_| "accountBackendUnsupported")?
+        for (index, doc) in
+            serde_json::from_str::<Vec<String>>(&config)
+                .map_err(|_| "accountBackendUnsupported")?
+                .iter()
+                .enumerate()
         {
-            validate_config(&doc)?;
+            if index < 2 {
+                validate_config(doc)?;
+            } else {
+                validate_requirements(doc)?;
+            }
         }
         return Ok(Snapshot {
             environment: environment.clone(),

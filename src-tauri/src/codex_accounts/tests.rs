@@ -1064,3 +1064,59 @@ fn api_endpoint_uses_user_configuration_before_system_configuration() {
         );
     }
 }
+
+#[test]
+fn requirements_toml_allows_non_auth_settings_and_enforces_auth_constraints() {
+    let f = Fixture::new();
+    let req_path = f.environment.home.join("requirements.toml");
+    fs::write(
+        &req_path,
+        "[models.new_thread]\nmodel = \"gpt-6.2-sol\"\nmodel_reasoning_effort = \"high\"\n",
+    )
+    .unwrap();
+    native::snapshot(&f.environment).unwrap();
+
+    fs::write(
+        &req_path,
+        "forced_login_method = \"chatgpt\"\nforced_chatgpt_workspace_id = [\"allowed\"]\n",
+    )
+    .unwrap();
+    let snapshot = native::snapshot(&f.environment).unwrap();
+    native::check_login(&snapshot, false).unwrap();
+    assert_eq!(
+        native::check_login(&snapshot, true).unwrap_err(),
+        "accountBackendUnsupported"
+    );
+    native::check_workspace(&snapshot, "allowed").unwrap();
+    assert_eq!(
+        native::check_workspace(&snapshot, "other").unwrap_err(),
+        "accountWorkspaceRestricted"
+    );
+
+    for unsupported in [
+        "cli_auth_credentials_store = \"keyring\"",
+        "chatgpt_base_url = \"https://proxy.example.test\"",
+        "model_provider = \"custom\"",
+        "openai_base_url = \"https://proxy.example.test/v1\"",
+        "allowed_auth_methods = [\"api\"]",
+        "not valid toml =",
+    ] {
+        fs::write(&req_path, unsupported).unwrap();
+        assert_eq!(
+            native::snapshot(&f.environment).err().as_deref(),
+            Some("accountBackendUnsupported"),
+            "{unsupported}"
+        );
+    }
+
+    fs::remove_file(&req_path).unwrap();
+    fs::write(
+        f.environment.home.join("managed_config.toml"),
+        "model = \"gpt-6.2-sol\"\n",
+    )
+    .unwrap();
+    assert_eq!(
+        native::snapshot(&f.environment).err().as_deref(),
+        Some("accountBackendUnsupported")
+    );
+}

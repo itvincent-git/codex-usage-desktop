@@ -10,25 +10,31 @@ import tomllib
 
 
 def snapshot(home):
-    paths = [home / "config.toml", pathlib.Path("/etc/codex/config.toml")]
-    for p in [home / "managed_config.toml", home / "requirements.toml",
-              pathlib.Path("/etc/codex/managed_config.toml"), pathlib.Path("/etc/codex/requirements.toml")]:
+    config_paths = [home / "config.toml", pathlib.Path("/etc/codex/config.toml")]
+    requirement_paths = [home / "requirements.toml", pathlib.Path("/etc/codex/requirements.toml")]
+    for p in [home / "managed_config.toml", pathlib.Path("/etc/codex/managed_config.toml")]:
         if p.exists():
             raise ValueError("accountBackendUnsupported")
-    config = [p.read_text() if p.exists() else "" for p in paths]
+    config = [p.read_text() if p.exists() else "" for p in config_paths + requirement_paths]
 
-    def validate(value, root=True):
+    def validate(value, root=True, requirements=False):
         for key, item in value.items():
             if key == "cli_auth_credentials_store" and (not root or item != "file"):
                 raise ValueError("accountBackendUnsupported")
             if key == "forced_login_method" and (not root or item not in ("chatgpt", "api")):
                 raise ValueError("accountBackendUnsupported")
+            if key == "forced_chatgpt_workspace_id" and (
+                not root or not (isinstance(item, str) or (isinstance(item, list) and all(isinstance(v, str) for v in item)))
+            ):
+                raise ValueError("accountBackendUnsupported")
             if key in ("profile", "auth_mode", "chatgpt_base_url"):
                 raise ValueError("accountBackendUnsupported")
+            if requirements and key in ("model_provider", "openai_base_url", "allowed_auth_methods"):
+                raise ValueError("accountBackendUnsupported")
             if isinstance(item, dict):
-                validate(item, False)
-    for doc in config:
-        validate(tomllib.loads(doc))
+                validate(item, False, requirements)
+    for index, doc in enumerate(config):
+        validate(tomllib.loads(doc), True, index >= len(config_paths))
     original = home / "auth.json"
     path = original.resolve(strict=original.is_symlink() or original.exists())
     config_path = (home / "config.toml").resolve(strict=(home / "config.toml").is_symlink())
