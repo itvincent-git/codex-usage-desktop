@@ -97,7 +97,7 @@ export function RangeSwitcher({ value, onChange }: RangeSwitcherProps) {
 
   return (
     <>
-      <DropdownMenu>
+      <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
           <button
             type="button"
