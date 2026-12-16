@@ -70,13 +70,9 @@ pub(super) fn snapshot_content(snapshot: &native::Snapshot) -> Result<Option<Str
     };
     let mut credentials: Value = serde_json::from_str(content).map_err(|_| "codexAuthInvalid")?;
     if is_api_key(&credentials) {
-        let documents = native::config_documents(snapshot)?;
-        let configs = documents
-            .iter()
-            .map(|doc| toml::from_str::<toml::Value>(doc).map_err(|_| "accountBackendUnsupported"))
-            .collect::<Result<Vec<_>, _>>()?;
         let field = |key| {
-            configs
+            snapshot
+                .documents
                 .iter()
                 .find_map(|config| config.get(key).and_then(toml::Value::as_str))
         };
@@ -103,7 +99,7 @@ pub(super) fn switch_config(
     backup: Option<&ConfigBackup>,
 ) -> Result<(String, Option<ConfigBackup>), String> {
     let mut document = snapshot
-        .user_config
+        .user_config()
         .parse::<DocumentMut>()
         .map_err(|_| "accountBackendUnsupported")?;
     let fields = ["model_provider", "openai_base_url"];
@@ -133,7 +129,7 @@ pub(super) fn switch_config(
             Some(ConfigBackup {
                 original: backup
                     .map(|b| b.original.clone())
-                    .unwrap_or_else(|| snapshot.user_config.clone()),
+                    .unwrap_or_else(|| snapshot.user_config().to_owned()),
                 applied,
             }),
         ))

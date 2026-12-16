@@ -78,10 +78,13 @@ export const config: WebdriverIO.Config = {
       writeFileSync(join(process.env.CODEX_USAGE_TEST_DATA_DIR, "codex-usage-desktop.db-wal"), "startup wal fixture");
       writeFileSync(join(process.env.CODEX_USAGE_TEST_DATA_DIR, "codex-usage-desktop.rebuild-on-start"), "");
       buildArgs.push("--config", JSON.stringify({ identifier: "com.codexusage.desktop.e2e.recovery" }));
-    } else if (process.argv.some((arg) => arg.includes("codex-accounts.spec.ts") || arg.includes("codex-api-keys.spec.ts") || arg.includes("sidebar-quota-accounts.spec.ts") || arg.includes("sidebar-quota-activation.spec.ts") || arg.includes("sidebar-quota-local.spec.ts"))) {
+    } else if (process.argv.some((arg) => arg.includes("codex-accounts.spec.ts") || arg.includes("codex-requirements.spec.ts") || arg.includes("codex-api-keys.spec.ts") || arg.includes("sidebar-quota-accounts.spec.ts") || arg.includes("sidebar-quota-activation.spec.ts") || arg.includes("sidebar-quota-local.spec.ts"))) {
       archivedSessionsHome = mkdtempSync(join(tmpdir(), "codex-accounts-e2e-"));
       accountsFixture = await startAccountsFixture(archivedSessionsHome);
       process.env.CODEX_HOME = accountsFixture.codexHome;
+      if (process.argv.some((arg) => arg.includes("codex-requirements.spec.ts"))) {
+        writeFileSync(join(accountsFixture.codexHome, "requirements.toml"), '[models.new_thread]\nmodel = "gpt-5.4"\nmodel_reasoning_effort = "high"\n');
+      }
       process.env.CODEX_USAGE_TEST_DATA_DIR = accountsFixture.appData;
       process.env.CODEX_CLI_PATH = accountsFixture.cli;
       process.env.CODEX_USAGE_ACCOUNTS_TEST_URL = accountsFixture.url;

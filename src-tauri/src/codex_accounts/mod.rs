@@ -1,6 +1,7 @@
 mod api_key;
 pub(crate) mod login;
 pub(crate) mod native;
+mod policy;
 pub(crate) mod storage;
 #[cfg(windows)]
 mod windows;
@@ -257,6 +258,7 @@ impl AccountService {
     pub fn import_current(&self) -> Result<String, String> {
         let _operation = native::AUTH_OPERATION.lock().unwrap();
         let snapshot = native::snapshot(&selected_codex_environment())?;
+        snapshot.checked_auth()?;
         let content = api_key::snapshot_content(&snapshot)?.ok_or("chatgptLoginRequired")?;
         self.upsert(&content, None)
     }
@@ -365,13 +367,25 @@ impl AccountService {
         force_refresh: bool,
         refresh: impl FnOnce(&Value) -> Result<Value, String>,
     ) -> Result<Account, String> {
+        let snapshot = native::snapshot(&selected_codex_environment())?;
+        self.valid_account_from_snapshot(id, force_refresh, &snapshot, refresh)
+    }
+
+    fn valid_account_from_snapshot(
+        &self,
+        id: &str,
+        force_refresh: bool,
+        snapshot: &native::Snapshot,
+        refresh: impl FnOnce(&Value) -> Result<Value, String>,
+    ) -> Result<Account, String> {
         let mut account = self.account(id)?;
-        if api_key::is_api_key(&account.credentials) {
+        let api_key = api_key::is_api_key(&account.credentials);
+        native::check_login(snapshot, api_key)?;
+        if api_key {
             return Ok(account);
         }
-        let environment = selected_codex_environment();
-        let snapshot = native::snapshot(&environment).ok();
-        let live = snapshot.as_ref().and_then(|s| s.content.as_deref());
+        native::check_workspace(snapshot, &account.identity.workspace_id)?;
+        let live = snapshot.content.as_deref();
         if let Some(content) =
             live.filter(|s| credential_identity(s).ok().as_ref() == Some(&account.identity))
         {
@@ -413,21 +427,18 @@ impl AccountService {
         // Persist the rotated bundle before reporting success or using it.
         let target =
             serde_json::to_string_pretty(&updated.credentials).map_err(|_| "codexAuthInvalid")?;
-        let current = native::snapshot(&environment).ok();
-        if let (Some(original), Some(current)) = (&snapshot, &current) {
-            if live.is_some_and(|s| credential_identity(s).ok().as_ref() == Some(&account.identity))
+        if live.is_some_and(|s| credential_identity(s).ok().as_ref() == Some(&account.identity)) {
+            let current = native::snapshot(&snapshot.environment);
+            if selected_codex_environment() != snapshot.environment
+                || !current.as_ref().is_ok_and(|s| s.context() == snapshot.context())
             {
-                if selected_codex_environment() != environment
-                    || original.context() != current.context()
-                {
-                    self.save(&store)?;
-                    return Err("accountAuthConflict".into());
-                }
-                store.pending = Some(pending(original, &target));
                 self.save(&store)?;
-                native::commit(original, &target)?;
-                store.pending = None;
+                return Err(current.err().unwrap_or_else(|| "accountAuthConflict".into()));
             }
+            store.pending = Some(pending(snapshot, &target));
+            self.save(&store)?;
+            native::commit(snapshot, &target)?;
+            store.pending = None;
         }
         self.save(&store)?;
         Ok(updated)
@@ -599,12 +610,8 @@ impl AccountService {
         let lock = self.account_lock(id);
         let target = {
             let _guard = lock.lock().unwrap();
-            self.valid_account(id, false)?
+            self.valid_account_from_snapshot(id, false, &original, refresh_credentials)?
         };
-        native::check_login(&original, api_key::is_api_key(&target.credentials))?;
-        if !api_key::is_api_key(&target.credentials) {
-            native::check_workspace(&original, &target.identity.workspace_id)?;
-        }
         let _operation = native::AUTH_OPERATION.lock().unwrap();
         if selected_codex_environment() != environment {
             return Err("accountAuthConflict".into());
@@ -648,10 +655,10 @@ impl AccountService {
             &target.credentials,
             store.config_backups.get(&config_key),
         )?;
-        let config_changed = config != original.user_config;
+        let config_changed = config != original.user_config();
         let mut journal = pending(&original, &content);
         if config_changed || store.config_backups.contains_key(&config_key) {
-            journal.original_config = Some(storage::fingerprint(original.user_config.as_bytes()));
+            journal.original_config = Some(storage::fingerprint(original.user_config().as_bytes()));
             journal.target_config = Some(storage::fingerprint(config.as_bytes()));
             journal.config_key = Some(config_key.clone());
             journal.next_backup = next_backup.clone();
@@ -708,7 +715,7 @@ impl AccountService {
             .unwrap_or_default();
         let config_hash = snapshot
             .as_ref()
-            .map(|s| storage::fingerprint(s.user_config.as_bytes()))
+            .map(|s| storage::fingerprint(s.user_config().as_bytes()))
             .unwrap_or_default();
         // Recovery never replays a credential write. Both interrupted-before and
         // interrupted-after are safe terminal states; external writes win.
@@ -947,6 +954,8 @@ pub(crate) fn fetch_managed_current_limits(
         return Ok(None);
     };
 
+    native::check_login(snapshot, false)?;
+    native::check_workspace(snapshot, &identity.workspace_id)?;
     let reuse_since = reuse_since.filter(|_| account.credentials == credentials);
     let status = service.fetch_status_since(&account.id, reuse_since)?;
     if selected_codex_environment() != snapshot.environment {
@@ -973,27 +982,27 @@ pub(crate) fn fetch_managed_current_limits(
     Ok(Some(limits))
 }
 
-pub(crate) fn refresh_managed_current() -> Result<(), String> {
+// Only a managed refresh can rotate the credentials and require a new snapshot.
+pub(crate) fn refresh_managed_current(snapshot: &native::Snapshot) -> Result<bool, String> {
     let Some(service) = SERVICE.get() else {
-        return Ok(());
+        return Ok(false);
     };
-    let snapshot = native::snapshot(&selected_codex_environment())?;
     let Some(identity) = snapshot
         .content
         .as_deref()
         .and_then(|s| credential_identity(s).ok())
     else {
-        return Ok(());
+        return Ok(false);
     };
     let Ok((_, store)) = service.store() else {
-        return Ok(());
+        return Ok(false);
     };
     let Some(account) = store.accounts.iter().find(|a| a.identity == identity) else {
-        return Ok(());
+        return Ok(false);
     };
     let lock = service.account_lock(&account.id);
     let _guard = lock.lock().unwrap();
-    service.valid_account(&account.id, false).map(|_| ())
+    service.valid_account(&account.id, false).map(|_| true)
 }
 
 pub(crate) fn refresh_current_after_unauthorized(

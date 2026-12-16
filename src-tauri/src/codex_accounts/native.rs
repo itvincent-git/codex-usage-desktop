@@ -1,7 +1,10 @@
-use super::storage;
+use super::{policy::ConfigLayer, storage};
 use crate::codex_environment::{CodexEnvironment, CodexRuntime};
 use serde_json::Value;
-use std::{fs, path::PathBuf};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 
 // Protocol verified against openai/codex dbaead0106de82bd129a4f6f503d173ad5109f68:
 // auth.lock (read/modify/write), then resolved auth.json.lock (commit).
@@ -11,13 +14,27 @@ pub(crate) static AUTH_OPERATION: std::sync::Mutex<()> = std::sync::Mutex::new((
 pub(crate) struct Snapshot {
     pub environment: CodexEnvironment,
     pub content: Option<String>,
-    pub config: String,
-    pub user_config: String,
+    config: [ConfigLayer; 2],
+    pub(super) documents: [toml::Table; 2],
     pub config_path: PathBuf,
     pub path: PathBuf,
 }
 
 impl Snapshot {
+    pub fn user_config(&self) -> &str {
+        self.config[0].config.as_deref().unwrap_or_default()
+    }
+
+    pub fn checked_auth(&self) -> Result<crate::codex_auth::CodexAuth, String> {
+        let content = self.content.as_deref().ok_or("chatgptLoginRequired")?;
+        let auth = crate::codex_auth::parse_codex_auth(content)?;
+        check_login(self, !auth.is_chatgpt)?;
+        if auth.is_chatgpt {
+            check_workspace(self, auth.account_id.as_deref().unwrap_or_default())?;
+        }
+        Ok(auth)
+    }
+
     pub fn context(&self) -> String {
         storage::fingerprint(
             serde_json::json!([
@@ -26,7 +43,6 @@ impl Snapshot {
                 self.path,
                 self.config,
                 self.config_path,
-                self.user_config,
                 self.content
             ])
             .to_string()
@@ -42,57 +58,64 @@ pub(crate) fn check_backend(environment: &CodexEnvironment) -> Result<(), String
     if matches!(environment.runtime, CodexRuntime::Wsl { .. }) {
         snapshot(environment).map(|_| ())
     } else {
-        read_config(environment).map(|_| ())
+        validate_layers(&read_config(environment)?.0).map(|_| ())
     }
 }
 
-fn read_config(environment: &CodexEnvironment) -> Result<String, String> {
-    // Managed/requirement layers cannot safely be inferred from auth.json.
-    check_managed_preferences()?;
-    let system = system_directory()?;
-    let paths = [
-        environment.home.join("config.toml"),
-        system.join("config.toml"),
-    ];
-    for path in [
-        environment.home.join("managed_config.toml"),
-        environment.home.join("requirements.toml"),
-        system.join("managed_config.toml"),
-        system.join("requirements.toml"),
-    ] {
-        if path.try_exists().map_err(|_| "accountBackendUnsupported")? {
-            return Err("accountBackendUnsupported".into());
+fn present(path: &Path) -> Result<bool, String> {
+    match fs::symlink_metadata(path) {
+        Ok(_) => Ok(true),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(_) => Err("accountConfigUnreadable".into()),
+    }
+}
+
+fn read_layer(directory: PathBuf) -> Result<ConfigLayer, String> {
+    let read = |name: &str| {
+        let path = directory.join(name);
+        if !present(&path)? {
+            return Ok(None);
         }
-    }
-    let mut config = String::new();
-    for path in paths {
-        let text = match fs::read_to_string(&path) {
-            Ok(text) => text,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
-            Err(_) => return Err("accountBackendUnsupported".into()),
-        };
-        validate_config(&text)?;
-        config.push_str(&format!("{}:{text}\n", path.display()));
-    }
-    Ok(config)
+        fs::read_to_string(path)
+            .map(Some)
+            .map_err(|_| "accountConfigUnreadable".to_owned())
+    };
+    Ok(ConfigLayer {
+        managed: present(&directory.join("managed_config.toml"))?,
+        config: read("config.toml")?,
+        requirements: read("requirements.toml")?,
+        directory,
+    })
 }
 
-#[cfg(not(windows))]
+fn read_config(environment: &CodexEnvironment) -> Result<([ConfigLayer; 2], PathBuf), String> {
+    #[cfg(test)]
+    let system = environment.home.join("test-system");
+    #[cfg(not(test))]
+    let system = system_directory()?;
+    let path = environment.home.join("config.toml");
+    let config_path = if present(&path)? {
+        fs::canonicalize(path).map_err(|_| "accountConfigUnreadable")?
+    } else {
+        path
+    };
+    let config = [read_layer(environment.home.clone())?, read_layer(system)?];
+    Ok((config, config_path))
+}
+
+#[cfg(all(not(test), not(windows)))]
 fn system_directory() -> Result<PathBuf, String> {
+    #[cfg(target_os = "macos")]
+    check_managed_preferences()?;
     Ok(PathBuf::from("/etc/codex"))
 }
 
-#[cfg(windows)]
+#[cfg(all(not(test), windows))]
 fn system_directory() -> Result<PathBuf, String> {
     super::windows::system_directory()
 }
 
-#[cfg(not(target_os = "macos"))]
-fn check_managed_preferences() -> Result<(), String> {
-    Ok(())
-}
-
-#[cfg(target_os = "macos")]
+#[cfg(all(not(test), target_os = "macos"))]
 fn check_managed_preferences() -> Result<(), String> {
     use std::ffi::c_void;
     #[link(name = "CoreFoundation", kind = "framework")]
@@ -109,7 +132,7 @@ fn check_managed_preferences() -> Result<(), String> {
         let application =
             CFStringCreateWithCString(std::ptr::null(), c"com.openai.codex".as_ptr(), 0x08000100);
         if application.is_null() {
-            return Err("accountBackendUnsupported".into());
+            return Err("accountManagedUnsupported".into());
         }
         let mut unsupported = false;
         for key in [c"config_toml_base64", c"requirements_toml_base64"] {
@@ -123,81 +146,40 @@ fn check_managed_preferences() -> Result<(), String> {
         }
         CFRelease(application);
         if unsupported {
-            return Err("accountBackendUnsupported".into());
+            return Err("accountManagedUnsupported".into());
         }
     }
     Ok(())
 }
 
-pub(super) fn validate_config(text: &str) -> Result<(), String> {
-    let config: toml::Value = toml::from_str(text).map_err(|_| "accountBackendUnsupported")?;
-    fn check(value: &toml::Value, root: bool) -> bool {
-        let Some(table) = value.as_table() else {
-            return true;
-        };
-        table.iter().all(|(key, value)| match key.as_str() {
-            "cli_auth_credentials_store" => root && value.as_str() == Some("file"),
-            "forced_login_method" => root && matches!(value.as_str(), Some("chatgpt" | "api")),
-            // Workspace allowlists are checked against the target separately.
-            "forced_chatgpt_workspace_id" => {
-                root && (value.is_str()
-                    || value
-                        .as_array()
-                        .is_some_and(|v| v.iter().all(toml::Value::is_str)))
-            }
-            "profile" | "auth_mode" | "chatgpt_base_url" => false,
-            _ => check(value, false),
-        })
-    }
-    if !check(&config, true) {
-        return Err("accountBackendUnsupported".into());
-    }
-    Ok(())
-}
-
-pub(super) fn config_documents(snapshot: &Snapshot) -> Result<Vec<String>, String> {
-    let documents: Vec<String> = if matches!(snapshot.environment.runtime, CodexRuntime::Wsl { .. })
-    {
-        serde_json::from_str(&snapshot.config).map_err(|_| "accountBackendUnsupported")?
-    } else {
-        let paths = [
-            snapshot.environment.home.join("config.toml"),
-            system_directory()?.join("config.toml"),
-        ];
-        paths
-            .into_iter()
-            .map(|p| fs::read_to_string(p).unwrap_or_default())
-            .collect()
-    };
-    Ok(documents)
+fn validate_layers(config: &[ConfigLayer; 2]) -> Result<[toml::Table; 2], String> {
+    Ok([config[0].validate()?, config[1].validate()?])
 }
 
 pub(super) fn check_login(snapshot: &Snapshot, api_key: bool) -> Result<(), String> {
-    for document in config_documents(snapshot)? {
-        let config: toml::Value =
-            toml::from_str(&document).map_err(|_| "accountBackendUnsupported")?;
+    for config in &snapshot.documents {
         if config
             .get("forced_login_method")
             .and_then(toml::Value::as_str)
             .is_some_and(|method| method != if api_key { "api" } else { "chatgpt" })
-            || api_key && config.get("forced_chatgpt_workspace_id").is_some()
         {
-            return Err("accountBackendUnsupported".into());
+            return Err("accountLoginRestricted".into());
+        }
+        if api_key && config.contains_key("forced_chatgpt_workspace_id") {
+            return Err("accountWorkspaceRestricted".into());
         }
     }
     Ok(())
 }
 
 pub(super) fn check_workspace(snapshot: &Snapshot, account: &str) -> Result<(), String> {
-    for document in config_documents(snapshot)? {
-        let config: toml::Value =
-            toml::from_str(&document).map_err(|_| "accountBackendUnsupported")?;
+    for config in &snapshot.documents {
         if let Some(allowed) = config.get("forced_chatgpt_workspace_id") {
             let matches = allowed.as_str() == Some(account)
                 || allowed
                     .as_array()
                     .is_some_and(|v| v.iter().any(|v| v.as_str() == Some(account)));
-            if !matches {
+            if account.is_empty() || !matches {
                 return Err("accountWorkspaceRestricted".into());
             }
         }
@@ -212,60 +194,47 @@ pub(crate) fn snapshot(environment: &CodexEnvironment) -> Result<Snapshot, Strin
             distribution,
             serde_json::json!({"operation":"read"}),
         )?;
-        let config = response["config"]
-            .as_str()
-            .ok_or("accountBackendUnsupported")?
-            .to_owned();
-        for doc in
-            serde_json::from_str::<Vec<String>>(&config).map_err(|_| "accountBackendUnsupported")?
-        {
-            validate_config(&doc)?;
-        }
-        return Ok(Snapshot {
-            environment: environment.clone(),
-            content: response["content"].as_str().map(str::to_owned),
-            user_config: response["userConfig"]
-                .as_str()
-                .ok_or("accountBackendUnsupported")?
-                .to_owned(),
-            config_path: PathBuf::from(
-                response["configPath"]
-                    .as_str()
-                    .ok_or("accountBackendUnsupported")?,
-            ),
-            config,
-            path: PathBuf::from(
-                response["path"]
-                    .as_str()
-                    .ok_or("accountBackendUnsupported")?,
-            ),
-        });
+        return wsl_snapshot(environment, response);
     }
-    let config = read_config(environment)?;
+    let (config, config_path) = read_config(environment)?;
+    let documents = validate_layers(&config)?;
     let path = storage::auth_path(&environment.home)?;
     let content = match fs::read_to_string(&path) {
         Ok(s) => Some(s),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
         Err(_) => return Err("codexAuthUnreadable".into()),
     };
-    let config_path = environment.home.join("config.toml");
-    let config_path = if fs::symlink_metadata(&config_path).is_ok() {
-        fs::canonicalize(&config_path).map_err(|_| "accountAuthConflict")?
-    } else {
-        config_path
-    };
-    let user_config = match fs::read_to_string(&config_path) {
-        Ok(s) => s,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
-        Err(_) => return Err("accountBackendUnsupported".into()),
-    };
     Ok(Snapshot {
-        user_config,
         config_path,
         environment: environment.clone(),
         content,
         config,
+        documents,
         path,
+    })
+}
+
+pub(super) fn wsl_snapshot(
+    environment: &CodexEnvironment,
+    response: Value,
+) -> Result<Snapshot, String> {
+    #[derive(serde::Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Response {
+        config: [ConfigLayer; 2],
+        config_path: PathBuf,
+        path: PathBuf,
+        content: Option<String>,
+    }
+    let response: Response =
+        serde_json::from_value(response).map_err(|_| "accountConfigUnreadable")?;
+    Ok(Snapshot {
+        environment: environment.clone(),
+        documents: validate_layers(&response.config)?,
+        config: response.config,
+        config_path: response.config_path,
+        path: response.path,
+        content: response.content,
     })
 }
 
@@ -326,6 +295,7 @@ fn wsl_request(
     };
     let home = wsl_home(environment)?;
     request["home"] = home.into();
+    request["system"] = "/etc/codex".into();
     let mut child = crate::background_process::command("wsl.exe")
         .args([
             "-d",

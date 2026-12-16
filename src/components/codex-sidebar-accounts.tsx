@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent } from "react";
-import { CodexSidebarLimits, type CodexSidebarLimitsProps } from "@/components/codex-limits-card";
+import { CodexSidebarLimits, isAccountConfigError, type CodexSidebarLimitsProps } from "@/components/codex-limits-card";
 import { accountVersionKey, type CodexAccounts } from "@/hooks/use-codex-accounts";
 import { getAccountQuota, type CodexAccount, type getCurrentCodexQuota } from "@/lib/codex-accounts";
 
@@ -37,7 +37,9 @@ export function CodexSidebarAccounts({ accounts, selectedId, onSelect, currentQu
   const isCurrentQuota = !saved || page?.current;
   const { status, limits } = isCurrentQuota ? currentQuota : getAccountQuota(saved);
   const failure = saved && refreshError(saved);
-  const needsQuota = !!saved && !page?.current && !failure && (!status || status.credentialVersion < saved.credentialVersion);
+  // A blocked snapshot cannot identify the current account, even if its quota is cached.
+  const configError = list?.switchError && isAccountConfigError(list.switchError) ? list.switchError : null;
+  const needsQuota = !configError && !!saved && !page?.current && !failure && (!status || status.credentialVersion < saved.credentialVersion);
   const versionKey = saved && accountVersionKey(saved);
   const fetchMissing = useEffectEvent(() => { if (saved && needsQuota) void refresh(saved, true); });
   useEffect(() => { fetchMissing(); }, [needsQuota, versionKey]);
@@ -54,7 +56,7 @@ export function CodexSidebarAccounts({ accounts, selectedId, onSelect, currentQu
       {...live}
       account={account}
       limits={limits}
-      error={currentQuota.newerLive ? live.error : error || (currentQuota.showLive || !status ? live.error : null)}
+      error={configError || (currentQuota.newerLive ? live.error : error || (currentQuota.showLive || !status ? live.error : null))}
       isLimitsRefreshing={live.isLimitsRefreshing || !!versionKey && refreshing.has(versionKey)}
     />;
   }
@@ -63,8 +65,8 @@ export function CodexSidebarAccounts({ accounts, selectedId, onSelect, currentQu
     compact={live.compact}
     account={account}
     limits={limits}
-    error={error}
-    isLimitsRefreshing={!!versionKey && (refreshing.has(versionKey) || needsQuota && !listError)}
-    onRefreshLimits={() => void refresh(saved)}
+    error={configError || error}
+    isLimitsRefreshing={configError ? live.isLimitsRefreshing : !!versionKey && (refreshing.has(versionKey) || needsQuota && !listError)}
+    onRefreshLimits={configError ? live.onRefreshLimits : () => void refresh(saved)}
   />;
 }

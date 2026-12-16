@@ -58,7 +58,17 @@ function isOAuthLoginError(err: string | null): boolean {
   );
 }
 
+export function isAccountConfigError(code: string) {
+  return [
+    "accountBackendUnsupported", "accountKeyringUnsupported", "accountManagedUnsupported",
+    "accountRequirementsInvalid", "accountConfigInvalid", "accountConfigUnreadable",
+    "accountLoginRestricted", "accountWorkspaceRestricted", "accountAuthConflict",
+  ].includes(code);
+}
+
 function quotaErrorKey(error: string): string {
+  const code = error.split(":")[0];
+  if (isAccountConfigError(code)) return `accounts.errors.${code}`;
   if (error.includes("codexAuthUnreadable")) return "recovery.auth_unreadable";
   if (error.includes("codexAuthInvalid")) return "recovery.auth_invalid";
   if (error.includes("chatgptQuotaNotApplicable")) return "recovery.quota_not_applicable";
@@ -170,7 +180,7 @@ export function CodexSidebarLimits({ compact = false, account, limits, error, is
         />
       ) : null}
       {error && !limits ? (
-        compact ? <p className="break-words text-center text-xs text-warning-foreground" title={errorLabel ?? error}>{t("limits.unavailable")}</p> : !savedAccount && isOAuthLoginError(error) ? (
+        compact ? <p className="break-words text-center text-xs text-warning-foreground" title={errorLabel ?? t(quotaErrorKey(error))}>{t("limits.unavailable")}</p> : !savedAccount && isOAuthLoginError(error) ? (
           <div className="rounded-xl border border-warning/20 bg-warning/5 p-3 text-sm">
             <div className="space-y-2">
               <div className="flex items-center gap-2 text-warning-foreground font-semibold">

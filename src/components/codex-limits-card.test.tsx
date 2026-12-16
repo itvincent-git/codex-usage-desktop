@@ -314,6 +314,13 @@ describe("CodexLimitsCard component", () => {
   });
 
   it.each([
+    ["accountKeyringUnsupported", /system keyring/],
+    ["accountManagedUnsupported", /Codex administrator settings/],
+    ["accountRequirementsInvalid", /Could not parse requirements.toml/],
+    ["accountConfigInvalid", /Could not parse config.toml/],
+    ["accountConfigUnreadable", /Check file permissions/],
+    ["accountLoginRestricted", /does not allow this sign-in method/],
+    ["accountWorkspaceRestricted", /workspace restrictions/],
     ["codexAuthUnreadable", /Check access to auth.json/],
     ["codexAuthInvalid", /Sign in to Codex again/],
     ["chatgptQuotaNotApplicable", /These credentials use an API key/],

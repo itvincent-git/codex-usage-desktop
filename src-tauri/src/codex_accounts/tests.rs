@@ -141,6 +141,203 @@ fn native_commit_detects_external_changes_and_preserves_configuration() {
     assert!(native::commit(&current, "{}").is_err());
 }
 
+const MODEL_REQUIREMENTS: &str =
+    "[models.new_thread]\nmodel = 'gpt-5.4'\nmodel_reasoning_effort = 'high'\n";
+
+#[test]
+fn model_defaults_allow_quota_credentials_and_requirements_changes_block_writes() {
+    let f = Fixture::new();
+    let auth = credentials("a", "a", 1);
+    f.live(&auth);
+    let path = f.environment.home.join("requirements.toml");
+    let before = native::snapshot(&f.environment).unwrap();
+    fs::write(&path, MODEL_REQUIREMENTS).unwrap();
+    let current = native::snapshot(&f.environment).unwrap();
+    assert_eq!(
+        snapshot_chatgpt_identity(&current)
+            .unwrap()
+            .unwrap()
+            .workspace_id,
+        "a"
+    );
+    assert_ne!(current.context(), before.context());
+    fs::write(&path, "# changed").unwrap();
+    assert_eq!(
+        native::commit(&current, "{}").unwrap_err(),
+        "accountAuthConflict"
+    );
+    assert_eq!(
+        fs::read_to_string(f.environment.home.join("auth.json")).unwrap(),
+        auth.to_string()
+    );
+}
+
+#[test]
+fn requirements_allow_only_known_fields_and_shapes_in_both_directories() {
+    let f = Fixture::new();
+    let system = f.environment.home.join("test-system");
+    fs::create_dir(&system).unwrap();
+    fs::write(system.join("requirements.toml"), MODEL_REQUIREMENTS).unwrap();
+    let path = f.environment.home.join("requirements.toml");
+    let absent = native::snapshot(&f.environment).unwrap();
+    for text in [
+        "", "# comment", "cli_auth_credentials_store='file'",
+        "model='gpt-5.4'\nmodel_reasoning_effort='high'",
+        "allowed_approval_policies=['on-request','never']\nallowed_sandbox_modes=['workspace-write']",
+        "[features]\nhooks=true\nunified_exec=false\npets=false",
+    ] {
+        fs::write(&path, text).unwrap();
+        let snapshot = native::snapshot(&f.environment).unwrap();
+        assert_ne!(snapshot.context(), absent.context());
+    }
+    for text in [
+        "gateway='private'",
+        "config_server='private'",
+        "chatgpt_base_url='private'",
+        "model_provider='private'",
+        "[model_providers.custom]",
+        "allowed_model_providers=['a']",
+        "authentication_provider='enterprise'",
+        "allowed_login_methods=['chatgpt']",
+        "allowed_chatgpt_workspaces=['shared']",
+        "cli_auth_credentials_store='auto'",
+        "[models.new_thread]\nmodel='ok'\ngateway='private'",
+        "[models.other]\nmodel='other'",
+        "[models.new_thread]\nmodel={ auth_mode='api' }",
+        "[features]\nhooks='true'",
+        "[features]\nauthentication_provider=true",
+        "allowed_sandbox_modes=[{gateway='private'}]",
+        "allowed_approval_policies='never'",
+    ] {
+        fs::write(&path, text).unwrap();
+        assert_eq!(
+            native::snapshot(&f.environment).err().as_deref(),
+            Some("accountManagedUnsupported"),
+            "{text}"
+        );
+    }
+    fs::write(&path, "cli_auth_credentials_store='file'").unwrap();
+    let system_file = system.join("requirements.toml");
+    fs::write(&system_file, "cli_auth_credentials_store='keyring'").unwrap();
+    assert_eq!(
+        native::snapshot(&f.environment).err().as_deref(),
+        Some("accountKeyringUnsupported")
+    );
+    fs::write(&system_file, "broken = [").unwrap();
+    assert_eq!(
+        native::snapshot(&f.environment).err().as_deref(),
+        Some("accountRequirementsInvalid")
+    );
+    fs::remove_file(&system_file).unwrap();
+    fs::create_dir(&system_file).unwrap();
+    assert_eq!(
+        native::snapshot(&f.environment).err().as_deref(),
+        Some("accountConfigUnreadable")
+    );
+    fs::remove_dir(&system_file).unwrap();
+    fs::write(system.join("managed_config.toml"), "").unwrap();
+    assert_eq!(
+        native::snapshot(&f.environment).err().as_deref(),
+        Some("accountManagedUnsupported")
+    );
+}
+
+#[test]
+fn snapshot_keeps_both_config_restrictions_and_rejects_changed_files_before_writing() {
+    let f = Fixture::new();
+    let system = f.environment.home.join("test-system");
+    fs::create_dir(&system).unwrap();
+    let path = f.environment.home.join("config.toml");
+    let config = "forced_chatgpt_workspace_id=['a','b']";
+    fs::write(&path, config).unwrap();
+    fs::write(
+        system.join("config.toml"),
+        "forced_chatgpt_workspace_id=['b','c']",
+    )
+    .unwrap();
+    let snapshot = native::snapshot(&f.environment).unwrap();
+    fs::write(&path, "broken = [").unwrap();
+    native::check_workspace(&snapshot, "b").unwrap();
+    for workspace in ["a", "c"] {
+        assert_eq!(
+            native::check_workspace(&snapshot, workspace).unwrap_err(),
+            "accountWorkspaceRestricted"
+        );
+    }
+    assert_eq!(
+        native::snapshot(&f.environment).err().as_deref(),
+        Some("accountConfigInvalid")
+    );
+    fs::write(&path, config).unwrap();
+    fs::write(system.join("requirements.toml"), "").unwrap();
+    assert_eq!(
+        native::commit_with_config(&snapshot, "{}", Some("")).unwrap_err(),
+        "accountAuthConflict"
+    );
+    assert!(!f.environment.home.join("auth.json").exists());
+    assert_eq!(fs::read_to_string(path).unwrap(), config);
+}
+
+#[test]
+fn restricted_accounts_cannot_query_import_or_switch_and_leave_files_intact() {
+    let _guard = ENVIRONMENT_TEST.lock().unwrap();
+    let previous = selected_codex_environment();
+    let f = Fixture::new();
+    crate::codex_environment::select_codex_home(Some(f.environment.home.clone()));
+    let auth = credentials("a", "shared", 1);
+    f.live(&auth);
+    let id = f
+        .service
+        .upsert(&credentials("b", "shared", 1).to_string(), None)
+        .unwrap();
+    let path = f.environment.home.join("config.toml");
+    for (text, error) in [
+        ("forced_login_method='api'", "accountLoginRestricted"),
+        (
+            "forced_chatgpt_workspace_id='other'",
+            "accountWorkspaceRestricted",
+        ),
+    ] {
+        fs::write(&path, text).unwrap();
+        let snapshot = native::snapshot(&f.environment).unwrap();
+        assert_eq!(
+            codex_limits::fetch_codex_limits(None).err().as_deref(),
+            Some(error)
+        );
+        assert_eq!(f.service.import_current().unwrap_err(), error);
+        assert_eq!(
+            f.service.switch(&id, &snapshot.context()).err().as_deref(),
+            Some(error)
+        );
+        assert_eq!(fs::read_to_string(&path).unwrap(), text);
+        assert_eq!(
+            fs::read_to_string(f.environment.home.join("auth.json")).unwrap(),
+            auth.to_string()
+        );
+    }
+    fs::write(&path, "forced_login_method='chatgpt'").unwrap();
+    let key = f.service.add_api_key("test", "private-key", "").unwrap();
+    let context = native::snapshot(&f.environment).unwrap().context();
+    assert_eq!(
+        f.service.switch(&key, &context).err().as_deref(),
+        Some("accountLoginRestricted")
+    );
+    assert_eq!(
+        fs::read_to_string(&path).unwrap(),
+        "forced_login_method='chatgpt'"
+    );
+    assert_eq!(
+        fs::read_to_string(f.environment.home.join("auth.json")).unwrap(),
+        auth.to_string()
+    );
+    fs::write(&path, "cli_auth_credentials_store='keyring'").unwrap();
+    let blocked = f
+        .service
+        .valid_account_with(&id, true, |_| panic!("unexpected credential refresh"));
+    crate::codex_environment::select_codex_home(Some(previous.home));
+    assert_eq!(blocked.err().as_deref(), Some("accountKeyringUnsupported"));
+}
+
 #[test]
 fn unsupported_backends_and_restrictions_fail_closed() {
     for config in [
@@ -152,9 +349,9 @@ fn unsupported_backends_and_restrictions_fail_closed() {
         "profile='work'",
         "this is not toml",
     ] {
-        assert!(native::validate_config(config).is_err(), "{config}");
+        assert!(policy::validate_config(config).is_err(), "{config}");
     }
-    native::validate_config("cli_auth_credentials_store='file'\nforced_login_method='chatgpt'\n")
+    policy::validate_config("cli_auth_credentials_store='file'\nforced_login_method='chatgpt'\n")
         .unwrap();
     let f = Fixture::new();
     fs::write(
@@ -179,6 +376,11 @@ fn switch_roundtrip_keeps_complete_credentials_and_model_config() {
     let previous = selected_codex_environment();
     let f = Fixture::new();
     crate::codex_environment::select_codex_home(Some(f.environment.home.clone()));
+    fs::write(
+        f.environment.home.join("requirements.toml"),
+        MODEL_REQUIREMENTS,
+    )
+    .unwrap();
     let a = credentials("a", "shared", 1);
     let b = credentials("b", "shared", 1);
     f.live(&a);
@@ -237,7 +439,8 @@ fn distribution_helper_preserves_external_writes_and_matches_native_lock_files()
         io::Write,
         process::{Command, Stdio},
     };
-    fn invoke(request: Value) -> (bool, Value) {
+    fn invoke(mut request: Value) -> (bool, Value) {
+        request["system"] = format!("{}/test-system", request["home"].as_str().unwrap()).into();
         let mut child = Command::new("python3")
             .args(["-c", include_str!("wsl_auth.py")])
             .stdin(Stdio::piped())
@@ -264,10 +467,47 @@ fn distribution_helper_preserves_external_writes_and_matches_native_lock_files()
     }
     let f = Fixture::new();
     f.live(&credentials("a", "a", 1));
-    let (ok, snapshot) = invoke(json!({"operation":"read", "home":f.environment.home}));
+    fs::write(
+        f.environment.home.join("config.toml"),
+        "forced_login_method='chatgpt'",
+    )
+    .unwrap();
+    let read = json!({"operation":"read", "home":f.environment.home});
+    let system = f.environment.home.join("test-system");
+    fs::create_dir(&system).unwrap();
+    let requirements = system.join("requirements.toml");
+    fs::create_dir(&requirements).unwrap();
+    let (ok, error) = invoke(read.clone());
+    assert!(!ok);
+    assert_eq!(error["error"], "accountConfigUnreadable");
+    fs::remove_dir(&requirements).unwrap();
+    for text in [
+        MODEL_REQUIREMENTS,
+        "gateway='private'",
+        "invalid = [",
+        "cli_auth_credentials_store='keyring'",
+    ] {
+        fs::write(&requirements, text).unwrap();
+        let (ok, response) = invoke(read.clone());
+        assert!(ok);
+        let wsl = native::wsl_snapshot(&f.environment, response);
+        let native = native::snapshot(&f.environment);
+        assert_eq!(wsl.map(|s| s.context()), native.map(|s| s.context()));
+    }
+    fs::write(&requirements, MODEL_REQUIREMENTS).unwrap();
+    let (ok, snapshot) = invoke(read);
     assert!(ok);
     let target = credentials("b", "b", 1).to_string();
     let request = json!({"operation":"commit","home":f.environment.home,"expected":snapshot["content"],"path":snapshot["path"],"config":snapshot["config"],"configPath":snapshot["configPath"],"target":target});
+    fs::write(&requirements, "# changed").unwrap();
+    let (ok, error) = invoke(request.clone());
+    assert!(!ok);
+    assert_eq!(error["error"], "accountAuthConflict");
+    assert_eq!(
+        fs::read_to_string(f.environment.home.join("auth.json")).unwrap(),
+        snapshot["content"]
+    );
+    fs::write(&requirements, MODEL_REQUIREMENTS).unwrap();
     let external = credentials("external", "external", 2).to_string();
     fs::write(f.environment.home.join("auth.json"), &external).unwrap();
     let (ok, error) = invoke(request);
@@ -1015,7 +1255,7 @@ fn api_recovery_checks_both_files_and_restores_backup_after_completed_commit() {
         let mut journal = pending(&snapshot, &target.to_string());
         let key = api_key::config_key(&snapshot);
         journal.config_key = Some(key.clone());
-        journal.original_config = Some(storage::fingerprint(snapshot.user_config.as_bytes()));
+        journal.original_config = Some(storage::fingerprint(snapshot.user_config().as_bytes()));
         journal.target_config = Some(storage::fingerprint(config.as_bytes()));
         journal.next_backup = backup;
         {
@@ -1041,13 +1281,9 @@ fn api_recovery_checks_both_files_and_restores_backup_after_completed_commit() {
 #[test]
 fn api_endpoint_uses_user_configuration_before_system_configuration() {
     let f = Fixture::new();
-    let mut snapshot = native::snapshot(&f.environment).unwrap();
-    // The WSL snapshot carries the same ordered user/system config documents.
-    snapshot.environment.runtime = CodexRuntime::Wsl {
-        distribution: "fixture".into(),
-    };
-    snapshot.content =
-        Some(json!({"auth_mode":"apikey","OPENAI_API_KEY":"private-key"}).to_string());
+    f.live(&json!({"auth_mode":"apikey","OPENAI_API_KEY":"private-key"}));
+    let directory = f.environment.home.join("test-system");
+    fs::create_dir(&directory).unwrap();
     let system = "openai_base_url='https://system.example.test/v1'";
     for (user, expected) in [
         ("", "https://system.example.test/v1"),
@@ -1056,7 +1292,9 @@ fn api_endpoint_uses_user_configuration_before_system_configuration() {
             "https://user.example.test/v1",
         ),
     ] {
-        snapshot.config = json!([user, system]).to_string();
+        fs::write(directory.join("config.toml"), system).unwrap();
+        fs::write(f.environment.home.join("config.toml"), user).unwrap();
+        let snapshot = native::snapshot(&f.environment).unwrap();
         let content = api_key::snapshot_content(&snapshot).unwrap().unwrap();
         assert_eq!(
             credential_identity(&content).unwrap().workspace_id,

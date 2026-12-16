@@ -153,9 +153,7 @@ struct WindowActivationSnapshot {
 impl WindowActivationSnapshot {
     fn fetch() -> Result<Self, String> {
         let snapshot = crate::codex_accounts::native::snapshot(&selected_codex_environment())?;
-        let auth = crate::codex_auth::parse_codex_auth(
-            snapshot.content.as_deref().ok_or("chatgptLoginRequired")?,
-        )?;
+        let auth = snapshot.checked_auth()?;
         let quota_observed_at = Utc::now();
         let limits = parse_oauth_limits(fetch_oauth_usage(&auth)?)?;
         Ok(Self {
@@ -215,9 +213,12 @@ pub fn fetch_codex_limits(
     if let Some(limits) = crate::codex_accounts::fetch_managed_current_limits(&snapshot, reuse_since)? {
         return Ok(apply_limits_debug(limits));
     }
-    crate::codex_accounts::refresh_managed_current()?;
-    let snapshot = crate::codex_accounts::native::snapshot(&selected_codex_environment())?;
-    let result = fetch_limits_for_snapshot(snapshot.clone());
+    let snapshot = if crate::codex_accounts::refresh_managed_current(&snapshot)? {
+        crate::codex_accounts::native::snapshot(&selected_codex_environment())?
+    } else {
+        snapshot
+    };
+    let result = fetch_limits_for_snapshot(&snapshot);
     if result.as_ref().err().is_some_and(|e| e == "accountUnauthorized")
         && crate::codex_accounts::refresh_current_after_unauthorized(&snapshot)? {
         return fetch_current_snapshot();
@@ -226,11 +227,11 @@ pub fn fetch_codex_limits(
 }
 
 fn fetch_current_snapshot() -> Result<CodexLimitsResponse, String> {
-    fetch_limits_for_snapshot(crate::codex_accounts::native::snapshot(&selected_codex_environment())?)
+    fetch_limits_for_snapshot(&crate::codex_accounts::native::snapshot(&selected_codex_environment())?)
 }
 
-fn fetch_limits_for_snapshot(snapshot: crate::codex_accounts::native::Snapshot) -> Result<CodexLimitsResponse, String> {
-    let auth = crate::codex_auth::parse_codex_auth(snapshot.content.as_deref().ok_or("chatgptLoginRequired")?)?;
+fn fetch_limits_for_snapshot(snapshot: &crate::codex_accounts::native::Snapshot) -> Result<CodexLimitsResponse, String> {
+    let auth = snapshot.checked_auth()?;
     let context = snapshot.context();
     fetch_codex_limits_single_flight_key(context.clone(), || {
         log::info!("Starting fetch_codex_limits...");
@@ -347,7 +348,8 @@ pub fn activate_codex_window(marker_path: &Path) -> Result<CodexWindowActivation
         });
     }
 
-    crate::codex_accounts::refresh_managed_current()?;
+    let snapshot = crate::codex_accounts::native::snapshot(&selected_codex_environment())?;
+    crate::codex_accounts::refresh_managed_current(&snapshot)?;
     let _auth_guard = crate::codex_accounts::native::AUTH_OPERATION.lock().unwrap();
     let _guard = WINDOW_ACTIVATION_LOCK
         .lock()

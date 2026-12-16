@@ -46,7 +46,7 @@ fn check_policy_key(root: HKEY, path: &str) -> Result<(), String> {
     if status == ERROR_FILE_NOT_FOUND {
         Ok(())
     } else {
-        Err("accountBackendUnsupported".into())
+        Err("accountManagedUnsupported".into())
     }
 }
 
@@ -56,7 +56,7 @@ fn program_data_directory() -> Result<PathBuf, String> {
     unsafe {
         let status = SHGetKnownFolderPath(&FOLDERID_ProgramData, 0, null_mut(), &mut path);
         let result = if status < 0 || path.is_null() || *path == 0 {
-            Err("accountBackendUnsupported".into())
+            Err("accountConfigUnreadable".into())
         } else {
             let mut length = 0;
             while *path.add(length) != 0 {
@@ -182,7 +182,7 @@ mod tests {
                 ERROR_SUCCESS
             );
         }
-        assert_eq!(existing.unwrap_err(), "accountBackendUnsupported");
+        assert_eq!(existing.unwrap_err(), "accountManagedUnsupported");
         assert!(check_policy_key(null_mut(), &path).is_err());
     }
 
