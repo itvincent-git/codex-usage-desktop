@@ -1,4 +1,8 @@
 {
+  "8.5.1": {
+    "zh": "### Bug Fixes\n\n- **accounts** allow quota checks and switching with Codex model defaults",
+    "en": "### Bug Fixes\n\n- **accounts** allow quota checks and switching with Codex model defaults"
+  },
   "8.5.0": {
     "zh": "### Features\n\n- **releases** Release notes group features, fixes, and performance improvements with formatted descriptions and installer links\n- **models** search providers and show official providers first\n\n### Bug Fixes\n\n- **releases** Releases now use your existing GitHub login to avoid anonymous API rate limits.",
     "en": "### Features\n\n- **releases** Release notes group features, fixes, and performance improvements with formatted descriptions and installer links\n- **models** search providers and show official providers first\n\n### Bug Fixes\n\n- **releases** Releases now use your existing GitHub login to avoid anonymous API rate limits."
