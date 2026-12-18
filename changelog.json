@@ -1,4 +1,8 @@
 {
+  "8.5.3": {
+    "zh": "### Bug Fixes\n\n- use Windows-safe custom export filenames\n\n### Performance\n\n- **ui** The date range menu opens faster across the dashboard, models, daily usage, and projects pages.",
+    "en": "### Bug Fixes\n\n- use Windows-safe custom export filenames\n\n### Performance\n\n- **ui** The date range menu opens faster across the dashboard, models, daily usage, and projects pages."
+  },
   "8.5.2": {
     "zh": "### Performance\n\n- **ui** The date range menu opens faster across the dashboard, models, daily usage, and projects pages.",
     "en": "### Performance\n\n- **ui** The date range menu opens faster across the dashboard, models, daily usage, and projects pages."
