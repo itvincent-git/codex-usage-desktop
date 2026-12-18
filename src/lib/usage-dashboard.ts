@@ -52,10 +52,15 @@ export function formatDuration(ms: number) {
   return `${(ms / 1000).toFixed(1)}s`;
 }
 
-export function getExportFileName(range: RangeKey, overview: OverviewResponse, format: ExportFormat) {
+export function getExportFileName(
+  range: RangeKey,
+  overview: Pick<OverviewResponse, "startDate" | "endDate">,
+  format: ExportFormat,
+) {
   const extension = format === "xlsx" ? "xlsx" : "md";
+  const rangeLabel = range.startsWith("custom:") ? "custom" : range;
 
-  return `codex-usage-${range}-${overview.startDate}_to_${overview.endDate}.${extension}`;
+  return `codex-usage-${rangeLabel}-${overview.startDate}_to_${overview.endDate}.${extension}`;
 }
 
 export function getExportDialogOptions(
