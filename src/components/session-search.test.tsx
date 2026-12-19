@@ -24,7 +24,7 @@ class SearchWorker {
 }
 
 const detail: SessionReplayDetail = {
-  path: "/tmp/search.jsonl", sessionId: "search", threadName: null, modifiedAtMs: 0, sizeBytes: 0, rawJsonl: "", agents: [], turns: [],
+  path: "/tmp/search.jsonl", sessionId: "search", threadName: null, modifiedAtMs: 0, sizeBytes: 0, agents: [], turns: [],
   summary: {
     startTime: null, endTime: null, durationMs: null, timeToFirstTokenMs: null, cwd: null, projects: [], models: [], cliVersion: null, git: {},
     inputTokens: 0, cachedInputTokens: 0, outputTokens: 0, reasoningOutputTokens: 0, totalTokens: 0, costUSD: 0,

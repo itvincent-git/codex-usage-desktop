@@ -6,12 +6,22 @@ export function accountVersionKey(account: CodexAccount) {
   return JSON.stringify([account.id, account.identity.userId, account.identity.workspaceId, account.credentialVersion]);
 }
 
+type LocalQuota = AccountList["localQuota"];
+
+function withLatestQuota(list: AccountList, quota: LocalQuota): AccountList {
+  const current = list.localQuota;
+  if (!quota?.scopeId || !current?.enabled || quota.scopeId !== current.scopeId
+    || (quota.revision ?? 0) <= (current.revision ?? 0)) return list;
+  return { ...list, localQuota: quota };
+}
+
 export function useCodexAccounts() {
   const [list, setList] = useState<AccountList | null>(null);
   const [listError, setListError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState<Set<string>>(new Set());
   const [refreshErrors, setRefreshErrors] = useState<Record<string, { message: string; updatedAt?: string }>>({});
   const generation = useRef(0);
+  const latestQuota = useRef<LocalQuota>(undefined);
   const inFlight = useRef(new Map<string, Promise<void>>());
 
   const reload = useCallback(async () => {
@@ -19,7 +29,9 @@ export function useCodexAccounts() {
     try {
       const result = await listCodexAccounts();
       if (request !== generation.current) return;
-      setList(result);
+      // A push can overtake an in-flight account read.
+      const next = withLatestQuota(result, latestQuota.current);
+      setList((previous) => withLatestQuota(next, previous?.localQuota));
       setListError(null);
     } catch (error) {
       if (request === generation.current) setListError(String(error));
@@ -31,12 +43,22 @@ export function useCodexAccounts() {
     const subscriptions = [
       listen("codex-accounts-changed", () => {
         if (!active) return;
+        latestQuota.current = undefined;
         setList((previous) => previous?.localQuota?.enabled ? { ...previous, localQuota: undefined } : previous);
         return reload();
       }),
-      ...["codex-account-statuses-updated", "codex-local-quota-updated"].map((event) =>
-        listen(event, () => { if (active) return reload(); }),
-      ),
+      listen("codex-account-statuses-updated", () => { if (active) return reload(); }),
+      listen<LocalQuota>("codex-local-quota-updated", ({ payload }) => {
+        if (!active) return;
+        if (!payload?.scopeId) {
+          latestQuota.current = undefined;
+          return reload();
+        }
+        if (latestQuota.current?.scopeId === payload.scopeId
+          && (latestQuota.current.revision ?? 0) >= (payload.revision ?? 0)) return;
+        latestQuota.current = payload;
+        setList((previous) => previous ? withLatestQuota(previous, payload) : previous);
+      }, { target: "main" }),
     ];
     void Promise.allSettled(subscriptions).then(() => { if (active) void reload(); });
     return () => {

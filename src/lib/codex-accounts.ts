@@ -19,6 +19,8 @@ export type AccountList = {
   loginTask?: LoginTask | null; currentIdentity: AccountIdentity | null; switchError: string | null; recoveryConflict: boolean;
   localQuota?: {
     enabled: boolean;
+    scopeId?: string | null;
+    revision?: number;
     session: QuotaObservation | null;
     weekly: QuotaObservation | null;
   };

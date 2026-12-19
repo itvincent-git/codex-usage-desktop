@@ -10,7 +10,7 @@ import { flushSync } from "react-dom";
 import { AlertTriangle, ArrowDownToLine, ArrowUpToLine, Bot, Check, ChevronDown, ChevronRight, Clipboard, Clock3, CodeXml, Coins, Database, FileDiff, FileJson, FolderOpen, GitBranch, Info, List, Loader2, RefreshCcw, MessageSquare, Search, Terminal, Wrench } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
-import { fetchSessionDetail, rescanSession, revealInFileManager, type ScanResponse, type SessionDetailRow, type SessionReplayDetail } from "@/lib/api";
+import { fetchSessionDetail, fetchSessionRaw, rescanSession, revealInFileManager, type ScanResponse, type SessionDetailRow, type SessionReplayDetail } from "@/lib/api";
 import { formatCurrency, formatNumber, formatPercent } from "@/lib/formatters";
 import { projectLabel, sessionProjectReferences } from "@/lib/project-reference";
 import { SessionQuotaUsageView } from "./session-quota-usage";
@@ -25,6 +25,7 @@ type SessionDetailModalProps = {
   session: SessionDetailRow;
   sessions?: SessionDetailRow[];
   isActive?: boolean;
+  retainReplay?: boolean;
   showSessionCredits?: boolean;
   onClose: () => void;
   onScanComplete?: (session: SessionDetailRow, previousPath: string, scan: ScanResponse) => Promise<void>;
@@ -167,10 +168,30 @@ function TokenMetadata({ usage }: { usage: DisplayTokenUsageItem }) {
   );
 }
 
-function RawJsonlDisclosure({ rawJsonl, actions }: { rawJsonl: string[]; actions?: ReactNode }) {
+type RawRecords = string[] | { path: string; lines: number[] };
+
+function RawRecordText({ records }: { records: RawRecords }) {
+  const { t } = useTranslation();
+  const [text, setText] = useState<string | null>(null);
+  const path = Array.isArray(records) ? null : records.path;
+  const numbers = Array.isArray(records) ? "" : records.lines.join(",");
+  useEffect(() => {
+    if (!path) return;
+    let active = true;
+    setText(null);
+    void fetchSessionRaw(path, numbers.split(",").map(Number)).then(
+      (value) => { if (active) setText(value); },
+      (error) => { if (active) setText(String(error)); },
+    );
+    return () => { active = false; };
+  }, [path, numbers]);
+  return Array.isArray(records) ? records.join("\n") : text ?? t("sessions.detail.loading_replay");
+}
+
+function RawJsonlDisclosure({ rawJsonl, actions }: { rawJsonl: RawRecords; actions?: ReactNode }) {
   const { t } = useTranslation();
   const [isRawVisible, setIsRawVisible] = useState(false);
-  const hasRawJsonl = rawJsonl.length > 0;
+  const hasRawJsonl = (Array.isArray(rawJsonl) ? rawJsonl : rawJsonl.lines).length > 0;
 
   if (!hasRawJsonl && !actions) return null;
 
@@ -190,7 +211,7 @@ function RawJsonlDisclosure({ rawJsonl, actions }: { rawJsonl: string[]; actions
       </div>
       {hasRawJsonl && isRawVisible ? (
         <pre className="max-h-80 overflow-auto rounded-lg border border-border/60 bg-surface p-3 whitespace-pre-wrap break-words font-mono text-xs leading-relaxed text-foreground">
-          {rawJsonl.join("\n")}
+          <RawRecordText records={rawJsonl} />
         </pre>
       ) : null}
     </div>
@@ -427,7 +448,7 @@ function TextBlock({
   );
 }
 
-function MessageItem({ item, tokenUsage, rawJsonl }: { item: Extract<ReplayItem, { kind: "message" }>; tokenUsage?: TokenUsageItem; rawJsonl: string[] }) {
+function MessageItem({ item, tokenUsage, rawJsonl }: { item: Extract<ReplayItem, { kind: "message" }>; tokenUsage?: TokenUsageItem; rawJsonl: RawRecords }) {
   const { t } = useTranslation();
   const isConversation = item.role === "user" || item.role === "assistant";
   const [isExpanded, setIsExpanded] = useSessionSearchExpansion(isConversation);
@@ -695,7 +716,7 @@ function NestedActivityItem({ activity }: { activity: NestedActivity }) {
   </div>;
 }
 
-function UserInputItem({ item, questions, tokenUsage, rawJsonl }: { item: Extract<ReplayItem, { kind: "toolCall" }>; questions: UserInputQuestion[]; tokenUsage?: TokenUsageItem; rawJsonl: string[] }) {
+function UserInputItem({ item, questions, tokenUsage, rawJsonl }: { item: Extract<ReplayItem, { kind: "toolCall" }>; questions: UserInputQuestion[]; tokenUsage?: TokenUsageItem; rawJsonl: RawRecords }) {
   const { t } = useTranslation();
   const [showSource, setShowSource] = useState(false);
   const answers = parseUserInputAnswers(item.output);
@@ -776,7 +797,7 @@ function WebSearchItem({
   queries: string[];
   structuredResults: WebSearchResult[] | null;
   tokenUsage?: TokenUsageItem;
-  rawJsonl: string[];
+  rawJsonl: RawRecords;
 }) {
   const { t } = useTranslation();
   const [isExpanded, setIsExpanded] = useSessionSearchExpansion();
@@ -841,7 +862,7 @@ function WebSearchItem({
   );
 }
 
-function BackgroundTerminalItem({ input, output, result, tokenUsage, rawJsonl }: { input: string; output: string | null; result?: ExecOutput | null; tokenUsage?: TokenUsageItem; rawJsonl: string[] }) {
+function BackgroundTerminalItem({ input, output, result, tokenUsage, rawJsonl }: { input: string; output: string | null; result?: ExecOutput | null; tokenUsage?: TokenUsageItem; rawJsonl: RawRecords }) {
   const { t } = useTranslation();
   const [isExpanded, setIsExpanded] = useSessionSearchExpansion();
   const waitedOnly = input.length === 0;
@@ -877,7 +898,7 @@ function BackgroundTerminalItem({ input, output, result, tokenUsage, rawJsonl }:
   );
 }
 
-function SleepItem({ activity, tokenUsage, rawJsonl }: { activity: ToolActivity; tokenUsage?: TokenUsageItem; rawJsonl: string[] }) {
+function SleepItem({ activity, tokenUsage, rawJsonl }: { activity: ToolActivity; tokenUsage?: TokenUsageItem; rawJsonl: RawRecords }) {
   const { t } = useTranslation();
   const [expanded, setExpanded] = useSessionSearchExpansion();
   const sleep = activity.sleep!;
@@ -917,7 +938,7 @@ function SleepItem({ activity, tokenUsage, rawJsonl }: { activity: ToolActivity;
   );
 }
 
-function ToolCallItem({ item, activity, tokenUsage, rawJsonl }: { activity: ToolActivity; item: Extract<ReplayItem, { kind: "toolCall" }>; tokenUsage?: TokenUsageItem; rawJsonl: string[] }) {
+function ToolCallItem({ item, activity, tokenUsage, rawJsonl }: { activity: ToolActivity; item: Extract<ReplayItem, { kind: "toolCall" }>; tokenUsage?: TokenUsageItem; rawJsonl: RawRecords }) {
   const { t } = useTranslation();
   const [isExpanded, setIsExpanded] = useSessionSearchExpansion();
   const { outerToolName, backgroundTerminalInput, userInputQuestions, webSearchQueries, webOpenReferences, webSearchResults, nestedActivities, unpairedOutputs, unparsedOutputText, retainedArguments, execArguments, argumentEntries, contentBlocks, argumentsText, displayToolName, outputText, stderrText } = activity;
@@ -1120,7 +1141,7 @@ function ToolCallItem({ item, activity, tokenUsage, rawJsonl }: { activity: Tool
   );
 }
 
-function PatchItem({ item, tokenUsage, rawJsonl }: { item: Extract<ReplayItem, { kind: "patch" }>; tokenUsage?: TokenUsageItem; rawJsonl: string[] }) {
+function PatchItem({ item, tokenUsage, rawJsonl }: { item: Extract<ReplayItem, { kind: "patch" }>; tokenUsage?: TokenUsageItem; rawJsonl: RawRecords }) {
   const { t } = useTranslation();
   const [isExpanded, setIsExpanded] = useSessionSearchExpansion();
   const isError = item.isError || item.success === false;
@@ -1148,7 +1169,7 @@ function PatchItem({ item, tokenUsage, rawJsonl }: { item: Extract<ReplayItem, {
   );
 }
 
-function ReasoningItem({ item, tokenUsage, rawJsonl }: { item: Extract<ReplayItem, { kind: "reasoning" }>; tokenUsage?: TokenUsageItem; rawJsonl: string[] }) {
+function ReasoningItem({ item, tokenUsage, rawJsonl }: { item: Extract<ReplayItem, { kind: "reasoning" }>; tokenUsage?: TokenUsageItem; rawJsonl: RawRecords }) {
   const { t } = useTranslation();
   const [showSource, setShowSource] = useState(false);
 
@@ -1164,10 +1185,11 @@ function ReasoningItem({ item, tokenUsage, rawJsonl }: { item: Extract<ReplayIte
   );
 }
 
-function TimelineItem({ item, activity, tokenUsage, rawJsonlLines }: TimelineEntry & { rawJsonlLines: string[] }) {
+function TimelineItem({ item, activity, tokenUsage, rawJsonlLines }: TimelineEntry & { rawJsonlLines: string[] | string }) {
   const { t } = useTranslation();
-  const rawJsonl = [...(item.rawJsonlLineNumbers ?? []), ...(tokenUsage?.rawJsonlLineNumbers ?? [])]
-    .flatMap((lineNumber) => rawJsonlLines[lineNumber - 1] === undefined ? [] : [rawJsonlLines[lineNumber - 1]]);
+  const lines = [...(item.rawJsonlLineNumbers ?? []), ...(tokenUsage?.rawJsonlLineNumbers ?? [])];
+  const rawJsonl = typeof rawJsonlLines === "string" ? { path: rawJsonlLines, lines }
+    : lines.flatMap((n) => rawJsonlLines[n - 1] === undefined ? [] : [rawJsonlLines[n - 1]]);
   let content: ReactNode;
 
   if (item.kind === "message") {
@@ -1201,7 +1223,7 @@ function TimelineItem({ item, activity, tokenUsage, rawJsonlLines }: TimelineEnt
   return content;
 }
 
-export const ConversationItem = memo(function ConversationItem({ block, rawJsonlLines, searchHits = [] }: { block: ConversationBlock; rawJsonlLines: string[]; searchHits?: SessionSearchHit[] }) {
+export const ConversationItem = memo(function ConversationItem({ block, rawJsonlLines, searchHits = [] }: { block: ConversationBlock; rawJsonlLines: string[] | string; searchHits?: SessionSearchHit[] }) {
   const { t } = useTranslation();
   const [userExpanded, setExpanded] = useState(false);
   const expanded = userExpanded || searchHits.length > 0;
@@ -1301,7 +1323,7 @@ const TimelineTurn = memo(function TimelineTurn({ turnKey, turn, isExpanded, blo
   turn: ReplayTurn;
   isExpanded: boolean;
   blocks: ConversationBlock[];
-  rawJsonlLines: string[];
+  rawJsonlLines: string[] | string;
   matches?: Map<number, SessionSearchHit[]>;
   toggleTurn: (key: string) => void;
   turnRefs: React.RefObject<Map<string, HTMLElement>>;
@@ -1358,10 +1380,10 @@ const TimelineTurn = memo(function TimelineTurn({ turnKey, turn, isExpanded, blo
   );
 });
 
-export const SessionDetailModal = memo(function SessionDetailModal({ session, sessions, isActive = true, showSessionCredits = false, onClose, onScanComplete }: SessionDetailModalProps) {
+export const SessionDetailModal = memo(function SessionDetailModal({ session, sessions, isActive = true, retainReplay = true, showSessionCredits = false, onClose, onScanComplete }: SessionDetailModalProps) {
   const { t } = useTranslation();
   const [detail, setDetail] = useState<SessionReplayDetail | null>(null);
-  const lines = useRef<string[]>([]);
+  const [raw, setRaw] = useState<{ path: string; text?: string; error?: string } | null>(null);
   const [agentPath, setAgentPath] = useState<string | null>(null);
   const activePath = agentPath ?? session.path;
   const activeSession = agentPath === null ? session : sessions?.find((row) => row.path === agentPath);
@@ -1393,9 +1415,16 @@ export const SessionDetailModal = memo(function SessionDetailModal({ session, se
   const scrollPosition = useRef(0);
   const searchScrollPosition = useRef(0);
   const turnNavigationScroll = useRef<{ top: number; timeout: number } | null>(null);
-  useLayoutEffect(() => {
-    if (isActive && scrollRef.current) scrollRef.current.scrollTop = scrollPosition.current;
-  }, [isActive]);
+  const savedTurns = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (retainReplay) return;
+    requestGeneration.current++;
+    if (detail) savedTurns.current = new Set(detail.turns.map((turn, index) => `${turn.turnId}-${index}`));
+    setDetail(null);
+    setRaw(null);
+    setSearch(null);
+    searchScrollPosition.current = scrollPosition.current;
+  }, [retainReplay]);
   useLayoutEffect(() => clearTurnNavigationScroll, [activePath, activeTab, isActive]);
   const turnRefs = useRef(new Map<string, HTMLElement>());
   const creditSession = refreshedSession?.path === activePath ? refreshedSession : activePath === session.path ? session : null;
@@ -1431,21 +1460,12 @@ export const SessionDetailModal = memo(function SessionDetailModal({ session, se
   function updateDetail(previous: SessionReplayDetail | null, next: SessionReplayDetail) {
     // Search-expanded content can briefly collapse while the new log is indexed.
     if (search?.hit) searchScrollPosition.current = scrollRef.current?.scrollTop ?? scrollPosition.current;
-    const previousKeys = new Set(previous?.turns.map((turn, index) => `${turn.turnId}-${index}`));
+    const previousKeys = savedTurns.current ?? new Set(previous?.turns.map((turn, index) => `${turn.turnId}-${index}`));
+    savedTurns.current = null;
     const nextKeys = next.turns.map((turn, index) => `${turn.turnId}-${index}`);
     setExpandedTurns((current) => new Set(nextKeys.filter((key) => !previousKeys.has(key) || current.has(key))));
     setActiveTurnKey((current) => current && nextKeys.includes(current) ? current : nextKeys[0] ?? null);
-    // Appends start at a complete line. Retained turns share one line index,
-    // so they never hold separate copies of the entire log after each update.
-    if (previous?.rawJsonl !== next.rawJsonl) {
-      if (previous?.rawJsonl.endsWith("\n") && next.rawJsonl.startsWith(previous.rawJsonl)) {
-        lines.current.pop();
-        for (const line of next.rawJsonl.slice(previous.rawJsonl.length).split("\n")) lines.current.push(line);
-      } else {
-        lines.current = next.rawJsonl.split("\n");
-      }
-    }
-    setDetail(previous?.rawJsonl === next.rawJsonl ? { ...next, turns: previous.turns } : next);
+    setDetail(next);
   }
 
   const replayIsCurrent = useEffectEvent(() => detail?.path === activePath
@@ -1537,9 +1557,34 @@ export const SessionDetailModal = memo(function SessionDetailModal({ session, se
   });
   const threadName = detail ? detail.threadName : session.threadName;
   const displayedSessionId = cleanSessionId(detail?.sessionId ?? session.sessionId);
-  const rawPreview = useMemo(() => detail && activeTab === "raw" ? buildRawPreview(detail.rawJsonl) : "", [detail, activeTab]);
+  const rawDetail = activeTab === "raw" && retainReplay ? detail : null;
+  useEffect(() => {
+    if (!rawDetail) {
+      setRaw(null);
+      return;
+    }
+    let current = true;
+    const path = rawDetail.path;
+    void fetchSessionRaw(path).then(
+      (text) => { if (current) setRaw({ path, text }); },
+      (error) => { if (current) setRaw({ path, error: String(error) }); },
+    );
+    return () => { current = false; };
+  }, [rawDetail]);
+  const rawText = rawDetail && raw?.path === rawDetail.path ? raw.text : undefined;
+  const contentReady = !!detail && (activeTab === "timeline" || rawText !== undefined);
+  useLayoutEffect(() => {
+    if (isActive && contentReady && scrollRef.current) scrollRef.current.scrollTop = scrollPosition.current;
+  }, [isActive, contentReady]);
+  const rawPreview = useMemo(() => rawText ? buildRawPreview(rawText) : "", [rawText]);
+  const rawLineCount = useMemo(() => {
+    if (!rawText) return 0;
+    let count = 1;
+    for (let i = rawText.indexOf("\n"); i !== -1; i = rawText.indexOf("\n", i + 1)) count++;
+    return count;
+  }, [rawText]);
   const conversation = useMemo(() => detail ? buildSessionConversation(detail.turns) : [], [detail?.turns]);
-  const searchDocument = useMemo(() => detail ? { turns: detail.turns, rawJsonl: detail.rawJsonl } : null, [detail?.turns, detail?.rawJsonl]);
+  const searchDocument = useMemo(() => detail && contentReady ? { turns: detail.turns, rawJsonl: rawText ?? "" } : null, [detail?.turns, rawText, contentReady]);
   const searchResult = showSearch && search?.active && search.source === searchDocument && search.scope === activeTab ? search : null;
   const searchHit = searchResult?.hit;
   const searchMatches = useMemo(() => {
@@ -1581,8 +1626,8 @@ export const SessionDetailModal = memo(function SessionDetailModal({ session, se
   }
 
   async function copyRawJsonl() {
-    if (!detail) return;
-    await navigator.clipboard?.writeText(detail.rawJsonl);
+    if (rawText === undefined) return;
+    await navigator.clipboard?.writeText(rawText);
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1400);
   }
@@ -1802,13 +1847,13 @@ export const SessionDetailModal = memo(function SessionDetailModal({ session, se
         </header>
 
         <div className="relative flex min-h-0 flex-1 flex-col">
-        {searchDocument && showSearch ? <SessionSearchToolbar id={isActive ? "session-detail-search" : undefined} ref={searchRef} detail={searchDocument} scope={activeTab} onChange={setSearch} onClose={closeSearch} /> : null}
+        {showSearch ? <SessionSearchToolbar id={isActive ? "session-detail-search" : undefined} ref={searchRef} detail={searchDocument} scope={activeTab} onChange={setSearch} onClose={closeSearch} /> : null}
         <div
           ref={scrollRef}
           data-testid="session-detail-scroll"
           className="min-h-0 flex-1 overflow-y-auto overscroll-contain bg-background [overflow-anchor:none]"
           onScroll={(event) => {
-            if (!isActive) return;
+            if (!isActive || !contentReady) return;
             const scrollTop = event.currentTarget.scrollTop;
             scrollPosition.current = scrollTop;
             if (!isScrolled && scrollTop > 12) {
@@ -1865,10 +1910,12 @@ export const SessionDetailModal = memo(function SessionDetailModal({ session, se
                 const isExpanded = expandedTurns.has(turnKey) || searchMatches.has(index);
                 return <TimelineTurn key={turnKey} turnKey={turnKey} turn={turn} blocks={conversation[index]}
                   isExpanded={isExpanded} toggleTurn={toggleTurn} turnRefs={turnRefs}
-                  rawJsonlLines={lines.current} matches={searchMatches.get(index)} />;
+                  rawJsonlLines={detail.path} matches={searchMatches.get(index)} />;
               })}
               </div>
             </div>
+          ) : rawText === undefined ? (
+            <p className="text-sm text-muted-foreground">{raw?.error ?? t("sessions.detail.loading_replay")}</p>
           ) : (
             <div className="mx-auto flex h-full max-w-6xl flex-col gap-3">
               <div className="flex flex-col gap-3 rounded-lg border border-border/60 bg-surface p-4 sm:flex-row sm:items-center sm:justify-between">
@@ -1877,12 +1924,12 @@ export const SessionDetailModal = memo(function SessionDetailModal({ session, se
                   <div className="text-xs text-muted-foreground">
                     {t("sessions.detail.raw_metadata", {
                       size: formatBytes(detail.sizeBytes),
-                      lines: formatNumber(detail.rawJsonl ? lines.current.length : 0),
+                      lines: formatNumber(rawLineCount),
                     })}
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  {!showFullRaw && detail.rawJsonl !== rawPreview ? (
+                  {!showFullRaw && rawText !== rawPreview ? (
                     <Button type="button" variant="secondary" size="sm" onClick={() => setShowFullRaw(true)}>
                       {t("sessions.detail.show_full_raw")}
                     </Button>
@@ -1898,7 +1945,7 @@ export const SessionDetailModal = memo(function SessionDetailModal({ session, se
                 </div>
               </div>
               <pre className="min-h-[60vh] whitespace-pre-wrap break-words rounded-lg border border-border/60 bg-surface p-4 font-mono text-xs leading-relaxed text-foreground">
-                <SessionSearchContext value={searchResult?.matches ?? []}><SessionSearchText text={detail.rawJsonl} full={showFullRaw}>{showFullRaw ? detail.rawJsonl : rawPreview}</SessionSearchText></SessionSearchContext>
+                <SessionSearchContext value={searchResult?.matches ?? []}><SessionSearchText text={rawText} full={showFullRaw}>{showFullRaw ? rawText : rawPreview}</SessionSearchText></SessionSearchContext>
               </pre>
             </div>
           )}

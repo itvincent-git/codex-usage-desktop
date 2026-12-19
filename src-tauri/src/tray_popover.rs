@@ -20,6 +20,13 @@ pub struct TrayPopoverState(pub Mutex<Option<Value>>);
 
 pub fn update(app: &tauri::AppHandle, data: Value) -> Result<(), String> {
     *app.state::<TrayPopoverState>().0.lock().unwrap() = Some(data.clone());
+    #[cfg(target_os = "macos")]
+    if !app
+        .get_webview_window("tray")
+        .is_some_and(|window| window.is_visible().unwrap_or(false))
+    {
+        return Ok(());
+    }
     #[cfg(windows)]
     let result = app.emit_filter("tray-popover-updated", data, |target| {
         matches!(target, tauri::EventTarget::Any)
@@ -388,6 +395,10 @@ fn toggle_at(
         }
     }
     window.show()?;
+    let latest = app.state::<TrayPopoverState>().0.lock().unwrap().clone();
+    if let Some(data) = latest {
+        app.emit_to("tray", "tray-popover-updated", data)?;
+    }
     update_status_item(app, Some(&window))?;
     window.set_focus()
 }

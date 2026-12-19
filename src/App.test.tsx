@@ -1443,7 +1443,10 @@ describe("App", () => {
       JSON.stringify({ timestamp: "2026-06-11T00:00:01.000Z", type: "event_msg", payload: { type: "assistant_message", turn_id: "turn-1", text: "third-preview-line" } }),
     ].join("\n");
 
-    invokeMock.mockImplementation(async (command: string, args?: { range?: string; path?: string }) => {
+    invokeMock.mockImplementation(async (command: string, args?: { range?: string; path?: string; lines?: number[] }) => {
+      if (command === "fetch_session_raw") {
+        return args?.lines ? args.lines.map((line) => rawJsonl.split("\n")[line - 1]).join("\n") : rawJsonl;
+      }
       if (command === "fetch_codex_limits") {
         return limits(80);
       }
@@ -1492,7 +1495,6 @@ describe("App", () => {
           threadName: "Updated replay summary",
           modifiedAtMs: new Date("2026-06-11T00:00:02.000Z").getTime(),
           sizeBytes: rawJsonl.length,
-          rawJsonl,
           summary: {
             startTime: "2026-06-11T00:00:00.000Z",
             endTime: "2026-06-11T00:00:02.000Z",
@@ -1884,7 +1886,9 @@ describe("App", () => {
 
     const userItem = userButton.parentElement!;
     const rawJsonlButton = within(userItem).getByRole("button", { name: "View raw JSONL" });
+    expect(invokeMock.mock.calls.some(([name]) => name === "fetch_session_raw")).toBe(false);
     await userEvent.click(rawJsonlButton);
+    expect(invokeMock).toHaveBeenCalledWith("fetch_session_raw", { path: "/tmp/session-replay.jsonl", lines: [1] });
     expect(within(userItem).getByText(rawJsonl.split("\n")[0], { exact: true })).toBeInTheDocument();
     await userEvent.click(within(userItem).getByRole("button", { name: "Hide raw JSONL" }));
     expect(screen.queryByText(rawJsonl.split("\n")[0], { exact: true })).not.toBeInTheDocument();
@@ -2036,7 +2040,7 @@ describe("App", () => {
     expect(screen.queryByText(/LONG_TOOL_OUTPUT_TAIL/)).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "Raw JSONL" }));
-    expect(screen.getByText("Raw JSONL preview")).toBeInTheDocument();
+    expect(await screen.findByText("Raw JSONL preview")).toBeInTheDocument();
     expect(screen.queryByText(/raw-only-marker/)).not.toBeInTheDocument();
     expect(screen.getByText(/third-preview-line/)).toBeInTheDocument();
 

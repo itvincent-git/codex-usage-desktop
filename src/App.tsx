@@ -38,7 +38,8 @@ const MarkdownContent = lazy(() => import("@/components/markdown-content").then(
 // Keep scroll, search and disclosure state mounted, but skip data updates
 // while a different panel covers the list or the replay.
 const SessionList = memo(SessionUsageTable, (prev, next) => prev.creditsActive === false && next.creditsActive === false);
-const SessionPanel = memo(SessionDetailModal, (prev, next) => prev.isActive === false && next.isActive === false);
+const SessionPanel = memo(SessionDetailModal, (prev, next) =>
+  prev.isActive === false && next.isActive === false && prev.retainReplay === next.retainReplay);
 
 function isSameSession(first: SessionDetailRow, second: SessionDetailRow) {
   return first.threadId && second.threadId ? first.threadId === second.threadId : first.path === second.path;
@@ -156,6 +157,27 @@ export default function App() {
   } = useUsageDashboard(accounts.list, sessionTabs.tabs.length > 0, sessionTabs.selectedId !== null);
 
   const activeSessionId = view === "settings" ? null : sessionTabs.selectedId;
+  // Keep the two most recently viewed replays hot. Older tabs retain navigation state only.
+  const [recentTabs, setRecentTabs] = useState<number[]>([]);
+  useLayoutEffect(() => {
+    if (activeSessionId === null) return;
+    setRecentTabs((recent) => [activeSessionId, ...recent.filter((id) => id !== activeSessionId).slice(0, 1)]);
+  }, [activeSessionId]);
+  useEffect(() => {
+    let timer: number | undefined;
+    function visibilityChanged() {
+      window.clearTimeout(timer);
+      if (document.visibilityState === "hidden") {
+        timer = window.setTimeout(() => setRecentTabs(activeSessionId === null ? [] : [activeSessionId]), 60_000);
+      }
+    }
+    visibilityChanged();
+    document.addEventListener("visibilitychange", visibilityChanged);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", visibilityChanged);
+    };
+  }, [activeSessionId]);
   const showSessionTabs = view !== "settings" && sessionTabs.tabs.length > 0;
   const projectActive = !!selectedProjectForModal && view !== "settings" && activeSessionId === null && !isResetHistoryOpen;
 
@@ -703,8 +725,9 @@ export default function App() {
         <div key={id} id={`session-panel-${id}`} role="tabpanel" aria-labelledby={`session-tab-${id}`} aria-hidden={id !== activeSessionId} inert={id !== activeSessionId} className={`absolute inset-0 z-50 ${id === activeSessionId ? "" : "hidden"}`}>
           <SessionPanel
             session={session}
-            sessions={sessions}
+            sessions={id === activeSessionId ? sessions : undefined}
             isActive={id === activeSessionId}
+            retainReplay={id === activeSessionId || recentTabs.includes(id)}
             showSessionCredits={showSessionCredits}
             onScanComplete={handleSessionScanComplete}
             onClose={closeSessionTab}

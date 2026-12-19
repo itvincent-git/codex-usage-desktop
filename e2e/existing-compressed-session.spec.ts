@@ -34,7 +34,8 @@ describe("existing compressed session", () => {
       const sessions = await runtime.invoke<SessionDetailRow[]>("fetch_session_details");
       const session = sessions.find((session) => session.path === path);
       const detail = session ? await runtime.invoke<SessionReplayDetail>("fetch_session_detail", { path }) : null;
-      return { scan, session, raw: detail?.rawJsonl, turns: detail?.turns.length };
+      const raw = await runtime.invoke<string>("fetch_session_raw", { path });
+      return { scan, session, raw, turns: detail?.turns.length };
     }, path);
     expect(indexed.session?.agentSessionId).toBe(meta.id);
     expect(indexed.session?.projects).toContain(meta.cwd);

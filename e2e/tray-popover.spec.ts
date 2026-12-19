@@ -83,8 +83,10 @@ describe("menu bar usage popover", () => {
         await browser.tauri.execute(({ core }, value) => core.invoke("plugin:window|set_theme", { label: "tray", value }), theme);
         await browser.waitUntil(() => browser.execute((theme) => {
           const panel = document.querySelector(".tray-popover")!;
+          // Disabled screen edge adds a third 30px action to the compact menu.
+          const maxHeight = panel.querySelectorAll(".tray-actions button").length === 3 ? 400 : 370;
           return matchMedia("(prefers-color-scheme: dark)").matches === (theme === "dark")
-            && innerWidth === 304 && innerHeight <= 370
+            && innerWidth === 304 && innerHeight <= maxHeight
             && Math.ceil(panel.getBoundingClientRect().height) === innerHeight
             && document.documentElement.scrollWidth <= innerWidth
             && document.documentElement.scrollHeight <= innerHeight;

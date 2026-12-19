@@ -52,6 +52,8 @@ struct Observation {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct LocalQuotaSnapshot {
     enabled: bool,
+    scope_id: Option<DateTime<Utc>>,
+    revision: u64,
     session: Option<Observation>,
     weekly: Option<Observation>,
 }
@@ -152,10 +154,11 @@ impl LocalQuota {
         if state.scope.as_ref().map(|scope| &scope.binding) == Some(&binding) {
             return (state.scope.clone(), false);
         }
-        let cleared = state
-            .scope
-            .as_ref()
-            .is_some_and(|scope| scope.binding.identity.is_some());
+        let changed = binding.identity.is_some()
+            || state
+                .scope
+                .as_ref()
+                .is_some_and(|scope| scope.binding.identity.is_some());
         if state
             .scope
             .as_ref()
@@ -163,12 +166,14 @@ impl LocalQuota {
         {
             state.pending_sessions.clear();
         }
-        state.quota = LocalQuotaSnapshot::default();
-        state.scope = Some(Scope {
-            binding,
-            since: Utc::now(),
-        });
-        (state.scope.clone(), cleared)
+        let since = Utc::now();
+        state.quota = LocalQuotaSnapshot {
+            scope_id: Some(since),
+            enabled: binding.identity.is_some(),
+            ..Default::default()
+        };
+        state.scope = Some(Scope { binding, since });
+        (state.scope.clone(), changed)
     }
 
     pub fn run(&self, app: tauri::AppHandle) {
@@ -177,8 +182,8 @@ impl LocalQuota {
         loop {
             let scope = if last_check.is_none_or(|check| check.elapsed() >= FALLBACK_INTERVAL) {
                 last_check = Some(Instant::now());
-                let (scope, cleared) = self.sync_scope();
-                if cleared {
+                let (scope, binding_changed) = self.sync_scope();
+                if binding_changed {
                     let _ = app.emit(UPDATED, ());
                 }
                 scope
@@ -209,10 +214,13 @@ impl LocalQuota {
             if samples.session.is_none() && samples.weekly.is_none() {
                 continue;
             }
-            let (active, cleared) = self.sync_scope();
-            let changed = active.as_ref() == Some(&logs.scope) && {
+            let (active, binding_changed) = self.sync_scope();
+            if binding_changed {
+                let _ = app.emit(UPDATED, ());
+            }
+            if active.as_ref() == Some(&logs.scope) {
                 let mut state = self.state.lock().unwrap();
-                state.scope.as_ref() == active.as_ref()
+                if state.scope.as_ref() == active.as_ref()
                     && state.quota.merge(samples, |label, sample| {
                         let percent = sample.window.remaining_percent.round();
                         log::info!(
@@ -220,9 +228,12 @@ impl LocalQuota {
                             sample.source.display()
                         );
                     })
-            };
-            if changed || cleared {
-                let _ = app.emit(UPDATED, ());
+                {
+                    state.quota.revision += 1;
+                    let snapshot = state.quota.clone();
+                    drop(state);
+                    let _ = app.emit_to("main", UPDATED, snapshot);
+                }
             }
         }
     }

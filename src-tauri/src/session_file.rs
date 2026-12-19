@@ -28,6 +28,60 @@ pub(crate) fn read_session_file(path: &Path) -> Result<String, String> {
     Ok(content)
 }
 
+// Read through the last requested line only, including for compressed logs.
+// Replay items may reference non-consecutive records in a different order.
+pub(crate) fn read_session_lines(
+    path: &Path,
+    lines: &[usize],
+    offsets: Option<Vec<u64>>,
+) -> io::Result<String> {
+    if let Some(offsets) = offsets {
+        let mut reader = BufReader::new(File::open(path)?);
+        let mut result = String::new();
+        for offset in offsets {
+            reader.seek(SeekFrom::Start(offset))?;
+            reader.read_line(&mut result)?;
+            if !result.ends_with('\n') {
+                result.push('\n');
+            }
+        }
+        result.pop();
+        return Ok(result);
+    }
+    let mut selected = std::collections::BTreeMap::new();
+    for &line in lines {
+        if line > 0 {
+            selected.insert(line, String::new());
+        }
+    }
+    let mut reader = open_session_file(path)?;
+    let mut current = 0;
+    let mut last = 0;
+    for (&number, text) in &mut selected {
+        while current + 1 < number {
+            if reader.skip_until(b'\n')? == 0 {
+                break;
+            }
+            current += 1;
+        }
+        if reader.read_line(text)? == 0 {
+            break;
+        }
+        if text.ends_with('\n') {
+            text.pop();
+        }
+        current += 1;
+        last = number;
+    }
+    Ok(lines
+        .iter()
+        .filter(|&&n| n <= last)
+        .filter_map(|n| selected.get(n))
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .join("\n"))
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct FileId {
     created: Option<SystemTime>,

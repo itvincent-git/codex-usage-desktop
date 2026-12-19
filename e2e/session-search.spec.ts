@@ -52,7 +52,7 @@ describe("session data search", () => {
       expect(detail.turns.map((turn) => turn.turnId)).toEqual(["search-1", "search-2"]);
       expect(detail.turns[1].toolCalls[0].output!.length).toBeGreaterThan(4_000_000);
       await browser.refresh();
-      await $('button[role="tab"]=Sessions').waitForDisplayed({ timeout: 90_000 });
+      await $("button=Rescan local logs").waitForEnabled({ timeout: 90_000 });
       await $('button[role="tab"]=Sessions').click();
       const card = $(`[data-testid="session-card"]*=${name.replace(/\.jsonl$/, "")}`);
       await card.waitForDisplayed({ timeout: 15_000 });
@@ -123,7 +123,7 @@ describe("session data search", () => {
       await expect(firstTurn).toHaveAttribute("aria-expanded", "true");
       await expect(secondTurn).toHaveAttribute("aria-expanded", "true");
       await browser.waitUntil(async () => (await currentWindowText()).includes("nested occurrence"));
-      await expect(dialog.$('nav[aria-label="Quick navigation"] [aria-current="location"]')).toHaveText("Search prompt 2");
+      await expect(dialog.$('nav[aria-label="Quick navigation"] [aria-current="location"] button:first-child')).toHaveText("Search prompt 2");
       expect((await currentWindowText()).length).toBeLessThan(25_000);
       expect(await dialog.getText()).toContain("unrelated sibling output");
       await expect(dialog.$$('[data-session-search-hit]')).toBeElementsArrayOfSize(2);

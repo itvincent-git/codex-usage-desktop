@@ -2,7 +2,14 @@ import { $, browser, expect } from "@wdio/globals";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { CodexLimitsResponse } from "../src/lib/api";
-import { renderTrayIcon, type TrayIconBitmap } from "../src/lib/tray-icon";
+import { renderTrayIcon, type TrayIconBitmap as Mask } from "../src/lib/tray-icon";
+
+type TrayIconBitmap = { width: number; height: number; rgba: number[] };
+function decodeMask({ width, height, alpha }: Mask): TrayIconBitmap {
+  const rgba = Array.from(atob(alpha)).flatMap((value) => [0, 0, 0, value.charCodeAt(0)]);
+  expect(rgba.length).toBe(width * height * 4);
+  return { width, height, rgba };
+}
 
 describe("menu bar quota widget", () => {
   const run = process.platform === "darwin" && process.env.CODEX_USAGE_REFRESH_E2E === "1" ? it : it.skip;
@@ -11,11 +18,12 @@ describe("menu bar quota widget", () => {
     const sessions = join(process.env.CODEX_HOME!, "sessions");
     mkdirSync(sessions, { recursive: true });
     const timestamp = new Date().toISOString();
-    writeFileSync(join(sessions, "tray-tokens.jsonl"), [
+    const writeMetricLog = (input: number) => writeFileSync(join(sessions, "tray-tokens.jsonl"), [
       { type: "session_meta", payload: { cwd: "/tray-tokens" } },
       { type: "turn_context", payload: { model: "gpt-5" } },
-      { type: "event_msg", payload: { type: "token_count", info: { last_token_usage: { input_tokens: 123000, output_tokens: 456, total_tokens: 123456 } } } },
+      { type: "event_msg", payload: { type: "token_count", info: { last_token_usage: { input_tokens: input, output_tokens: 456, total_tokens: input + 456 } } } },
     ].map((entry) => JSON.stringify({ timestamp, ...entry })).join("\n"));
+    writeMetricLog(123000);
     const previous = await browser.execute(() => {
       const keys = ["language", "tray_title_show", "tray_title_formats", "tray_countdown_units"];
       const previous = Object.fromEntries(keys.map((key) => [key, localStorage.getItem(key)]));
@@ -48,7 +56,7 @@ describe("menu bar quota widget", () => {
         const url = runtime.convertFileSrc("fetch_codex_limits", "ipc");
         const trayUrl = runtime.convertFileSrc("update_tray", "ipc");
         const fetch = window.fetch.bind(window);
-        const state = window as unknown as { trayResult?: { title: string; icon: TrayIconBitmap | null }; trayError?: string };
+        const state = window as unknown as { trayResult?: { title: string; icon: Mask | null; keep_icon: boolean }; trayError?: string };
         window.fetch = async (input, options) => {
           if (String(input) === url) {
             mockState.limitsMockUsed = true;
@@ -57,7 +65,9 @@ describe("menu bar quota widget", () => {
           const response = await fetch(input, options);
           if (String(input) === trayUrl) {
             if (response.headers.get("Tauri-Response") === "ok") {
-              state.trayResult = JSON.parse(String(options!.body)).payload;
+              const payload = JSON.parse(String(options!.body)).payload;
+              if (payload.keep_icon) payload.icon = state.trayResult?.icon;
+              state.trayResult = payload;
             } else state.trayError = await response.clone().text();
           }
           return response;
@@ -69,11 +79,14 @@ describe("menu bar quota widget", () => {
         return browser.execute(() => (window as unknown as { limitsMockUsed: boolean }).limitsMockUsed);
       }, { timeout: 30_000 });
     };
-    const result = () => browser.execute(() => {
-      const state = window as unknown as { trayResult?: { title: string; icon: TrayIconBitmap | null }; trayError?: string };
-      if (state.trayError) throw new Error(state.trayError);
-      return state.trayResult;
-    });
+    const result = async () => {
+      const payload = await browser.execute(() => {
+        const state = window as unknown as { trayResult?: { title: string; icon: Mask | null; keep_icon: boolean }; trayError?: string };
+        if (state.trayError) throw new Error(state.trayError);
+        return state.trayResult;
+      });
+      return payload && { ...payload, icon: payload.icon ? decodeMask(payload.icon) : null };
+    };
     const expectCenteredNumber = (icon: TrayIconBitmap) => {
       const pixels: { x: number; y: number }[] = [];
       for (let y = 0; y < icon.height; y++) {
@@ -188,14 +201,20 @@ describe("menu bar quota widget", () => {
       await reload();
       await install(limits);
       await browser.waitUntil(async () => (await result())?.title === "T: 123.46K");
+      // The initial icon was drawn before the fetch listener was installed.
+      // Quota-only updates should reuse it until the displayed metric changes.
+      expect((await result())!.keep_icon).toBe(true);
+      writeMetricLog(124000);
+      await $("button=Rescan local logs").click();
+      await browser.waitUntil(async () => (await result())?.title === "T: 124.46K");
       const tokensOnly = (await result())!.icon!;
       await expectTemplate(tokensOnly);
       expect(opaqueRingPixels(tokensOnly)).toBeGreaterThan(500);
 
       await browser.tauri.execute(({ core }) => core.invoke("tray_popover_action", { action: "toggle" }));
       await browser.switchToWindow("tray");
-      await expect($(".tray-metric:first-child strong")).toHaveText("123.46K");
-      await expect($(".tray-metric:first-child small")).toHaveText("123,456");
+      await expect($(".tray-metric:first-child strong")).toHaveText("124.46K");
+      await expect($(".tray-metric:first-child small")).toHaveText("124,456");
       await browser.keys("Escape");
       await browser.switchToWindow("main");
 
@@ -230,6 +249,13 @@ describe("menu bar quota widget", () => {
       await reload();
       await install(limits);
       await browser.waitUntil(async () => (await result())?.title.startsWith("$") === true);
+      const cost = (await result())!.title;
+      writeMetricLog(324000);
+      await $("button=Rescan local logs").click();
+      await browser.waitUntil(async () => {
+        const changed = await result();
+        return changed?.title.startsWith("$") === true && changed.title !== cost;
+      });
       await expectTemplate((await result())!.icon!);
       expect(opaqueRingPixels((await result())!.icon!)).toBeGreaterThan(500);
 
@@ -271,9 +297,9 @@ describe("menu bar quota widget", () => {
 
   run("renders a transparent alpha mask with faint empty tracks and no outline", async () => {
     for (const remainingPercent of [null, 0, 7, 100]) {
-      const icon = await browser.execute<TrayIconBitmap, Parameters<typeof renderTrayIcon>>(renderTrayIcon, [
+      const icon = decodeMask(await browser.execute<Mask, Parameters<typeof renderTrayIcon>>(renderTrayIcon, [
         { kind: "5h", remainingPercent, countdown: "2h3m" },
-      ], [{ kind: "tokens", value: "1.2M" }, { kind: "cost", value: "$3.45" }]);
+      ], [{ kind: "tokens", value: "1.2M" }, { kind: "cost", value: "$3.45" }]));
       expect(icon.rgba.every((value, index) => index % 4 === 3 || value === 0)).toBe(true);
       // The 25% track stays visible at zero/unavailable; full quota is opaque.
       const alpha = icon.rgba[(49 * icon.width + 27) * 4 + 3];
@@ -285,10 +311,10 @@ describe("menu bar quota widget", () => {
       }
     }
 
-    const icon = await browser.execute<TrayIconBitmap, Parameters<typeof renderTrayIcon>>(renderTrayIcon, [
+    const icon = decodeMask(await browser.execute<Mask, Parameters<typeof renderTrayIcon>>(renderTrayIcon, [
       { kind: "5h", remainingPercent: 95, countdown: "19m" },
       { kind: "weekly", remainingPercent: 92, countdown: "3d19h" },
-    ], []);
+    ], []));
     // Preview the alpha mask with representative system tints; native Template
     // behavior is verified above against NSImage, rather than this simulation.
     const png = await browser.execute((icon) => {

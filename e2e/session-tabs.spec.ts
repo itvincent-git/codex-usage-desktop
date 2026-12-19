@@ -294,6 +294,8 @@ describe("session detail tabs", () => {
       await expectSelected(name);
       if (name !== overflowNames.at(-1)) await back.click();
     }
+    // Keep tab headers and view state, but only the last two replay trees.
+    await expect($$('[id^="session-panel-"]:has([data-testid="session-detail-scroll"] section)')).toBeElementsArrayOfSize(2);
     const tabStrip = () => browser.execute((selector) => {
       const list = document.querySelector(selector)!;
       const bounds = list.getBoundingClientRect();
@@ -323,6 +325,7 @@ describe("session detail tabs", () => {
 
     await browser.keys("Home");
     await expectSelected(overflowNames[0]);
+    await expect(detail()).toHaveText(expect.stringContaining("Introductory reply"));
     const first = await tabStrip();
     expect(first.offset).toBeLessThan(lastOffset);
     expect(first.selectedVisible).toBe(true);

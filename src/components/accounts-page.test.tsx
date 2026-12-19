@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AccountsPage as AccountCards } from "./accounts-page";
@@ -8,7 +8,7 @@ import * as api from "@/lib/codex-accounts";
 import type { CodexLimitsResponse } from "@/lib/api";
 import i18n from "@/i18n";
 
-const events = vi.hoisted(() => new Map<string, () => void>());
+const events = vi.hoisted(() => new Map<string, (event?: { payload: api.AccountList["localQuota"] }) => void>());
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async (name: string, fn: () => void) => { events.set(name, fn); return () => events.delete(name); }) }));
 vi.mock("@/lib/codex-accounts");
 vi.mock("@/lib/api", () => ({ openUrl: vi.fn() }));
@@ -43,6 +43,25 @@ beforeEach(async () => {
 const card = (email: string) => screen.getByRole("heading", { name: email }).closest("article")!;
 
 describe("saved Codex accounts", () => {
+  it("applies only newer quota pushes from the current login without reloading accounts", async () => {
+    list.localQuota = { enabled: true, scopeId: "login-a", revision: 0, session: null, weekly: null };
+    const { result } = renderHook(() => useCodexAccounts());
+    await waitFor(() => expect(result.current.list?.localQuota?.enabled).toBe(true));
+    const push = events.get("codex-local-quota-updated")!;
+    const quota = { ...list.localQuota, revision: 2, session: {
+      window: data("plus", 48).session!, observedAt: "2026-12-01T00:00:00Z", membershipLevel: "plus",
+    } };
+    act(() => {
+      push({ payload: quota });
+      push({ payload: { ...quota, scopeId: "login-b", revision: 3 } });
+      push({ payload: { ...quota, revision: 1 } });
+    });
+    expect(result.current.list?.localQuota).toEqual(quota);
+    expect(api.listCodexAccounts).toHaveBeenCalledOnce();
+    await act(() => result.current.reload());
+    expect(result.current.list?.localQuota).toEqual(quota);
+  });
+
   it("saves an API Key without switching or fetching ChatGPT quotas", async () => {
     vi.mocked(api.addCodexApiKey).mockImplementation(async (name, _key, baseUrl) => {
       list.accounts.push({ id: "api", email: name, identity: { userId: "opaque-key", workspaceId: baseUrl }, authMode: "apikey", baseUrl, current: false, credentialVersion: 1, lastRefresh: null, status: null });

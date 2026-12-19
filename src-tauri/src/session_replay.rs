@@ -34,7 +34,8 @@ struct RawUsage {
 
 #[derive(Debug, Default)]
 struct ReplayParseState {
-    lines: usize,
+    line_offsets: Vec<u64>,
+    parsed_bytes: u64,
     previous_totals: Option<RawUsage>,
     current_model: Option<String>,
     current_project_path: Option<String>,
@@ -170,10 +171,11 @@ fn parse_session_detail_with_agents(
 
 impl ReplayParseState {
     fn append(&mut self, raw: &str) {
-        for line in raw.lines() {
-            self.lines += 1;
+        for line in raw.split_inclusive('\n') {
+            self.line_offsets.push(self.parsed_bytes);
+            self.parsed_bytes += line.len() as u64;
             if let Ok(entry) = serde_json::from_str::<Value>(line) {
-                self.ingest(&entry, self.lines);
+                self.ingest(&entry, self.line_offsets.len());
             }
         }
     }
@@ -324,6 +326,16 @@ impl LiveReplay {
             revision: self.revision,
             ..Self::default()
         };
+    }
+
+    pub fn line_offsets(&self, path: &str, lines: &[usize]) -> Option<Vec<u64>> {
+        if self.path != path || self.cursor.is_none() {
+            return None;
+        }
+        lines
+            .iter()
+            .map(|n| self.state.line_offsets.get(n.checked_sub(1)?).copied())
+            .collect()
     }
 
     pub fn fetch(
@@ -3783,6 +3795,19 @@ mod tests {
         let mut cache = LiveReplay::default();
         let first = cache.fetch(&db, path, None).unwrap();
         assert_eq!(first.detail.turns.len(), 2);
+        assert!(serde_json::to_value(&first)
+            .unwrap()
+            .get("rawJsonl")
+            .is_none());
+        let lines = raw.lines().collect::<Vec<_>>();
+        let compressed = format!("{path}.zst");
+        fs::write(&compressed, zstd::encode_all(raw.as_bytes(), 1).unwrap()).unwrap();
+        for source in [path, compressed.as_str()] {
+            let selected =
+                crate::session_file::read_session_lines(Path::new(source), &[4, 2, 2, 0, 8], None)
+                    .unwrap();
+            assert_eq!(selected, [lines[3], lines[1], lines[1]].join("\n"));
+        }
 
         let reply = event_msg(
             at,
@@ -3794,6 +3819,13 @@ mod tests {
         )
         .unwrap();
         let delta = cache.fetch(&db, path, Some(first.revision)).unwrap();
+        let offsets = cache.line_offsets(path, &[5, 1]).unwrap();
+        assert_eq!(offsets, [raw.len() as u64, 0]);
+        assert_eq!(
+            crate::session_file::read_session_lines(Path::new(path), &[5, 1], Some(offsets))
+                .unwrap(),
+            format!("{reply}\n{}", lines[0]),
+        );
         let prefixes = delta.prefixes.unwrap();
         assert_eq!(prefixes[0], true);
         assert_eq!(prefixes[1]["userMessages"], 1);

@@ -10,7 +10,7 @@ export type TrayMetricIndicator = {
 };
 
 export type TrayIconBitmap = {
-  rgba: number[];
+  alpha: string;
   width: number;
   height: number;
 };
@@ -83,8 +83,12 @@ export function renderTrayIcon(
     context.fillText(value, x + 23, 9.5);
     x += metricWidths[index];
   });
+  // A macOS template only uses opacity. Send one compact mask over Tauri IPC.
+  const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+  let mask = "";
+  for (let i = 3; i < pixels.length; i += 4) mask += String.fromCharCode(pixels[i]);
   return {
-    rgba: Array.from(context.getImageData(0, 0, canvas.width, canvas.height).data),
+    alpha: btoa(mask),
     width: canvas.width,
     height: canvas.height,
   };

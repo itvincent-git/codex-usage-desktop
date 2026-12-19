@@ -167,58 +167,59 @@ function formatDateHeader(dateStr: string) {
   }
 }
 
-function rebaseQuotaUsage(sessions: SessionDisplayRow[]) {
-  const windowsByKey = {
-    fiveHour: [] as Array<{
-      window: SessionQuotaWindowUsage;
-      endAt: number;
-      resetAt: number | null;
-    }>,
-    weekly: [] as Array<{
-      window: SessionQuotaWindowUsage;
-      endAt: number;
-      resetAt: number | null;
-    }>,
-  };
-  const timingByWindow = new Map<SessionQuotaWindowUsage, {
-    startAt: number;
-    endAt: number;
-    resetAt: number | null;
-  }>();
+type WindowTiming = { window: SessionQuotaWindowUsage; startAt: number; endAt: number; resetAt: number | null };
+const timings = new WeakMap<SessionQuotaWindowUsage, WindowTiming>();
+const rebasedRows = new WeakMap<SessionDisplayRow, SessionDisplayRow>();
 
+function sameBaseline(a: SessionQuotaWindowUsage, b: SessionQuotaWindowUsage) {
+  return a.observedStartAt === b.observedStartAt && a.observedStartPercent === b.observedStartPercent
+    && a.observedDeltaPercent === b.observedDeltaPercent && a.belowResolution === b.belowResolution;
+}
+
+function rebaseQuotaUsage(sessions: SessionDisplayRow[]) {
+  const windowsByKey: Record<"fiveHour" | "weekly", WindowTiming[]> = { fiveHour: [], weekly: [] };
   for (const session of sessions) {
     for (const key of ["fiveHour", "weekly"] as const) {
       for (const window of session.quotaUsage?.[key] ?? []) {
-        const timing = {
-          startAt: Date.parse(window.observedStartAt),
-          endAt: Date.parse(window.observedEndAt),
-          resetAt: window.resetsAt ? Date.parse(window.resetsAt) : null,
-        };
-        timingByWindow.set(window, timing);
-        windowsByKey[key].push({ window, endAt: timing.endAt, resetAt: timing.resetAt });
+        let timing = timings.get(window);
+        if (!timing) {
+          timing = {
+            window,
+            startAt: Date.parse(window.observedStartAt),
+            endAt: Date.parse(window.observedEndAt),
+            resetAt: window.resetsAt ? Date.parse(window.resetsAt) : null,
+          };
+          timings.set(window, timing);
+        }
+        if (Number.isFinite(timing.endAt)) windowsByKey[key].push(timing);
       }
     }
   }
+  // Stable sorting preserves the first observation when end times tie.
+  for (const windows of Object.values(windowsByKey)) windows.sort((a, b) => b.endAt - a.endAt);
 
   const rebaseWindow = (key: "fiveHour" | "weekly", window: SessionQuotaWindowUsage) => {
-    const timing = timingByWindow.get(window)!;
+    const timing = timings.get(window)!;
     const { startAt, endAt, resetAt } = timing;
     let baseline: SessionQuotaWindowUsage | null = null;
-    let baselineEndAt = Number.NEGATIVE_INFINITY;
 
-    for (const candidate of windowsByKey[key]) {
-      if (candidate.window === window) continue;
+    // Only observations strictly inside this window can supply a baseline.
+    if (!(startAt < endAt)) return window;
+    const windows = windowsByKey[key];
+    let low = 0;
+    let high = windows.length;
+    while (low < high) {
+      const mid = (low + high) >>> 1;
+      if (windows[mid].endAt >= endAt) low = mid + 1;
+      else high = mid;
+    }
+    for (let i = low; i < windows.length && windows[i].endAt > startAt; i++) {
+      const candidate = windows[i];
       const sameReset = resetAt === null && candidate.resetAt === null
         || resetAt !== null && candidate.resetAt !== null && Math.abs(resetAt - candidate.resetAt) <= 60_000;
-      if (
-        sameReset
-        && candidate.endAt > startAt
-        && candidate.endAt < endAt
-        && candidate.window.observedEndPercent <= window.observedEndPercent
-        && candidate.endAt > baselineEndAt
-      ) {
+      if (sameReset && candidate.window.observedEndPercent <= window.observedEndPercent) {
         baseline = candidate.window;
-        baselineEndAt = candidate.endAt;
+        break;
       }
     }
 
@@ -240,7 +241,13 @@ function rebaseQuotaUsage(sessions: SessionDisplayRow[]) {
     const weekly = usage.weekly.map((window) => rebaseWindow("weekly", window));
     if (fiveHour.every((window, i) => window === usage.fiveHour[i])
       && weekly.every((window, i) => window === usage.weekly[i])) return session;
-    return { ...session, quotaUsage: { fiveHour, weekly } };
+    const cached = rebasedRows.get(session);
+    const prior = cached?.quotaUsage;
+    if (cached && prior && fiveHour.every((w, i) => sameBaseline(w, prior.fiveHour[i]))
+      && weekly.every((w, i) => sameBaseline(w, prior.weekly[i]))) return cached;
+    const row = { ...session, quotaUsage: { fiveHour, weekly } };
+    rebasedRows.set(session, row);
+    return row;
   });
 }
 
@@ -503,7 +510,7 @@ export const SessionUsageTable = memo(function SessionUsageTable({
   showSessionCredits = false,
   creditsActive = true,
 }: SessionUsageTableProps) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   // Track which date groups are collapsed
   const [collapsedDates, setCollapsedDates] = useState<Record<string, boolean>>({});
   const [visibleGroupCounts, setVisibleGroupCounts] = useState<Record<string, number>>({});
@@ -598,9 +605,9 @@ export const SessionUsageTable = memo(function SessionUsageTable({
     setCollapsedDates((prev) => ({ ...prev, [date]: !collapsed }));
   }, []);
 
-  const toggleAgentGroup = (key: string) => {
+  const toggleAgentGroup = useCallback((key: string) => {
     setExpandedAgentGroups((previous) => ({ ...previous, [key]: !previous[key] }));
-  };
+  }, []);
 
   const isCollapsed = (date: string) => {
     if (collapsedDates[date] !== undefined) {
@@ -723,274 +730,11 @@ export const SessionUsageTable = memo(function SessionUsageTable({
                 <div className="space-y-2 border-t border-border/40 bg-black/[0.04] px-3 py-3 dark:bg-black/[0.08] sm:px-4">
                   {group.agentGroups.slice(0, visibleGroupCounts[group.date] ?? agentGroupPageSize ?? group.agentGroups.length).map((agentGroup) => {
                     const groupKey = `${group.date}:${agentGroup.key}`;
-                    const hasSubagents = agentGroup.sessions.length > 1;
-                    const isExpanded = Boolean(expandedAgentGroups[groupKey]);
-                    const visibleSessions = hasSubagents && !isExpanded
-                      ? [agentGroup.sessions[0], ...agentGroup.sessions.slice(1, COLLAPSED_SUBAGENT_LIMIT + 1)]
-                      : agentGroup.sessions;
-                    const connectorMetadata = buildAgentConnectorMetadata(visibleSessions);
-
-                    return (
-                      <div key={agentGroup.key} className="space-y-2" data-testid={hasSubagents ? "subagent-group" : undefined}>
-                        <div className="space-y-2">
-                          {visibleSessions.map((session) => {
-                    const isInactive = session.totalTokens === 0;
-                    const nonCachedInputTokens = Math.max(session.inputTokens - session.cachedInputTokens, 0);
-                    const fullTime = new Date(session.modifiedAtMs).toLocaleString(i18n.resolvedLanguage ?? i18n.language);
-                    const formattedTime = new Date(session.modifiedAtMs).toLocaleTimeString(i18n.resolvedLanguage ?? i18n.language, {
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    });
-                    const title = session.threadName || cleanSessionId(session.sessionId);
-                    const projectReferences = sessionProjectReferences(session);
-                    const shownProjects = projectReferences.slice(0, 2);
-                    const shownModels = session.models.slice(0, 3);
-                    const projectOverflow = projectReferences.length - shownProjects.length;
-                    const modelOverflow = session.models.length - shownModels.length;
-                    const tokenRatio = sessionScale.tokens > 0 ? session.totalTokens / sessionScale.tokens : 0;
-                    const costRatio = sessionScale.cost > 0 ? session.costUSD / sessionScale.cost : 0;
-                    const cost = costTone(session.costUSD, sessionScale.cost);
-                    const tokenLabel = isInactive
-                      ? t("sessions.token_bar_empty")
-                      : t("sessions.token_bar_label", {
-                          input: formatNumber(nonCachedInputTokens),
-                          cached: formatNumber(session.cachedInputTokens),
-                          output: formatNumber(session.outputTokens),
-                          total: formatNumber(session.totalTokens),
-                        });
-                    const tokenTotalLabel = t("sessions.token_total_label", {
-                      total: formatNumber(session.totalTokens),
-                      percent: formatPercent(tokenRatio),
-                    });
-                    const costLabel = t("sessions.cost_pill_label", {
-                      cost: formatCurrency(session.costUSD),
-                      percent: formatPercent(costRatio),
-                    });
-                    const isSubagent = Boolean(session.parentSessionId) || (session.agentDepth ?? 0) > 0;
-                    const hierarchyDepth = Math.min(session.agentDepth ?? (isSubagent ? 1 : 0), 6);
-                    const subagentLabel = [t("sessions.subagent"), session.agentNickname, session.agentRole]
-                      .filter(Boolean)
-                      .join(" · ");
-                    const isParentAgent = hasSubagents && session.path === agentGroup.rootPath;
-                    const connector = connectorMetadata.get(session.path);
-
-                    return (
-                      <div
-                        key={session.threadId || session.path}
-                        className="relative [container-type:inline-size] [container-name:session-card]"
-                        data-agent-depth={session.agentDepth ?? 0}
-                        style={{ paddingInlineStart: hierarchyDepth ? `${hierarchyDepth * 20}px` : undefined }}
-                      >
-                      {connector?.continuingAncestorDepths.map((ancestorDepth) => (
-                        <span
-                          key={ancestorDepth}
-                          aria-hidden="true"
-                          className="session-agent-rail"
-                          style={{ insetInlineStart: `${(ancestorDepth - 1) * 20 + 8}px` }}
-                        />
-                      ))}
-                      {isSubagent ? (
-                        <>
-                          <span
-                            aria-hidden="true"
-                            className="session-agent-branch"
-                            data-testid="agent-branch"
-                            style={{ insetInlineStart: `${Math.max(hierarchyDepth - 1, 0) * 20 + 8}px` }}
-                          />
-                          {connector?.hasFollowingVisibleSibling ? (
-                            <span
-                              aria-hidden="true"
-                              className="session-agent-sibling-stem"
-                              data-testid="agent-sibling-stem"
-                              style={{ insetInlineStart: `${Math.max(hierarchyDepth - 1, 0) * 20 + 8}px` }}
-                            />
-                          ) : null}
-                        </>
-                      ) : null}
-                      {connector?.hasVisibleChildren ? (
-                        <span
-                          aria-hidden="true"
-                          className="session-agent-child-stem"
-                          data-testid="agent-child-stem"
-                          style={{ insetInlineStart: `${hierarchyDepth * 20 + 8}px` }}
-                        />
-                      ) : null}
-                      <article
-                        tabIndex={onSessionClick ? 0 : undefined}
-                        role={onSessionClick ? "button" : undefined}
-                        aria-label={onSessionClick ? t("sessions.open_session", { title }) : undefined}
-                        data-testid="session-card"
-                        data-language={i18n.language.startsWith("zh") ? "zh" : "en"}
-                        onClick={(event) => {
-                          if (!onSessionClick) return;
-                          event.currentTarget.focus({ preventScroll: true });
-                          onSessionClick(session.originalSession);
-                        }}
-                        onKeyDown={(event) => {
-                          if (!onSessionClick) return;
-                          if (event.key === "Enter" || event.key === " ") {
-                            event.preventDefault();
-                            onSessionClick(session.originalSession);
-                          }
-                        }}
-                        className={`session-usage-card rounded-lg border border-border/50 bg-card/70 px-3 py-2.5 shadow-sm transition-colors duration-150 hover:border-primary/35 hover:bg-card ${isParentAgent ? "has-subagents" : ""} ${onSessionClick ? "cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary/70" : ""}`}
-                      >
-                        {isParentAgent ? (
-                          <button
-                            type="button"
-                            className="session-card-subagents flex w-full min-w-0 items-center gap-2 border-b border-indigo-500/15 pb-2 text-left text-xs transition hover:bg-indigo-500/5 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-400/50"
-                            data-testid="subagent-summary"
-                            aria-expanded={isExpanded}
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              toggleAgentGroup(groupKey);
-                            }}
-                            onKeyDown={(event) => event.stopPropagation()}
-                          >
-                            <GitBranch className="h-3.5 w-3.5 shrink-0 text-indigo-400" aria-hidden="true" />
-                            <span className="font-semibold text-foreground">
-                              {t("sessions.subagent_count", { count: agentGroup.sessions.length - 1 })}
-                            </span>
-                            <span className="ml-auto flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-muted-foreground">
-                              <span>{t("sessions.input_including_cache")} <strong className="tabular-nums text-foreground" data-testid="subagent-group-input">{formatSessionTokenCount(agentGroup.inputTokens)}</strong></span>
-                              <span>{t("sessions.cached")} <strong className="tabular-nums text-foreground" data-testid="subagent-group-cache">{formatSessionTokenCount(agentGroup.cachedInputTokens)}</strong></span>
-                              <span>{t("sessions.output")} <strong className="tabular-nums text-foreground" data-testid="subagent-group-output">{formatSessionTokenCount(agentGroup.outputTokens)}</strong></span>
-                              <span>{t("sessions.total_cost")} <strong className="tabular-nums text-foreground" data-testid="subagent-group-cost">{formatCurrency(agentGroup.costUSD)}</strong></span>
-                            </span>
-                            <span className="inline-flex items-center gap-1 rounded px-1.5 py-1 font-semibold text-indigo-400">
-                              {isExpanded ? t("sessions.detail.collapse") : t("sessions.detail.expand")}
-                              <ChevronDown className={`h-3.5 w-3.5 transition-transform ${isExpanded ? "" : "-rotate-90"}`} aria-hidden="true" />
-                            </span>
-                          </button>
-                        ) : null}
-                        <div className="session-card-summary min-w-0 space-y-1.5">
-                          <div className="flex min-w-0 items-center gap-2">
-                            <h3 className="truncate text-sm font-semibold leading-tight text-foreground" title={title}>{title}</h3>
-                            <SessionArchivedBadge path={session.path} />
-                            {isSubagent ? (
-                              <span
-                                className="shrink-0 rounded-full border border-indigo-500/25 bg-indigo-500/10 px-1.5 py-px text-[9px] font-semibold text-indigo-400"
-                                title={session.agentPath || subagentLabel}
-                              >
-                                {subagentLabel}
-                              </span>
-                            ) : null}
-                          </div>
-                          <div className="flex min-w-0 items-center gap-1.5 text-[10px] text-muted-foreground" title={projectReferences.map((project) => project.path).join("\n")}>
-                            <Folder className="h-3 w-3 flex-none opacity-70" />
-                            {shownProjects.length > 0 ? (
-                              <span className="flex min-w-0 items-center gap-1 truncate font-medium">
-                                {shownProjects.map((project) => (
-                                  <span key={project.path} className="inline-flex min-w-0 flex-col items-start" title={project.path}>
-                                    <span className="inline-flex min-w-0 items-center gap-1">
-                                      <span className="truncate">{projectLabel(project)}</span>
-                                      {project.codexProjectName ? <span className="shrink-0 rounded-full border border-indigo-500/20 bg-indigo-500/10 px-1 py-px text-[8px] font-semibold text-indigo-500">{t("projects.codex_project")}</span> : null}
-                                    </span>
-                                    {project.codexProjectName && project.codexProjectName !== project.displayName ? <span className="truncate font-mono text-[9px] opacity-80">{project.displayName}</span> : null}
-                                  </span>
-                                ))}
-                                {projectOverflow > 0 ? <span title={projectReferences.map((project) => project.path).join("\n")}>+{projectOverflow}</span> : null}
-                              </span>
-                            ) : <span className="italic">{t("sessions.no_workspace")}</span>}
-                            {session.threadName ? <span aria-hidden="true">·</span> : null}
-                            {session.threadName ? <span className="min-w-0 truncate font-mono" title={session.path}>{cleanSessionId(session.sessionId)}</span> : null}
-                          </div>
-                          <div className="flex min-w-0 items-center gap-1.5 text-[10px] text-muted-foreground/80">
-                            <span className="font-semibold tabular-nums text-foreground" title={fullTime}>{formattedTime}</span>
-                            <span aria-hidden="true">·</span>
-                            <span className="shrink-0 tabular-nums" data-testid="session-turn-count">{t("sessions.count_turns", { count: session.turnCount })}</span>
-                            {shownModels.length > 0 ? <span aria-hidden="true">·</span> : null}
-                            {shownModels.length > 0 ? (
-                              <span className="flex min-w-0 items-center gap-1 overflow-hidden" title={session.models.join(", ")}>
-                                {shownModels.map((model) => {
-                                  const tone = modelTone(model);
-                                  return (
-                                    <span
-                                      key={model}
-                                      data-model={model}
-                                      data-model-tone={tone.index}
-                                      className={`whitespace-nowrap rounded-full border px-1.5 py-px text-[9px] font-semibold ${tone.className}`}
-                                    >
-                                      {model}
-                                    </span>
-                                  );
-                                })}
-                                {modelOverflow > 0 ? <span className="whitespace-nowrap">+{modelOverflow}</span> : null}
-                              </span>
-                            ) : null}
-                            <span aria-hidden="true">·</span>
-                            <span className="shrink-0" title={session.path}>{formatBytes(session.sizeBytes)}</span>
-                          </div>
-                        </div>
-
-                        <div className="session-card-tokens min-w-0 space-y-1.5">
-                          <div className="flex items-center gap-2">
-                            <span className="text-[10px] font-medium text-muted-foreground">{t("sessions.total_tokens")}</span>
-                            <span
-                              className="relative isolate inline-flex min-w-[6.5rem] overflow-hidden rounded-full border border-primary/20 bg-primary/5 px-2 py-0.5 text-sm font-bold tabular-nums tracking-tight text-foreground"
-                              role="img"
-                              aria-label={tokenTotalLabel}
-                              data-testid="token-total"
-                            >
-                              {tokenRatio > 0 ? (
-                                <span
-                                  aria-hidden="true"
-                                  className="absolute inset-y-0 left-0 -z-10 bg-primary/20"
-                                  style={{ width: `${tokenRatio * 100}%`, minWidth: 2 }}
-                                />
-                              ) : null}
-                              <span className="relative">{formatSessionTokenCount(session.totalTokens)}</span>
-                            </span>
-                          </div>
-                          <div className="flex min-w-0 flex-wrap gap-x-1.5 gap-y-0.5 text-[10px] tabular-nums text-muted-foreground">
-                            <span>{t("sessions.input_including_cache")} <strong className="font-semibold text-foreground">{formatSessionTokenCount(session.inputTokens)}</strong></span>
-                            <span aria-hidden="true">·</span>
-                            <span>{t("sessions.cached")} <strong className="font-semibold text-foreground">{formatSessionTokenCount(session.cachedInputTokens)}</strong></span>
-                          </div>
-                          <div className="flex min-w-0 flex-wrap gap-x-1.5 gap-y-0.5 text-[10px] tabular-nums text-muted-foreground">
-                            <span>{t("sessions.output")} <strong className="font-semibold text-foreground">{formatSessionTokenCount(session.outputTokens)}</strong></span>
-                            <span aria-hidden="true">·</span>
-                            <span className="shrink-0">{t(showSessionCredits ? "session_credits.estimated_cost" : "sessions.cols.cost")}</span>
-                            <span
-                              role="img"
-                              aria-label={costLabel}
-                              data-cost-tone={cost.name}
-                              data-testid="session-cost"
-                              className={`relative isolate inline-flex min-w-[4.5rem] overflow-hidden rounded-full border px-1.5 py-px font-semibold ${cost.className}`}
-                            >
-                              {costRatio > 0 ? (
-                                <span
-                                  aria-hidden="true"
-                                  className={`absolute inset-y-0 left-0 -z-10 ${cost.fillClassName}`}
-                                  style={{ width: `${costRatio * 100}%`, minWidth: 2 }}
-                                />
-                              ) : null}
-                              <span className="relative ml-auto">{formatCurrency(session.costUSD)}</span>
-                            </span>
-                          </div>
-                          {showSessionCredits && creditsActive ? <SessionCredits row={session.threadId ? credits.rows[session.threadId] : undefined} loading={credits.loading} error={credits.error} hasThreadId={Boolean(session.threadId)} /> : null}
-                          <div className="flex h-1.5 overflow-hidden rounded-full bg-muted" role="img" aria-label={tokenLabel} data-testid="token-bar">
-                            {isInactive ? null : (
-                              <>
-                                <span data-token-segment="input" className="h-full flex-none bg-sky-500" style={{ width: `${(nonCachedInputTokens / session.totalTokens) * 100}%`, minWidth: nonCachedInputTokens > 0 ? 2 : undefined }} />
-                                <span data-token-segment="cached" className="h-full flex-none bg-emerald-500" style={{ width: `${(session.cachedInputTokens / session.totalTokens) * 100}%`, minWidth: session.cachedInputTokens > 0 ? 2 : undefined }} />
-                                <span data-token-segment="output" className="h-full flex-none bg-violet-500" style={{ width: `${(session.outputTokens / session.totalTokens) * 100}%`, minWidth: session.outputTokens > 0 ? 2 : undefined }} />
-                              </>
-                            )}
-                          </div>
-                          {isInactive ? <div className="text-[9px] italic text-muted-foreground">{t("daily.no_activity")}</div> : null}
-                        </div>
-
-                        <div className="session-card-quota min-w-0">
-                          <SessionQuotaUsageView usage={session.quotaUsage} />
-                        </div>
-                      </article>
-                      </div>
-                    );
-                          })}
-                        </div>
-                      </div>
-                    );
+                    return <SessionCards key={agentGroup.key} agentGroup={agentGroup} groupKey={groupKey}
+                      isExpanded={Boolean(expandedAgentGroups[groupKey])} toggleAgentGroup={toggleAgentGroup}
+                      onSessionClick={onSessionClick} showSessionCredits={showSessionCredits}
+                      credits={showSessionCredits && creditsActive ? credits : null}
+                      maxTokens={sessionScale.tokens} maxCost={sessionScale.cost} />;
                   })}
                   {agentGroupPageSize && (visibleGroupCounts[group.date] ?? agentGroupPageSize) < group.agentGroups.length ? (
                     <Button variant="secondary" size="sm" onClick={() => setVisibleGroupCounts((previous) => ({
@@ -1007,3 +751,292 @@ export const SessionUsageTable = memo(function SessionUsageTable({
     </div>
   );
 });
+
+const SessionCards = memo(function SessionCards({
+  agentGroup, groupKey, isExpanded, toggleAgentGroup, onSessionClick, showSessionCredits, credits, maxTokens, maxCost,
+}: {
+  agentGroup: ReturnType<typeof groupSessionsByAgentHierarchy>[number];
+  groupKey: string;
+  isExpanded: boolean;
+  toggleAgentGroup: (key: string) => void;
+  onSessionClick: SessionUsageTableProps["onSessionClick"];
+  showSessionCredits: boolean;
+  credits: ReturnType<typeof useSessionCredits> | null;
+  maxTokens: number;
+  maxCost: number;
+}) {
+  const { t, i18n } = useTranslation();
+  const hasSubagents = agentGroup.sessions.length > 1;
+  const visibleSessions = hasSubagents && !isExpanded
+    ? [agentGroup.sessions[0], ...agentGroup.sessions.slice(1, COLLAPSED_SUBAGENT_LIMIT + 1)]
+    : agentGroup.sessions;
+  const connectorMetadata = buildAgentConnectorMetadata(visibleSessions);
+
+  return (
+    <div key={agentGroup.key} className="space-y-2" data-testid={hasSubagents ? "subagent-group" : undefined}>
+      <div className="space-y-2">
+        {visibleSessions.map((session) => {
+          const isInactive = session.totalTokens === 0;
+          const nonCachedInputTokens = Math.max(session.inputTokens - session.cachedInputTokens, 0);
+          const fullTime = new Date(session.modifiedAtMs).toLocaleString(i18n.resolvedLanguage ?? i18n.language);
+          const formattedTime = new Date(session.modifiedAtMs).toLocaleTimeString(i18n.resolvedLanguage ?? i18n.language, {
+            hour: "2-digit",
+            minute: "2-digit",
+          });
+          const title = session.threadName || cleanSessionId(session.sessionId);
+          const projectReferences = sessionProjectReferences(session);
+          const shownProjects = projectReferences.slice(0, 2);
+          const shownModels = session.models.slice(0, 3);
+          const projectOverflow = projectReferences.length - shownProjects.length;
+          const modelOverflow = session.models.length - shownModels.length;
+          const tokenRatio = maxTokens > 0 ? session.totalTokens / maxTokens : 0;
+          const costRatio = maxCost > 0 ? session.costUSD / maxCost : 0;
+          const cost = costTone(session.costUSD, maxCost);
+          const tokenLabel = isInactive
+            ? t("sessions.token_bar_empty")
+            : t("sessions.token_bar_label", {
+                input: formatNumber(nonCachedInputTokens),
+                cached: formatNumber(session.cachedInputTokens),
+                output: formatNumber(session.outputTokens),
+                total: formatNumber(session.totalTokens),
+              });
+          const tokenTotalLabel = t("sessions.token_total_label", {
+            total: formatNumber(session.totalTokens),
+            percent: formatPercent(tokenRatio),
+          });
+          const costLabel = t("sessions.cost_pill_label", {
+            cost: formatCurrency(session.costUSD),
+            percent: formatPercent(costRatio),
+          });
+          const isSubagent = Boolean(session.parentSessionId) || (session.agentDepth ?? 0) > 0;
+          const hierarchyDepth = Math.min(session.agentDepth ?? (isSubagent ? 1 : 0), 6);
+          const subagentLabel = [t("sessions.subagent"), session.agentNickname, session.agentRole]
+            .filter(Boolean)
+            .join(" · ");
+          const isParentAgent = hasSubagents && session.path === agentGroup.rootPath;
+          const connector = connectorMetadata.get(session.path);
+
+          return (
+            <div
+              key={session.threadId || session.path}
+              className="relative [container-type:inline-size] [container-name:session-card]"
+              data-agent-depth={session.agentDepth ?? 0}
+              style={{ paddingInlineStart: hierarchyDepth ? `${hierarchyDepth * 20}px` : undefined }}
+            >
+            {connector?.continuingAncestorDepths.map((ancestorDepth) => (
+              <span
+                key={ancestorDepth}
+                aria-hidden="true"
+                className="session-agent-rail"
+                style={{ insetInlineStart: `${(ancestorDepth - 1) * 20 + 8}px` }}
+              />
+            ))}
+            {isSubagent ? (
+              <>
+                <span
+                  aria-hidden="true"
+                  className="session-agent-branch"
+                  data-testid="agent-branch"
+                  style={{ insetInlineStart: `${Math.max(hierarchyDepth - 1, 0) * 20 + 8}px` }}
+                />
+                {connector?.hasFollowingVisibleSibling ? (
+                  <span
+                    aria-hidden="true"
+                    className="session-agent-sibling-stem"
+                    data-testid="agent-sibling-stem"
+                    style={{ insetInlineStart: `${Math.max(hierarchyDepth - 1, 0) * 20 + 8}px` }}
+                  />
+                ) : null}
+              </>
+            ) : null}
+            {connector?.hasVisibleChildren ? (
+              <span
+                aria-hidden="true"
+                className="session-agent-child-stem"
+                data-testid="agent-child-stem"
+                style={{ insetInlineStart: `${hierarchyDepth * 20 + 8}px` }}
+              />
+            ) : null}
+            <article
+              tabIndex={onSessionClick ? 0 : undefined}
+              role={onSessionClick ? "button" : undefined}
+              aria-label={onSessionClick ? t("sessions.open_session", { title }) : undefined}
+              data-testid="session-card"
+              data-language={i18n.language.startsWith("zh") ? "zh" : "en"}
+              onClick={(event) => {
+                if (!onSessionClick) return;
+                event.currentTarget.focus({ preventScroll: true });
+                onSessionClick(session.originalSession);
+              }}
+              onKeyDown={(event) => {
+                if (!onSessionClick) return;
+                if (event.key === "Enter" || event.key === " ") {
+                  event.preventDefault();
+                  onSessionClick(session.originalSession);
+                }
+              }}
+              className={`session-usage-card rounded-lg border border-border/50 bg-card/70 px-3 py-2.5 shadow-sm transition-colors duration-150 hover:border-primary/35 hover:bg-card ${isParentAgent ? "has-subagents" : ""} ${onSessionClick ? "cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary/70" : ""}`}
+            >
+              {isParentAgent ? (
+                <button
+                  type="button"
+                  className="session-card-subagents flex w-full min-w-0 items-center gap-2 border-b border-indigo-500/15 pb-2 text-left text-xs transition hover:bg-indigo-500/5 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-indigo-400/50"
+                  data-testid="subagent-summary"
+                  aria-expanded={isExpanded}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    toggleAgentGroup(groupKey);
+                  }}
+                  onKeyDown={(event) => event.stopPropagation()}
+                >
+                  <GitBranch className="h-3.5 w-3.5 shrink-0 text-indigo-400" aria-hidden="true" />
+                  <span className="font-semibold text-foreground">
+                    {t("sessions.subagent_count", { count: agentGroup.sessions.length - 1 })}
+                  </span>
+                  <span className="ml-auto flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-muted-foreground">
+                    <span>{t("sessions.input_including_cache")} <strong className="tabular-nums text-foreground" data-testid="subagent-group-input">{formatSessionTokenCount(agentGroup.inputTokens)}</strong></span>
+                    <span>{t("sessions.cached")} <strong className="tabular-nums text-foreground" data-testid="subagent-group-cache">{formatSessionTokenCount(agentGroup.cachedInputTokens)}</strong></span>
+                    <span>{t("sessions.output")} <strong className="tabular-nums text-foreground" data-testid="subagent-group-output">{formatSessionTokenCount(agentGroup.outputTokens)}</strong></span>
+                    <span>{t("sessions.total_cost")} <strong className="tabular-nums text-foreground" data-testid="subagent-group-cost">{formatCurrency(agentGroup.costUSD)}</strong></span>
+                  </span>
+                  <span className="inline-flex items-center gap-1 rounded px-1.5 py-1 font-semibold text-indigo-400">
+                    {isExpanded ? t("sessions.detail.collapse") : t("sessions.detail.expand")}
+                    <ChevronDown className={`h-3.5 w-3.5 transition-transform ${isExpanded ? "" : "-rotate-90"}`} aria-hidden="true" />
+                  </span>
+                </button>
+              ) : null}
+              <div className="session-card-summary min-w-0 space-y-1.5">
+                <div className="flex min-w-0 items-center gap-2">
+                  <h3 className="truncate text-sm font-semibold leading-tight text-foreground" title={title}>{title}</h3>
+                  <SessionArchivedBadge path={session.path} />
+                  {isSubagent ? (
+                    <span
+                      className="shrink-0 rounded-full border border-indigo-500/25 bg-indigo-500/10 px-1.5 py-px text-[9px] font-semibold text-indigo-400"
+                      title={session.agentPath || subagentLabel}
+                    >
+                      {subagentLabel}
+                    </span>
+                  ) : null}
+                </div>
+                <div className="flex min-w-0 items-center gap-1.5 text-[10px] text-muted-foreground" title={projectReferences.map((project) => project.path).join("\n")}>
+                  <Folder className="h-3 w-3 flex-none opacity-70" />
+                  {shownProjects.length > 0 ? (
+                    <span className="flex min-w-0 items-center gap-1 truncate font-medium">
+                      {shownProjects.map((project) => (
+                        <span key={project.path} className="inline-flex min-w-0 flex-col items-start" title={project.path}>
+                          <span className="inline-flex min-w-0 items-center gap-1">
+                            <span className="truncate">{projectLabel(project)}</span>
+                            {project.codexProjectName ? <span className="shrink-0 rounded-full border border-indigo-500/20 bg-indigo-500/10 px-1 py-px text-[8px] font-semibold text-indigo-500">{t("projects.codex_project")}</span> : null}
+                          </span>
+                          {project.codexProjectName && project.codexProjectName !== project.displayName ? <span className="truncate font-mono text-[9px] opacity-80">{project.displayName}</span> : null}
+                        </span>
+                      ))}
+                      {projectOverflow > 0 ? <span title={projectReferences.map((project) => project.path).join("\n")}>+{projectOverflow}</span> : null}
+                    </span>
+                  ) : <span className="italic">{t("sessions.no_workspace")}</span>}
+                  {session.threadName ? <span aria-hidden="true">·</span> : null}
+                  {session.threadName ? <span className="min-w-0 truncate font-mono" title={session.path}>{cleanSessionId(session.sessionId)}</span> : null}
+                </div>
+                <div className="flex min-w-0 items-center gap-1.5 text-[10px] text-muted-foreground/80">
+                  <span className="font-semibold tabular-nums text-foreground" title={fullTime}>{formattedTime}</span>
+                  <span aria-hidden="true">·</span>
+                  <span className="shrink-0 tabular-nums" data-testid="session-turn-count">{t("sessions.count_turns", { count: session.turnCount })}</span>
+                  {shownModels.length > 0 ? <span aria-hidden="true">·</span> : null}
+                  {shownModels.length > 0 ? (
+                    <span className="flex min-w-0 items-center gap-1 overflow-hidden" title={session.models.join(", ")}>
+                      {shownModels.map((model) => {
+                        const tone = modelTone(model);
+                        return (
+                          <span
+                            key={model}
+                            data-model={model}
+                            data-model-tone={tone.index}
+                            className={`whitespace-nowrap rounded-full border px-1.5 py-px text-[9px] font-semibold ${tone.className}`}
+                          >
+                            {model}
+                          </span>
+                        );
+                      })}
+                      {modelOverflow > 0 ? <span className="whitespace-nowrap">+{modelOverflow}</span> : null}
+                    </span>
+                  ) : null}
+                  <span aria-hidden="true">·</span>
+                  <span className="shrink-0" title={session.path}>{formatBytes(session.sizeBytes)}</span>
+                </div>
+              </div>
+
+              <div className="session-card-tokens min-w-0 space-y-1.5">
+                <div className="flex items-center gap-2">
+                  <span className="text-[10px] font-medium text-muted-foreground">{t("sessions.total_tokens")}</span>
+                  <span
+                    className="relative isolate inline-flex min-w-[6.5rem] overflow-hidden rounded-full border border-primary/20 bg-primary/5 px-2 py-0.5 text-sm font-bold tabular-nums tracking-tight text-foreground"
+                    role="img"
+                    aria-label={tokenTotalLabel}
+                    data-testid="token-total"
+                  >
+                    {tokenRatio > 0 ? (
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-y-0 left-0 -z-10 bg-primary/20"
+                        style={{ width: `${tokenRatio * 100}%`, minWidth: 2 }}
+                      />
+                    ) : null}
+                    <span className="relative">{formatSessionTokenCount(session.totalTokens)}</span>
+                  </span>
+                </div>
+                <div className="flex min-w-0 flex-wrap gap-x-1.5 gap-y-0.5 text-[10px] tabular-nums text-muted-foreground">
+                  <span>{t("sessions.input_including_cache")} <strong className="font-semibold text-foreground">{formatSessionTokenCount(session.inputTokens)}</strong></span>
+                  <span aria-hidden="true">·</span>
+                  <span>{t("sessions.cached")} <strong className="font-semibold text-foreground">{formatSessionTokenCount(session.cachedInputTokens)}</strong></span>
+                </div>
+                <div className="flex min-w-0 flex-wrap gap-x-1.5 gap-y-0.5 text-[10px] tabular-nums text-muted-foreground">
+                  <span>{t("sessions.output")} <strong className="font-semibold text-foreground">{formatSessionTokenCount(session.outputTokens)}</strong></span>
+                  <span aria-hidden="true">·</span>
+                  <span className="shrink-0">{t(showSessionCredits ? "session_credits.estimated_cost" : "sessions.cols.cost")}</span>
+                  <span
+                    role="img"
+                    aria-label={costLabel}
+                    data-cost-tone={cost.name}
+                    data-testid="session-cost"
+                    className={`relative isolate inline-flex min-w-[4.5rem] overflow-hidden rounded-full border px-1.5 py-px font-semibold ${cost.className}`}
+                  >
+                    {costRatio > 0 ? (
+                      <span
+                        aria-hidden="true"
+                        className={`absolute inset-y-0 left-0 -z-10 ${cost.fillClassName}`}
+                        style={{ width: `${costRatio * 100}%`, minWidth: 2 }}
+                      />
+                    ) : null}
+                    <span className="relative ml-auto">{formatCurrency(session.costUSD)}</span>
+                  </span>
+                </div>
+                {showSessionCredits && credits ? <SessionCredits row={session.threadId ? credits.rows[session.threadId] : undefined} loading={credits.loading} error={credits.error} hasThreadId={Boolean(session.threadId)} /> : null}
+                <div className="flex h-1.5 overflow-hidden rounded-full bg-muted" role="img" aria-label={tokenLabel} data-testid="token-bar">
+                  {isInactive ? null : (
+                    <>
+                      <span data-token-segment="input" className="h-full flex-none bg-sky-500" style={{ width: `${(nonCachedInputTokens / session.totalTokens) * 100}%`, minWidth: nonCachedInputTokens > 0 ? 2 : undefined }} />
+                      <span data-token-segment="cached" className="h-full flex-none bg-emerald-500" style={{ width: `${(session.cachedInputTokens / session.totalTokens) * 100}%`, minWidth: session.cachedInputTokens > 0 ? 2 : undefined }} />
+                      <span data-token-segment="output" className="h-full flex-none bg-violet-500" style={{ width: `${(session.outputTokens / session.totalTokens) * 100}%`, minWidth: session.outputTokens > 0 ? 2 : undefined }} />
+                    </>
+                  )}
+                </div>
+                {isInactive ? <div className="text-[9px] italic text-muted-foreground">{t("daily.no_activity")}</div> : null}
+              </div>
+
+              <div className="session-card-quota min-w-0">
+                <SessionQuotaUsageView usage={session.quotaUsage} />
+              </div>
+            </article>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}, (a, b) => a.groupKey === b.groupKey && a.isExpanded === b.isExpanded
+  && a.onSessionClick === b.onSessionClick && a.toggleAgentGroup === b.toggleAgentGroup
+  && a.showSessionCredits === b.showSessionCredits && a.credits === b.credits
+  && a.maxTokens === b.maxTokens && a.maxCost === b.maxCost
+  && a.agentGroup.rootPath === b.agentGroup.rootPath
+  && a.agentGroup.sessions.length === b.agentGroup.sessions.length
+  && a.agentGroup.sessions.every((row, i) => row === b.agentGroup.sessions[i]));

@@ -40,6 +40,9 @@ describe("live session logs", () => {
       encode("event_msg", { type: "token_count", info: { last_token_usage: { input_tokens: 200, output_tokens: 20 } } }));
     await expect(detail).toHaveText(expect.stringContaining("Reply without quota"), { wait: 8000 });
     await expect(detail).toHaveText(expect.stringContaining("Live follow-up"));
+    await detail.$("button=Raw JSONL").click();
+    await expect(detail).toHaveText(expect.stringContaining("Reply without quota"));
+    await detail.$("button=Timeline").click();
     await browser.tauri.execute(({ core }) => core.invoke("plugin:window|hide", { label: "main" }));
     await browser.waitUntil(async () => !(await browser.tauri.execute(({ core }) => core.invoke("plugin:window|is_visible", { label: "main" }))));
     await browser.execute(async () => {

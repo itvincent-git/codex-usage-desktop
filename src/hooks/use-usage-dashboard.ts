@@ -405,10 +405,19 @@ export function useUsageDashboard(accountList: AccountList | null, keepSessionsC
           const { updated, removed } = await refreshChangedSessions();
           if (disposed || (!updated.length && !removed.length)) return;
           const replaced = new Set([...removed, ...updated.map((row) => row.path)]);
-          setSessions((current) => [
-            ...updated,
-            ...current.filter((row) => !replaced.has(row.path)),
-          ].sort((a, b) => b.modifiedAtMs - a.modifiedAtMs));
+          updated.sort((a, b) => b.modifiedAtMs - a.modifiedAtMs);
+          setSessions((current) => {
+            const merged: SessionDetailRow[] = [];
+            let index = 0;
+            for (const row of current) {
+              if (replaced.has(row.path)) continue;
+              while (index < updated.length && updated[index].modifiedAtMs >= row.modifiedAtMs) {
+                merged.push(updated[index++]);
+              }
+              merged.push(row);
+            }
+            return merged.concat(updated.slice(index));
+          });
         } catch (error) {
           console.warn("Could not refresh changed sessions", error);
         } finally {
@@ -722,7 +731,7 @@ export function useUsageDashboard(accountList: AccountList | null, keepSessionsC
     };
   }, [bootstrapped]);
 
-  const lastTray = useRef<string | null>(null);
+  const lastTray = useRef<{ key: string; icon: string } | null>(null);
   // Update tray icon whenever limits, overview, translation, or tray settings change
   useEffect(() => {
     if (!bootstrapped) return;
@@ -877,10 +886,12 @@ export function useUsageDashboard(accountList: AccountList | null, keepSessionsC
     };
     // Repeated quota samples can have new timestamps but identical tray content.
     const key = JSON.stringify(payload);
-    if (lastTray.current === key) return;
-    lastTray.current = key;
-    void updateTray(payload).catch((err) => {
-      if (lastTray.current === key) lastTray.current = null;
+    if (lastTray.current?.key === key) return;
+    const icon = JSON.stringify([title, indicators, metrics]);
+    const keepIcon = lastTray.current?.icon === icon;
+    lastTray.current = { key, icon };
+    void updateTray(payload, keepIcon).catch((err) => {
+      if (lastTray.current?.icon === icon) lastTray.current = null;
       console.warn("Failed to update tray", err);
     });
   }, [
@@ -945,7 +956,8 @@ export function useUsageDashboard(accountList: AccountList | null, keepSessionsC
   }
 
   const handleLocalScanComplete = useCallback(async (scan: ScanResponse, updatedSession?: SessionDetailRow, previousPath?: string) => {
-    if (updatedSession) setSessions((current) => current.map((session) => session.path === previousPath ? updatedSession : session));
+    if (updatedSession) setSessions((current) => current.map((session) => session.path === previousPath ? updatedSession : session)
+      .sort((a, b) => b.modifiedAtMs - a.modifiedAtMs));
     const generation = ++localReloadGeneration.current;
     const overviewRequest = ++overviewGeneration.current;
     const sessionsRequest = ++sessionsGeneration.current;

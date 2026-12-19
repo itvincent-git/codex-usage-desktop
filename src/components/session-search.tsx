@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { SessionReplayDetail } from "@/lib/api";
 import type { SearchScope, SessionSearchHit, SessionSearchRequest, SessionSearchResponse, SessionSearchResult } from "@/lib/session-search";
 
-type SearchDocument = Pick<SessionReplayDetail, "turns" | "rawJsonl">;
+type SearchDocument = Pick<SessionReplayDetail, "turns"> & { rawJsonl?: string };
 
 export type SessionSearchState = SessionSearchResult & {
   source: SearchDocument;
@@ -19,7 +19,7 @@ const EMPTY_RESULT: SessionSearchResult = { count: 0, index: 0, hit: null, match
 
 export function SessionSearchToolbar({ id, detail, scope, onChange, onClose, ref }: {
   id?: string;
-  detail: SearchDocument;
+  detail: SearchDocument | null;
   scope: SearchScope;
   onChange: (state: SessionSearchState) => void;
   onClose: () => void;
@@ -43,7 +43,7 @@ export function SessionSearchToolbar({ id, detail, scope, onChange, onClose, ref
   }
 
   function clear() {
-    if (!query) return false;
+    if (!query || !detail) return false;
     requestId.current += 1;
     send({ type: "cancel" });
     setQuery("");
@@ -56,18 +56,20 @@ export function SessionSearchToolbar({ id, detail, scope, onChange, onClose, ref
 
   useEffect(() => {
     failed.current = false;
-    if (!enabled) return;
+    if (!enabled || !detail) return;
     const worker = new Worker(new URL("../lib/session-search.worker.ts", import.meta.url), { type: "module" });
     workerRef.current = worker;
-    worker.postMessage({ type: "init", turns: detail.turns, rawJsonl: detail.rawJsonl } satisfies SessionSearchRequest);
+    worker.postMessage({ type: "init", turns: scope === "raw" ? [] : detail.turns, rawJsonl: detail.rawJsonl ?? "" } satisfies SessionSearchRequest);
     return () => {
       requestId.current += 1;
       worker.terminate();
       workerRef.current = null;
     };
-  }, [detail, enabled]);
+  }, [detail, enabled, scope]);
 
   useEffect(() => {
+    // A suspended tab keeps the query and selection, but releases its worker.
+    if (!detail) return;
     const id = ++requestId.current;
     const active = query.length > 0;
     setResult(EMPTY_RESULT);

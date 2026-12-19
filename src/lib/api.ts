@@ -477,7 +477,6 @@ export type SessionReplayDetail = {
   threadName: string | null;
   modifiedAtMs: number;
   sizeBytes: number;
-  rawJsonl: string;
   agents: Array<{
     path: string;
     sessionId: string;
@@ -566,6 +565,10 @@ export type SessionReplayDetail = {
   }>;
 };
 
+export function fetchSessionRaw(path: string, lines?: number[]) {
+  return invoke<string>("fetch_session_raw", { path, lines });
+}
+
 type ReplayTurn = SessionReplayDetail["turns"][number];
 type TurnArray = { [K in keyof ReplayTurn]: ReplayTurn[K] extends unknown[] ? K : never }[keyof ReplayTurn];
 type TurnPrefixes = Record<TurnArray, number>;
@@ -578,7 +581,6 @@ export async function fetchSessionDetail(path: string, previous?: SessionReplayD
   if (!previous || !update.prefixes) return update;
 
   const { prefixes, ...detail } = update;
-  detail.rawJsonl = previous.rawJsonl + detail.rawJsonl;
   // Unchanged turns are omitted from the wire response. A changed turn
   // carries only the suffix of each array, including corrections to tools.
   let next = 0;
@@ -619,12 +621,12 @@ export type TrayMenuUpdate = {
   popover?: TrayPopoverData;
 };
 
-export async function updateTray(payload: TrayMenuUpdate): Promise<void> {
+export async function updateTray(payload: TrayMenuUpdate, keepIcon = false): Promise<void> {
   const { indicators, metrics = [], ...menu } = payload;
-  const icon = /Mac/.test(navigator.platform) && indicators && (indicators.length > 0 || metrics.length > 0)
+  const icon = !keepIcon && /Mac/.test(navigator.platform) && indicators && (indicators.length > 0 || metrics.length > 0)
     ? renderTrayIcon(indicators, metrics)
     : null;
-  return invoke<void>("update_tray", { payload: { ...menu, icon } });
+  return invoke<void>("update_tray", { payload: { ...menu, icon, keep_icon: keepIcon } });
 }
 
 export type SessionRescanResponse = {

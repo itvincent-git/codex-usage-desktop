@@ -542,6 +542,34 @@ async fn fetch_session_details(
 }
 
 #[tauri::command]
+async fn fetch_session_raw(
+    state: tauri::State<'_, AppState>,
+    path: String,
+    lines: Option<Vec<usize>>,
+) -> Result<String, String> {
+    let live = state.live_replay.clone();
+    let database_path = state.database_path.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let db = db::open_database(&database_path)?;
+        let record = db::query_session_rollup_record(&db, &path)?
+            .ok_or_else(|| "Session file is not indexed".to_string())?;
+        let path = std::path::Path::new(&record.path);
+        match lines {
+            Some(lines) => {
+                let offsets = live
+                    .try_lock()
+                    .ok()
+                    .and_then(|cache| cache.line_offsets(&record.path, &lines));
+                session_file::read_session_lines(path, &lines, offsets).map_err(|e| e.to_string())
+            }
+            None => session_file::read_session_file(path),
+        }
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
 async fn fetch_session_detail(
     state: tauri::State<'_, AppState>,
     path: String,
@@ -1040,7 +1068,7 @@ struct TrayMenuItemDto {
 #[cfg(target_os = "macos")]
 #[derive(serde::Deserialize)]
 struct TrayIconBitmap {
-    rgba: Vec<u8>,
+    alpha: String,
     width: u32,
     height: u32,
 }
@@ -1057,6 +1085,9 @@ struct TrayMenuUpdate {
     popover: Option<serde_json::Value>,
     #[cfg(target_os = "macos")]
     icon: Option<TrayIconBitmap>,
+    #[cfg(target_os = "macos")]
+    #[serde(default)]
+    keep_icon: bool,
 }
 
 #[tauri::command]
@@ -1069,15 +1100,24 @@ fn update_tray(app: tauri::AppHandle, payload: TrayMenuUpdate) -> Result<(), Str
     if let Some(tray) = app.tray_by_id("main") {
         #[cfg(target_os = "macos")]
         {
+            if payload.keep_icon {
+                return tray
+                    .set_tooltip(Some(&payload.title))
+                    .map_err(|error| error.to_string());
+            }
             if let Some(icon) = payload.icon {
+                use base64::{engine::general_purpose::STANDARD, Engine};
+                let alpha = STANDARD
+                    .decode(icon.alpha)
+                    .map_err(|error| error.to_string())?;
                 if icon.width == 0
                     || icon.height == 0
-                    || u64::from(icon.width) * u64::from(icon.height) * 4 != icon.rgba.len() as u64
+                    || u64::from(icon.width) * u64::from(icon.height) != alpha.len() as u64
                 {
                     return Err("Invalid tray icon dimensions".to_string());
                 }
                 let icon = tauri::image::Image::new_owned(
-                    icon.rgba,
+                    alpha.into_iter().flat_map(|a| [0, 0, 0, a]).collect(),
                     icon.width,
                     icon.height,
                 )
@@ -1504,6 +1544,7 @@ pub fn run() {
             fetch_project_session_days,
             fetch_project_day_sessions,
             fetch_session_detail,
+            fetch_session_raw,
             update_tray,
             #[cfg(any(target_os = "macos", windows))]
             screen_edge::get_screen_edge_state,

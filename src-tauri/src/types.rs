@@ -696,6 +696,7 @@ pub struct SessionReplayDetail {
     pub thread_name: Option<String>,
     pub modified_at_ms: i64,
     pub size_bytes: i64,
+    #[serde(skip)]
     pub raw_jsonl: String,
     pub agents: Vec<SessionReplayAgent>,
     pub summary: SessionReplaySummary,

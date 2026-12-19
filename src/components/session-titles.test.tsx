@@ -68,7 +68,6 @@ function replayDetail(overrides: Partial<SessionReplayDetail>): SessionReplayDet
     threadName: "Root session",
     modifiedAtMs: 0,
     sizeBytes: 0,
-    rawJsonl: "",
     agents: [],
     summary: {
       startTime: null, endTime: null, durationMs: null, timeToFirstTokenMs: null,
@@ -284,8 +283,11 @@ describe("session daily usage", () => {
     });
 
     try {
-      render(<SessionUsageTable sessions={sessions} />);
+      const { rerender } = render(<SessionUsageTable sessions={sessions} />);
       expect(parseSpy.mock.calls.length).toBeLessThan(500);
+      parseSpy.mockClear();
+      rerender(<SessionUsageTable sessions={[...sessions.slice(0, -1), { ...sessions.at(-1)!, turnCount: 2 }]} />);
+      expect(parseSpy.mock.calls.length).toBeLessThan(20);
     } finally {
       parseSpy.mockRestore();
     }
@@ -1175,7 +1177,6 @@ describe("session titles", () => {
       threadName: null,
       modifiedAtMs: new Date("2026-07-15T08:00:00Z").getTime(),
       sizeBytes: 1024,
-      rawJsonl: "",
       summary: {
         startTime: null,
         endTime: null,
@@ -1397,7 +1398,6 @@ describe("session titles", () => {
       threadName: null,
       modifiedAtMs: 0,
       sizeBytes: 0,
-      rawJsonl: "",
       summary: {
         startTime: null, endTime: null, durationMs: null, timeToFirstTokenMs: null,
         cwd: null, projects: [], models: [], cliVersion: null, git: {}, inputTokens: 0,
@@ -1440,14 +1440,36 @@ describe("session refresh", () => {
     patchResults: [], tokenEvents: [], errors: [], items: [],
   });
 
+  it("releases a cold replay and restores its scroll and collapsed turns when selected again", async () => {
+    await i18n.changeLanguage("en");
+    const row = session({});
+    const replay = replayDetail({ path: row.path, turns: [turn("old"), turn("next")] });
+    invokeMock.mockResolvedValue(replay);
+    const tab = (active: boolean) =>
+      <SessionDetailModal session={row} isActive={active} retainReplay={active} onClose={vi.fn()} />;
+    const { rerender } = render(tab(true));
+    await userEvent.click(await screen.findByRole("button", { name: /Turn old/, expanded: true }));
+    const scroll = screen.getByTestId("session-detail-scroll");
+    scroll.scrollTop = 123;
+    fireEvent.scroll(scroll);
+    rerender(tab(false));
+    expect(scroll.querySelector("section")).toBeNull();
+    scroll.scrollTop = 0;
+    rerender(tab(true));
+    await screen.findByRole("button", { name: /Turn old/, expanded: false });
+    expect(scroll.scrollTop).toBe(123);
+    expect(invokeMock.mock.calls.filter(([name]) => name === "fetch_session_detail")).toHaveLength(2);
+  });
+
   it("keeps content while busy, retries failure and preserves tab, scroll and turn expansion", async () => {
     await i18n.changeLanguage("en");
     let complete!: (value: unknown) => void;
-    const initial = replayDetail({ path: "/tmp/rollout.jsonl", rawJsonl: "before", turns: [turn("old")] });
-    const next = { ...initial, rawJsonl: "after refresh", turns: [turn("old"), turn("new")] };
+    const initial = replayDetail({ path: "/tmp/rollout.jsonl", turns: [turn("old")] });
+    const next = { ...initial, turns: [turn("old"), turn("new")] };
     let attempts = 0;
     invokeMock.mockImplementation((command: string) => {
       if (command === "fetch_session_detail") return Promise.resolve(initial);
+      if (command === "fetch_session_raw") return Promise.resolve(attempts === 2 ? "after refresh" : "before");
       if (command === "rescan_session") {
         if (++attempts === 1) return Promise.reject(new Error("disk unavailable"));
         return new Promise((resolve) => { complete = resolve; });
