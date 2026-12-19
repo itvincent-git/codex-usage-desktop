@@ -43,7 +43,7 @@ use types::{
     CodexLimitsResponse, CodexQuotaForecastResponse, CodexResetAnnouncement,
     CodexWindowActivationResponse, ExportResponse, ModelPricingCatalogResponse,
     MonthlyUsageResponse, OverviewResponse, ProjectAnalyticsResponse, ScanResponse,
-    SessionDetailRow, SessionReplayDetail, UpdateCheckResponse, UpdateDownloadProgress,
+    SessionDetailRow, UpdateCheckResponse, UpdateDownloadProgress,
     UpdateInstallResponse, UsageRefreshResponse,
 };
 
@@ -51,6 +51,8 @@ const DEFAULT_BACKGROUND_RESCAN_INTERVAL: Duration = Duration::from_secs(5 * 60)
 const ALLOWED_BACKGROUND_RESCAN_MINUTES: [u64; 8] = [1, 2, 3, 4, 5, 15, 30, 60];
 
 struct AppState {
+    live_usage: Arc<Mutex<scanner::LiveUsage>>,
+    live_replay: Arc<Mutex<session_replay::LiveReplay>>,
     database_path: PathBuf,
     pricing_cache_path: PathBuf,
     window_activation_marker_path: PathBuf,
@@ -222,6 +224,32 @@ async fn scan_usage(state: tauri::State<'_, AppState>) -> Result<ScanResponse, S
 
     tauri::async_runtime::spawn_blocking(move || {
         scan_usage_blocking(&database_path, &pricing_cache_path)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+async fn refresh_changed_sessions(
+    window: tauri::Window,
+    state: tauri::State<'_, AppState>,
+    local_quota: tauri::State<'_, Arc<local_quota::LocalQuota>>,
+) -> Result<scanner::SessionChanges, String> {
+    if !window.is_visible().unwrap_or(true) || window.is_minimized().unwrap_or(false) {
+        return Ok(Default::default());
+    }
+    let paths = local_quota.take_pending_sessions();
+    if paths.is_empty() {
+        return Ok(Default::default());
+    }
+    let live = state.live_usage.clone();
+    let database_path = state.database_path.clone();
+    let pricing_cache_path = state.pricing_cache_path.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut db = db::open_database(&database_path)?;
+        let pricing = pricing::PricingSource::load_cached_or_embedded(Some(pricing_cache_path));
+        let mut cache = live.lock().map_err(|error| error.to_string())?;
+        scanner::refresh_changed_sessions(&mut db, &pricing, None, paths, &mut cache)
     })
     .await
     .map_err(|error| error.to_string())?
@@ -516,16 +544,22 @@ async fn fetch_session_details(
 async fn fetch_session_detail(
     state: tauri::State<'_, AppState>,
     path: String,
-) -> Result<SessionReplayDetail, String> {
+    since: Option<u64>,
+) -> Result<session_replay::ReplayUpdate, String> {
+    let live = state.live_replay.clone();
     let database_path = state.database_path.clone();
 
     tauri::async_runtime::spawn_blocking(move || {
         let db = db::open_database(&database_path)?;
-        let mut detail = session_replay::fetch_session_detail(&db, &path)?;
+        let mut update = live
+            .lock()
+            .map_err(|error| error.to_string())?
+            .fetch(&db, &path, since)?;
+        let detail = &mut update.detail;
         let names = session_index::load_thread_names();
         detail.thread_name =
             session_index::resolve_thread_name(&detail.path, detail.thread_name.take(), &names);
-        Ok(detail)
+        Ok(update)
     })
     .await
     .map_err(|error| error.to_string())?
@@ -1292,6 +1326,8 @@ pub fn run() {
                     })
                     .ok();
             app.manage(AppState {
+                live_usage: Default::default(),
+                live_replay: Default::default(),
                 database_path: database_path.clone(),
                 pricing_cache_path: pricing_cache_path.clone(),
                 window_activation_marker_path: app_data_dir.join("codex-window-activation.json"),
@@ -1426,6 +1462,7 @@ pub fn run() {
             schedule_cache_rebuild,
             configure_codex_home,
             scan_usage,
+            refresh_changed_sessions,
             rescan_session,
             rescan_project,
             refresh_usage_data,

@@ -11,6 +11,7 @@ export type SessionSearchState = SessionSearchResult & {
   scope: SearchScope;
   active: boolean;
   pending: boolean;
+  preserveScroll?: boolean;
   error: boolean;
 };
 export type SessionSearchHandle = { clear: () => boolean; focus: () => void };
@@ -33,6 +34,7 @@ export function SessionSearchToolbar({ id, detail, scope, onChange, onClose, ref
   const workerRef = useRef<Worker | null>(null);
   const requestId = useRef(0);
   const selectedIndex = useRef(0);
+  const previousSearch = useRef({ query, scope });
   const failed = useRef(false);
   const enabled = query.length > 0;
 
@@ -69,7 +71,10 @@ export function SessionSearchToolbar({ id, detail, scope, onChange, onClose, ref
     const id = ++requestId.current;
     const active = query.length > 0;
     setResult(EMPTY_RESULT);
-    selectedIndex.current = 0;
+    // A log append rebuilds the worker, but the reader is still on the same match.
+    let restoring = previousSearch.current.query === query && previousSearch.current.scope === scope && result.count > 0;
+    previousSearch.current = { query, scope };
+    if (!restoring) selectedIndex.current = 0;
     setPending(active && !failed.current);
     setError(failed.current);
     send({ type: "cancel" });
@@ -85,10 +90,16 @@ export function SessionSearchToolbar({ id, detail, scope, onChange, onClose, ref
     };
     worker.onmessage = ({ data }: MessageEvent<SessionSearchResponse>) => {
       if (data.requestId !== requestId.current) return;
+      if (restoring && data.index !== selectedIndex.current && selectedIndex.current < data.count) {
+        send({ type: "select", requestId: ++requestId.current, index: selectedIndex.current });
+        return;
+      }
+      const preserveScroll = restoring;
+      restoring = false;
       selectedIndex.current = data.index;
       setResult(data);
       setPending(false);
-      startTransition(() => onChange({ ...data, source: detail, scope, active: true, pending: false, error: false }));
+      startTransition(() => onChange({ ...data, source: detail, scope, preserveScroll, active: true, pending: false, error: false }));
     };
     const timer = window.setTimeout(() => {
       send({ type: "search", requestId: id, query, scope });

@@ -28,6 +28,7 @@ import {
   type UpdateCheckResponse,
   type UpdateDownloadProgress,
   fetchSessionDetails,
+  refreshChangedSessions,
   type CodexLimitWindow,
   type CodexWindowActivationStatus,
   type SessionDetailRow,
@@ -124,7 +125,7 @@ function toUpdateProgressState(progress: UpdateDownloadProgress): UpdateProgress
   };
 }
 
-export function useUsageDashboard(accountList: AccountList | null, keepSessionsCurrent = false) {
+export function useUsageDashboard(accountList: AccountList | null, keepSessionsCurrent = false, sessionSelected = false) {
   const { t, i18n } = useTranslation();
   const [view, setView] = useState<DashboardView>("dashboard");
   const [range, setRange] = useState<RangeKey>("30d");
@@ -378,6 +379,53 @@ export function useUsageDashboard(accountList: AccountList | null, keepSessionsC
     setHasLoadedSessions(true);
     setError(null);
   });
+
+  const watchSessions = bootstrapped && !isResetting && view !== "settings" && (view === "sessions" || sessionSelected);
+  useEffect(() => {
+    if (!watchSessions) return;
+    let disposed = false;
+    let timer: number | undefined;
+    let running = false;
+    let pending = false;
+
+    // Batch bursts without postponing updates indefinitely during a long turn.
+    function schedule() {
+      if (disposed) return;
+      pending = true;
+      if (running || timer !== undefined) return;
+      timer = window.setTimeout(async () => {
+        timer = undefined;
+        pending = false;
+        running = true;
+        try {
+          const { updated, removed } = await refreshChangedSessions();
+          if (disposed || (!updated.length && !removed.length)) return;
+          const replaced = new Set([...removed, ...updated.map((row) => row.path)]);
+          setSessions((current) => [
+            ...updated,
+            ...current.filter((row) => !replaced.has(row.path)),
+          ].sort((a, b) => b.modifiedAtMs - a.modifiedAtMs));
+        } catch (error) {
+          console.warn("Could not refresh changed sessions", error);
+        } finally {
+          running = false;
+          if (pending) schedule();
+        }
+      }, 750);
+    }
+
+    const subscription = listen("session-logs-changed", schedule);
+    window.addEventListener("focus", schedule);
+    document.addEventListener("visibilitychange", schedule);
+    void subscription.then(schedule, (error) => console.warn("Could not watch session logs", error));
+    return () => {
+      disposed = true;
+      window.clearTimeout(timer);
+      window.removeEventListener("focus", schedule);
+      document.removeEventListener("visibilitychange", schedule);
+      void subscription.then((stop) => stop(), () => {});
+    };
+  }, [watchSessions]);
 
   const loadCodexLimits = useEffectEvent(async ({ force = false, bypassThrottle = force }: { force?: boolean; bypassThrottle?: boolean } = {}) => {
     if (limitsFetchInFlightRef.current) return;

@@ -45,6 +45,8 @@ describe("session detail tabs", () => {
     });
     await browser.refresh();
     await browser.setWindowSize(1200, 780);
+    await browser.tauri.execute(({ core }) => core.invoke("plugin:window|set_focus", { label: "main" }));
+    await browser.waitUntil(() => browser.execute(() => document.hasFocus()));
 
     const modifier = process.platform === "darwin" ? "Meta" : "Control";
     const tabListSelector = '[role="tablist"][aria-label="Open sessions"]';
@@ -79,9 +81,13 @@ describe("session detail tabs", () => {
       await browser.waitUntil(async () => detail().$('[data-testid="session-search-current"]').execute(
         (element) => element.nextSibling?.textContent?.startsWith(" second") ?? false,
       ));
-      return browser.execute((top) => {
+      return browser.execute(async (top) => {
         const scroll = document.querySelector<HTMLElement>('[aria-labelledby="session-detail-title"] [data-testid="session-detail-scroll"]')!;
-        scroll.scrollTop = top;
+        if (scroll.scrollTop !== top) {
+          const scrolled = new Promise<void>((resolve) => scroll.addEventListener("scroll", () => resolve(), { once: true }));
+          scroll.scrollTop = top;
+          await scrolled;
+        }
         return scroll.scrollTop;
       }, position);
     };
@@ -221,7 +227,7 @@ describe("session detail tabs", () => {
     await expectSelected("Alpha");
     await browser.keys("End");
 
-    appendFileSync(alpha, encode(timestamp(1), [message("Unrefreshed Alpha update")]));
+    appendFileSync(alpha, encode(timestamp(1), [message("Live Alpha update")]));
     renameSync(beta, join(archived, betaName));
     await browser.keys([modifier, "r"]);
     await expect(detail().$('[data-testid="session-archived-badge"]')).toHaveText("Archived");
@@ -231,8 +237,10 @@ describe("session detail tabs", () => {
     expect(await detailScroll().execute((element) => element.scrollTop)).toBe(betaScroll);
     await tab("Alpha").click();
     await expectSelected("Alpha");
-    await expect(detail()).not.toHaveText(expect.stringContaining("Unrefreshed Alpha update"));
+    await expect(detail()).toHaveText(expect.stringContaining("Live Alpha update"), { wait: 8000 });
     await expect(searchStatus()).toHaveText("2 / 2");
+    await expect(introTurn()).toHaveAttribute("aria-expanded", "false");
+    expect(await detailScroll().execute((element) => element.scrollTop)).toBe(alphaScroll);
 
     await back.click();
     await expect(projectSearch).toHaveValue("Tabs fixture");

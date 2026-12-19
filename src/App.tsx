@@ -148,7 +148,7 @@ export default function App() {
     handleTrayMenuShowChange,
     trayCountdownUnits,
     handleTrayCountdownUnitChange,
-  } = useUsageDashboard(accounts.list, sessionTabs.tabs.length > 0);
+  } = useUsageDashboard(accounts.list, sessionTabs.tabs.length > 0, sessionTabs.selectedId !== null);
 
   const activeSessionId = view === "settings" ? null : sessionTabs.selectedId;
   const showSessionTabs = view !== "settings" && sessionTabs.tabs.length > 0;
@@ -698,6 +698,7 @@ export default function App() {
         <div key={id} id={`session-panel-${id}`} role="tabpanel" aria-labelledby={`session-tab-${id}`} aria-hidden={id !== activeSessionId} inert={id !== activeSessionId} className={`absolute inset-0 z-50 ${id === activeSessionId ? "" : "invisible"}`}>
           <SessionDetailModal
             session={session}
+            sessions={sessions}
             isActive={id === activeSessionId}
             showSessionCredits={showSessionCredits}
             onScanComplete={handleSessionScanComplete}

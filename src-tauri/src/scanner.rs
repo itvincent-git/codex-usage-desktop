@@ -7,7 +7,7 @@ use crate::{
         SessionFileRollup, SessionQuotaRollup,
     },
     pricing::{calculate_cost_usd, PricingSource},
-    session_file::{is_session_file, open_session_file, read_session_file},
+    session_file::{is_session_file, open_session_file, read_session_file, read_update, LogCursor},
     types::{
         DailyUsageRow, ModelUsage, ProjectUsage, ScanMetrics, ScanResponse, SessionQuotaWindowUsage,
     },
@@ -16,7 +16,7 @@ use chrono::{DateTime, Utc};
 use rusqlite::Connection;
 use serde_json::Value;
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::{BTreeMap, BTreeSet, HashSet},
     fs,
     io::BufRead,
     path::{Path, PathBuf},
@@ -104,6 +104,144 @@ pub fn scan_codex_usage(
         timezone,
         metrics,
     })
+}
+
+#[derive(Default, serde::Serialize)]
+pub struct SessionChanges {
+    pub updated: Vec<crate::types::SessionDetailRow>,
+    pub removed: Vec<String>,
+}
+
+#[derive(Default)]
+pub struct LiveUsage {
+    // Keep only recently written sessions, never the full log contents.
+    recent: std::collections::VecDeque<(PathBuf, LogCursor, UsageState)>,
+}
+
+impl LiveUsage {
+    fn parse(
+        &mut self,
+        file: &SessionFile,
+        timezone: &str,
+        scanned_at: &str,
+        pricing: &PricingSource,
+    ) -> Result<SessionFileRollup, String> {
+        let cached = self
+            .recent
+            .iter()
+            .position(|entry| entry.0 == file.path)
+            .and_then(|index| self.recent.remove(index));
+        let (text, appended, cursor) =
+            read_update(&file.path, cached.as_ref().map(|entry| &entry.1))?;
+        let mut state = cached
+            .filter(|_| appended)
+            .map(|entry| entry.2)
+            .unwrap_or_default();
+        state.append(&text)?;
+        let result = SessionFileRollup {
+            path: file.cache_key.clone(),
+            modified_at_ms: file.modified_at_ms,
+            size_bytes: file.size_bytes,
+            rows: build_daily_rows(&state.events, timezone, scanned_at, pricing),
+            prompt_title: Some(state.prompt_title.clone().unwrap_or_default()),
+            turn_count: state.turns.len(),
+            quota_usage: Some(build_quota_rollup(
+                &state.quota_snapshots,
+                &state.events,
+                timezone,
+            )),
+        };
+        if let Some(cursor) = cursor {
+            self.recent.push_front((file.path.clone(), cursor, state));
+            self.recent.truncate(8);
+        }
+        Ok(result)
+    }
+}
+
+// Keep session rollups current. Daily totals and project-wide indexing stay
+// on the regular scan schedule.
+pub fn refresh_changed_sessions(
+    db: &mut Connection,
+    pricing: &PricingSource,
+    codex_home: Option<PathBuf>,
+    paths: HashSet<PathBuf>,
+    cache: &mut LiveUsage,
+) -> Result<SessionChanges, String> {
+    let _guard = SCAN_MUTEX.lock().map_err(|error| error.to_string())?;
+    let home = codex_home.unwrap_or_else(default_codex_home);
+    let timezone = resolve_app_timezone();
+    let scanned_at = Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Nanos, true);
+    let mut changes = SessionChanges::default();
+    let mut files = Vec::new();
+    for path in &paths {
+        if !path.starts_with(&home) {
+            continue;
+        }
+        let cache_key = path.to_string_lossy().into_owned();
+        let cached = crate::db::query_session_rollup_record(db, &cache_key)?;
+        let metadata = fs::symlink_metadata(path).ok().filter(|m| m.is_file());
+        let (Some(previous), Some(metadata)) = (cached, metadata) else {
+            // Only discovery needs the full set of paths to resolve archived,
+            // compressed and moved copies. Do not parse unrelated files.
+            let mut indexed = db
+                .prepare("SELECT path FROM session_file_rollups")
+                .and_then(|mut stmt| {
+                    stmt.query_map([], |row| row.get::<_, String>(0))?
+                        .collect::<rusqlite::Result<HashSet<_>>>()
+                })
+                .map_err(|error| error.to_string())?;
+            files = find_session_files(Some(home.clone()))?
+                .into_iter()
+                .filter(|file| !indexed.remove(&file.cache_key) || paths.contains(&file.path))
+                .collect();
+            changes.removed = indexed.into_iter().collect();
+            break;
+        };
+        let modified_at_ms = modified_at_ms(&metadata);
+        let size_bytes = metadata.len() as i64;
+        if previous.modified_at_ms != modified_at_ms || previous.size_bytes != size_bytes {
+            files.push(SessionFile {
+                path: path.clone(),
+                cache_key,
+                modified_at_ms,
+                size_bytes,
+            });
+        }
+    }
+    if files.is_empty() && changes.removed.is_empty() {
+        return Ok(changes);
+    }
+    let tx = db
+        .unchecked_transaction()
+        .map_err(|error| error.to_string())?;
+    for path in &changes.removed {
+        tx.execute("DELETE FROM session_file_rollups WHERE path = ?", [path])
+            .map_err(|error| error.to_string())?;
+    }
+    let names = crate::session_index::read_thread_names(&home).unwrap_or_default();
+    for file in &files {
+        let rollup = match cache.parse(file, &timezone, &scanned_at, pricing) {
+            Ok(rollup) => rollup,
+            Err(error) => {
+                // A partial or malformed log must not block other sessions in the batch.
+                log::warn!("Failed to refresh session {}: {error}", file.path.display());
+                continue;
+            }
+        };
+        upsert_session_file_rollups(&tx, &[rollup], &scanned_at)?;
+        let mut session = crate::db::query_session_detail(&tx, &file.cache_key)?;
+        crate::project_sessions::enrich_session_agent(&mut session, None);
+        session.thread_name = crate::session_index::resolve_thread_name(
+            &session.path,
+            session.thread_name.take(),
+            &names,
+        );
+        changes.updated.push(session);
+    }
+    crate::codex_projects::CodexProjectCatalog::load(&home).enrich_sessions(&mut changes.updated);
+    tx.commit().map_err(|error| error.to_string())?;
+    Ok(changes)
 }
 
 /// Scoped scans only replace selected cache entries. Global totals always use the entire cache.
@@ -605,144 +743,166 @@ fn parse_session_file_with_quota(
     events: &mut Vec<UsageEvent>,
     timezone: &str,
 ) -> Result<(String, SessionQuotaRollup, usize), String> {
-    let mut previous_totals: Option<RawUsage> = None;
-    let mut current_model: Option<String> = None;
-    let mut current_model_is_fallback = false;
-    let mut current_project_path: Option<String> = None;
-    let mut prompt_title = None;
-    let mut has_turn_context = false;
-    let mut turns = crate::session_replay::SessionTurnCounter::default();
-    let mut quota_snapshots = Vec::new();
-    let event_start = events.len();
+    let mut state = UsageState::default();
+    state.append(content)?;
+    let quota = build_quota_rollup(&state.quota_snapshots, &state.events, timezone);
+    events.append(&mut state.events);
+    Ok((
+        state.prompt_title.unwrap_or_default(),
+        quota,
+        state.turns.len(),
+    ))
+}
 
-    let mut lines = content.lines().enumerate().peekable();
-    let mut valid_records = 0;
-    while let Some((index, line)) = lines.next() {
-        let trimmed = line.trim();
-        if trimmed.is_empty() {
-            continue;
-        }
+#[derive(Default)]
+struct UsageState {
+    previous_totals: Option<RawUsage>,
+    current_model: Option<String>,
+    current_model_is_fallback: bool,
+    current_project_path: Option<String>,
+    prompt_title: Option<String>,
+    has_turn_context: bool,
+    turns: crate::session_replay::SessionTurnCounter,
+    quota_snapshots: Vec<QuotaSnapshot>,
+    events: Vec<UsageEvent>,
+    valid_records: usize,
+}
 
-        let entry = match serde_json::from_str::<Value>(trimmed) {
-            Ok(entry) => entry,
-            // Codex may still be appending the final record when we take the snapshot.
-            Err(error) if error.is_eof() && lines.peek().is_none()
-                && !content.ends_with('\n') && valid_records > 0 => break,
-            Err(error) => return Err(format!("Invalid JSON at line {}: {error}", index + 1)),
-        };
-        valid_records += 1;
+impl UsageState {
+    fn append(&mut self, content: &str) -> Result<(), String> {
+        let mut lines = content.lines().enumerate().peekable();
+        while let Some((index, line)) = lines.next() {
+            let trimmed = line.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
 
-        turns.ingest(&entry);
-        let entry_type = entry.get("type").and_then(Value::as_str);
-        if entry_type == Some("turn_context") {
-            has_turn_context = true;
-        }
-        if prompt_title.is_none() {
-            prompt_title = prompt_title_from_entry(&entry, has_turn_context);
-        }
+            let entry = match serde_json::from_str::<Value>(trimmed) {
+                Ok(entry) => entry,
+                // Codex may still be appending the final record when we take the snapshot.
+                Err(error)
+                    if error.is_eof()
+                        && lines.peek().is_none()
+                        && !content.ends_with('\n')
+                        && self.valid_records > 0 =>
+                {
+                    break
+                }
+                Err(error) => return Err(format!("Invalid JSON at line {}: {error}", index + 1)),
+            };
+            self.valid_records += 1;
 
-        if entry_type == Some("session_meta") {
-            current_project_path =
-                extract_project_path(entry.get("payload").unwrap_or(&Value::Null));
-            continue;
-        }
+            self.turns.ingest(&entry);
+            let entry_type = entry.get("type").and_then(Value::as_str);
+            if entry_type == Some("turn_context") {
+                self.has_turn_context = true;
+            }
+            if self.prompt_title.is_none() {
+                self.prompt_title = prompt_title_from_entry(&entry, self.has_turn_context);
+            }
 
-        if entry_type == Some("turn_context") {
+            if entry_type == Some("session_meta") {
+                self.current_project_path =
+                    extract_project_path(entry.get("payload").unwrap_or(&Value::Null));
+                continue;
+            }
+
+            if entry_type == Some("turn_context") {
+                let payload = entry.get("payload").unwrap_or(&Value::Null);
+                if let Some(model) = extract_model(payload) {
+                    self.current_model = Some(model);
+                    self.current_model_is_fallback = false;
+                }
+                if let Some(project_path) = extract_project_path(payload) {
+                    self.current_project_path = Some(project_path);
+                }
+                continue;
+            }
+
+            if entry_type != Some("event_msg") {
+                continue;
+            }
+
             let payload = entry.get("payload").unwrap_or(&Value::Null);
-            if let Some(model) = extract_model(payload) {
-                current_model = Some(model);
-                current_model_is_fallback = false;
+            if payload.get("type").and_then(Value::as_str) != Some("token_count") {
+                continue;
             }
-            if let Some(project_path) = extract_project_path(payload) {
-                current_project_path = Some(project_path);
+
+            let Some(timestamp) = entry
+                .get("timestamp")
+                .and_then(Value::as_str)
+                .and_then(|value| DateTime::parse_from_rfc3339(value).ok())
+                .map(|value| value.with_timezone(&Utc))
+            else {
+                continue;
+            };
+
+            let info = payload.get("info").unwrap_or(&Value::Null);
+            if let Some(limits) = quota_rate_limits(payload) {
+                extract_quota_snapshots(limits, timestamp, &mut self.quota_snapshots);
             }
-            continue;
-        }
-
-        if entry_type != Some("event_msg") {
-            continue;
-        }
-
-        let payload = entry.get("payload").unwrap_or(&Value::Null);
-        if payload.get("type").and_then(Value::as_str) != Some("token_count") {
-            continue;
-        }
-
-        let Some(timestamp) = entry
-            .get("timestamp")
-            .and_then(Value::as_str)
-            .and_then(|value| DateTime::parse_from_rfc3339(value).ok())
-            .map(|value| value.with_timezone(&Utc))
-        else {
-            continue;
-        };
-
-        let info = payload.get("info").unwrap_or(&Value::Null);
-        if let Some(limits) = quota_rate_limits(payload) {
-            extract_quota_snapshots(limits, timestamp, &mut quota_snapshots);
-        }
-        let last_usage = normalize_raw_usage(info.get("last_token_usage"));
-        let total_usage = normalize_raw_usage(info.get("total_token_usage"));
-        let raw = last_usage.or_else(|| {
-            total_usage
-                .as_ref()
-                .map(|current| subtract_raw_usage(current, previous_totals.as_ref()))
-        });
-
-        if let Some(total_usage) = total_usage {
-            previous_totals = Some(total_usage);
-        }
-
-        let Some(raw) = raw else {
-            continue;
-        };
-
-        let usage = convert_to_delta(&raw);
-        if usage.input_tokens == 0
-            && usage.cached_input_tokens == 0
-            && usage.output_tokens == 0
-            && usage.reasoning_output_tokens == 0
-        {
-            continue;
-        }
-
-        turns.record_current();
-        let extracted_model = extract_model(&merge_payload_info(payload, info));
-        let mut is_fallback_model = false;
-        if let Some(model) = extracted_model.clone() {
-            current_model = Some(model);
-            current_model_is_fallback = false;
-        }
-
-        let model = extracted_model
-            .or_else(|| current_model.clone())
-            .unwrap_or_else(|| {
-                is_fallback_model = true;
-                current_model_is_fallback = true;
-                current_model = Some(LEGACY_FALLBACK_MODEL.to_string());
-                LEGACY_FALLBACK_MODEL.to_string()
+            let last_usage = normalize_raw_usage(info.get("last_token_usage"));
+            let total_usage = normalize_raw_usage(info.get("total_token_usage"));
+            let raw = last_usage.or_else(|| {
+                total_usage
+                    .as_ref()
+                    .map(|current| subtract_raw_usage(current, self.previous_totals.as_ref()))
             });
 
-        if current_model_is_fallback && current_model.as_deref() == Some(model.as_str()) {
-            is_fallback_model = true;
+            if let Some(total_usage) = total_usage {
+                self.previous_totals = Some(total_usage);
+            }
+
+            let Some(raw) = raw else {
+                continue;
+            };
+
+            let usage = convert_to_delta(&raw);
+            if usage.input_tokens == 0
+                && usage.cached_input_tokens == 0
+                && usage.output_tokens == 0
+                && usage.reasoning_output_tokens == 0
+            {
+                continue;
+            }
+
+            self.turns.record_current();
+            let extracted_model = extract_model(&merge_payload_info(payload, info));
+            let mut is_fallback_model = false;
+            if let Some(model) = extracted_model.clone() {
+                self.current_model = Some(model);
+                self.current_model_is_fallback = false;
+            }
+
+            let model = extracted_model
+                .or_else(|| self.current_model.clone())
+                .unwrap_or_else(|| {
+                    is_fallback_model = true;
+                    self.current_model_is_fallback = true;
+                    self.current_model = Some(LEGACY_FALLBACK_MODEL.to_string());
+                    LEGACY_FALLBACK_MODEL.to_string()
+                });
+
+            if self.current_model_is_fallback
+                && self.current_model.as_deref() == Some(model.as_str())
+            {
+                is_fallback_model = true;
+            }
+
+            self.events.push(UsageEvent {
+                timestamp,
+                model,
+                project_path: self
+                    .current_project_path
+                    .clone()
+                    .unwrap_or_else(|| "Unknown".to_string()),
+                usage,
+                is_fallback_model,
+            });
         }
 
-        events.push(UsageEvent {
-            timestamp,
-            model,
-            project_path: current_project_path
-                .clone()
-                .unwrap_or_else(|| "Unknown".to_string()),
-            usage,
-            is_fallback_model,
-        });
+        Ok(())
     }
-
-    Ok((
-        prompt_title.unwrap_or_default(),
-        build_quota_rollup(&quota_snapshots, &events[event_start..], timezone),
-        turns.len(),
-    ))
 }
 
 fn backfill_session_metadata(path: &Path, timezone: &str, rollup: &mut SessionFileRollup) -> bool {
@@ -2782,6 +2942,69 @@ mod tests {
         assert_eq!(
             crate::db::query_all_daily_rows(&db).unwrap()[0].total_tokens,
             725
+        );
+    }
+
+    #[test]
+    fn live_session_batch_only_updates_changed_rows_until_scheduled_scan() {
+        let (_directory, home, mut db) = scoped_fixture();
+        let a = home.join("sessions/a.jsonl");
+        let b = home.join("sessions/b.jsonl");
+        let other = home.join("sessions/other.jsonl");
+        let pricing = PricingSource::embedded();
+        for path in [&a, &b, &other] {
+            fs::write(path, scoped_log("/repo", 100, "before")).unwrap();
+        }
+        let mut cache = LiveUsage::default();
+        scan_codex_usage(&mut db, &pricing, Some(home.clone()), None).unwrap();
+        let paths = HashSet::from([a.clone(), b.clone()]);
+        refresh_changed_sessions(
+            &mut db,
+            &pricing,
+            Some(home.clone()),
+            paths.clone(),
+            &mut cache,
+        )
+        .unwrap();
+        fs::write(&a, scoped_log("/repo", 200, "changed a")).unwrap();
+        fs::write(&b, scoped_log("/repo", 300, "changed b")).unwrap();
+        fs::write(&other, "broken log").unwrap();
+        let mut batch = paths.clone();
+        batch.insert(other.clone());
+        let changes = refresh_changed_sessions(
+            &mut db,
+            &pricing,
+            Some(home.clone()),
+            batch,
+            &mut cache,
+        )
+        .unwrap();
+        assert_eq!(changes.updated.len(), 2);
+        assert_eq!(
+            changes
+                .updated
+                .iter()
+                .map(|row| row.total_tokens)
+                .sum::<i64>(),
+            520
+        );
+        assert_eq!(
+            crate::db::query_all_daily_rows(&db).unwrap()[0].total_tokens,
+            330
+        );
+        let snapshot = scoped_snapshot(&db);
+        assert!(
+            refresh_changed_sessions(&mut db, &pricing, Some(home.clone()), paths, &mut cache)
+                .unwrap()
+                .updated
+                .is_empty()
+        );
+        assert_eq!(scoped_snapshot(&db), snapshot);
+        fs::write(&other, scoped_log("/repo", 100, "before")).unwrap();
+        scan_codex_usage(&mut db, &pricing, Some(home), None).unwrap();
+        assert_eq!(
+            crate::db::query_all_daily_rows(&db).unwrap()[0].total_tokens,
+            630
         );
     }
 

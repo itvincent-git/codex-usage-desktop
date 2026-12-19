@@ -102,31 +102,7 @@ pub fn sync_index(db: &Connection, codex_home: &Path, timezone: &str) -> Result<
             let mut session = db::query_session_detail(&tx, &path)?;
             let previous =
                 previous.and_then(|json| serde_json::from_str::<SessionDetailRow>(&json).ok());
-            if let Some(previous) = previous.filter(|previous| {
-                previous.modified_at_ms == session.modified_at_ms
-                    && previous.size_bytes == session.size_bytes
-            }) {
-                session.agent_session_id = previous.agent_session_id;
-                session.parent_session_id = previous.parent_session_id;
-                session.agent_depth = previous.agent_depth;
-                session.agent_path = previous.agent_path;
-                session.agent_nickname = previous.agent_nickname;
-                session.agent_role = previous.agent_role;
-            } else if let Some(agent) = session_replay::read_session_agent(SessionHierarchyRecord {
-                path: path.clone(),
-                prompt_title: session.thread_name.clone(),
-                input_tokens: session.input_tokens,
-                cached_input_tokens: session.cached_input_tokens,
-                output_tokens: session.output_tokens,
-                cost_usd: session.cost_usd,
-            }) {
-                session.agent_session_id = Some(agent.session_id);
-                session.parent_session_id = agent.parent_session_id;
-                session.agent_depth = agent.depth;
-                session.agent_path = Some(agent.agent_path);
-                session.agent_nickname = agent.nickname;
-                session.agent_role = agent.role;
-            }
+            enrich_session_agent(&mut session, previous);
             session.thread_name =
                 session_index::resolve_thread_name(&path, session.thread_name.take(), &names);
             catalog.enrich_sessions(std::slice::from_mut(&mut session));
@@ -137,6 +113,37 @@ pub fn sync_index(db: &Connection, codex_home: &Path, timezone: &str) -> Result<
         transaction.commit().map_err(|error| error.to_string())?;
     }
     Ok(())
+}
+
+pub(crate) fn enrich_session_agent(
+    session: &mut SessionDetailRow,
+    previous: Option<SessionDetailRow>,
+) {
+    if let Some(previous) = previous.filter(|previous| {
+        previous.modified_at_ms == session.modified_at_ms
+            && previous.size_bytes == session.size_bytes
+    }) {
+        session.agent_session_id = previous.agent_session_id;
+        session.parent_session_id = previous.parent_session_id;
+        session.agent_depth = previous.agent_depth;
+        session.agent_path = previous.agent_path;
+        session.agent_nickname = previous.agent_nickname;
+        session.agent_role = previous.agent_role;
+    } else if let Some(agent) = session_replay::read_session_agent(SessionHierarchyRecord {
+        path: session.path.clone(),
+        prompt_title: session.thread_name.clone(),
+        input_tokens: session.input_tokens,
+        cached_input_tokens: session.cached_input_tokens,
+        output_tokens: session.output_tokens,
+        cost_usd: session.cost_usd,
+    }) {
+        session.agent_session_id = Some(agent.session_id);
+        session.parent_session_id = agent.parent_session_id;
+        session.agent_depth = agent.depth;
+        session.agent_path = Some(agent.agent_path);
+        session.agent_nickname = agent.nickname;
+        session.agent_role = agent.role;
+    }
 }
 
 fn store_session(

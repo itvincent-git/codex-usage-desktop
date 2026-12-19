@@ -887,9 +887,24 @@ export function buildConversation(turn: SessionReplayDetail["turns"][number]): C
   return buildTurnConversation(turn, {});
 }
 
+// Token deltas depend on the previous turn as well as the turn itself.
+const conversations = new WeakMap<SessionReplayDetail["turns"][number], {
+  start?: number; end?: number; blocks: ConversationBlock[];
+}>();
+
 export function buildSessionConversation(turns: SessionReplayDetail["turns"]): ConversationBlock[][] {
   const previousTotalTokens: { value?: number } = {};
-  return turns.map((turn) => buildTurnConversation(turn, previousTotalTokens));
+  return turns.map((turn) => {
+    const start = previousTotalTokens.value;
+    const cached = conversations.get(turn);
+    if (cached && cached.start === start) {
+      previousTotalTokens.value = cached.end;
+      return cached.blocks;
+    }
+    const blocks = buildTurnConversation(turn, previousTotalTokens);
+    conversations.set(turn, { start, end: previousTotalTokens.value, blocks });
+    return blocks;
+  });
 }
 
 export function summarizeOutput(text: string) {

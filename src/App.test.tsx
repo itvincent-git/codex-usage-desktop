@@ -1305,6 +1305,30 @@ describe("App", () => {
     expect(await screen.findByText("Filtering by Project")).toBeInTheDocument();
   }, 15_000);
 
+  it("batches log changes only while viewing sessions and leaves the dashboard alone", async () => {
+    mockLoadedDashboard();
+    const fallback = invokeMock.getMockImplementation()!;
+    invokeMock.mockImplementation(async (command: string, args?: unknown) => {
+      if (command === "fetch_session_details") return [];
+      if (command === "refresh_changed_sessions") return { updated: [], removed: [] };
+      return fallback(command, args);
+    });
+    render(<App />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Rescan local logs" })).toBeEnabled());
+    const listeners = () => eventListeners.get("session-logs-changed") ?? [];
+    const calls = (name: string) => invokeMock.mock.calls.filter(([command]) => command === name).length;
+    const overviewRequests = calls("fetch_overview");
+    expect(listeners()).toHaveLength(0);
+    await userEvent.click(screen.getByRole("tab", { name: "Sessions" }));
+    expect(listeners()).toHaveLength(1);
+    for (let i = 0; i < 20; i++) listeners()[0]({ payload: null });
+    await waitFor(() => expect(calls("refresh_changed_sessions")).toBe(1), { timeout: 3000 });
+    expect(calls("fetch_session_details")).toBe(1);
+    expect(calls("fetch_overview")).toBe(overviewRequests);
+    await userEvent.click(screen.getByRole("tab", { name: "Dashboard" }));
+    await waitFor(() => expect(listeners()).toHaveLength(0));
+  });
+
   it("updates the refreshed session without reloading the complete session list", async () => {
     mockLoadedDashboard();
     const fallback = invokeMock.getMockImplementation()!;

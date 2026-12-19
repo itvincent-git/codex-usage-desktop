@@ -23,6 +23,7 @@ import type { SessionSearchHit } from "@/lib/session-search";
 
 type SessionDetailModalProps = {
   session: SessionDetailRow;
+  sessions?: SessionDetailRow[];
   isActive?: boolean;
   showSessionCredits?: boolean;
   onClose: () => void;
@@ -92,8 +93,7 @@ function formatBytes(bytes: number) {
 
 function buildRawPreview(rawJsonl: string) {
   return rawJsonl
-    .split("\n")
-    .slice(0, RAW_PREVIEW_LINES)
+    .split("\n", RAW_PREVIEW_LINES)
     .map((line) => (line.length > RAW_PREVIEW_LINE_LENGTH ? `${line.slice(0, RAW_PREVIEW_LINE_LENGTH)}...` : line))
     .join("\n");
 }
@@ -1238,15 +1238,24 @@ export const ConversationItem = memo(function ConversationItem({ block, rawJsonl
       </div>}
     </section>
   );
+}, (before, after) => {
+  // A reused item belongs to the unchanged JSONL prefix. Only its attached
+  // token badge or search highlights may have changed.
+  if (before.searchHits !== after.searchHits) return false;
+  if (before.block === after.block) return true;
+  return before.block.kind === "item" && after.block.kind === "item"
+    && before.block.entry.item === after.block.entry.item
+    && before.block.entry.tokenUsage === after.block.entry.tokenUsage;
 });
 
-export const SessionDetailModal = memo(function SessionDetailModal({ session, isActive = true, showSessionCredits = false, onClose, onScanComplete }: SessionDetailModalProps) {
+export const SessionDetailModal = memo(function SessionDetailModal({ session, sessions, isActive = true, showSessionCredits = false, onClose, onScanComplete }: SessionDetailModalProps) {
   const { t } = useTranslation();
   const [detail, setDetail] = useState<SessionReplayDetail | null>(null);
   const [agentPath, setAgentPath] = useState<string | null>(null);
   const activePath = agentPath ?? session.path;
-  const modifiedAtMs = agentPath === null ? session.modifiedAtMs : undefined;
-  const sizeBytes = agentPath === null ? session.sizeBytes : undefined;
+  const activeSession = agentPath === null ? session : sessions?.find((row) => row.path === agentPath);
+  const modifiedAtMs = activeSession?.modifiedAtMs;
+  const sizeBytes = activeSession?.sizeBytes;
   const [refreshedSession, setRefreshedSession] = useState<SessionDetailRow | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshError, setRefreshError] = useState<string | null>(null);
@@ -1271,6 +1280,7 @@ export const SessionDetailModal = memo(function SessionDetailModal({ session, is
   const summaryRef = useRef<HTMLElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const scrollPosition = useRef(0);
+  const searchScrollPosition = useRef(0);
   const turnNavigationScroll = useRef<{ top: number; timeout: number } | null>(null);
   useLayoutEffect(() => {
     if (isActive && scrollRef.current) scrollRef.current.scrollTop = scrollPosition.current;
@@ -1308,6 +1318,8 @@ export const SessionDetailModal = memo(function SessionDetailModal({ session, is
   }, [isActive]);
 
   function updateDetail(previous: SessionReplayDetail | null, next: SessionReplayDetail) {
+    // Search-expanded content can briefly collapse while the new log is indexed.
+    if (search?.hit) searchScrollPosition.current = scrollRef.current?.scrollTop ?? scrollPosition.current;
     const previousKeys = new Set(previous?.turns.map((turn, index) => `${turn.turnId}-${index}`));
     const nextKeys = next.turns.map((turn, index) => `${turn.turnId}-${index}`);
     setExpandedTurns((current) => new Set(nextKeys.filter((key) => !previousKeys.has(key) || current.has(key))));
@@ -1327,7 +1339,7 @@ export const SessionDetailModal = memo(function SessionDetailModal({ session, is
     setError(null);
     if (replayIsCurrent()) return;
     loadingGeneration.current = generation;
-    void fetchSessionDetail(activePath).then((data) => {
+    void fetchSessionDetail(activePath, detail).then((data) => {
       if (generation === requestGeneration.current) applyFetchedDetail(data);
     }).catch((err) => {
       if (generation === requestGeneration.current) setError(err instanceof Error ? err.message : String(err));
@@ -1404,7 +1416,7 @@ export const SessionDetailModal = memo(function SessionDetailModal({ session, is
   });
   const threadName = detail ? detail.threadName : session.threadName;
   const displayedSessionId = cleanSessionId(detail?.sessionId ?? session.sessionId);
-  const rawPreview = useMemo(() => detail ? buildRawPreview(detail.rawJsonl) : "", [detail]);
+  const rawPreview = useMemo(() => detail && activeTab === "raw" ? buildRawPreview(detail.rawJsonl) : "", [detail, activeTab]);
   const rawJsonlLines = useMemo(() => detail?.rawJsonl.split("\n") ?? [], [detail?.rawJsonl]);
   const conversation = useMemo(() => detail ? buildSessionConversation(detail.turns) : [], [detail?.turns]);
   const turnPreviews = useMemo(() => detail?.turns.map(firstUserPreview) ?? [], [detail?.turns]);
@@ -1437,7 +1449,13 @@ export const SessionDetailModal = memo(function SessionDetailModal({ session, is
   }, [searchResult?.matches]);
 
   const revealSearchHit = useEffectEvent(() => {
-    if (!isActive || !searchHit) return;
+    if (!searchHit) return;
+    if (searchResult?.preserveScroll) {
+      scrollPosition.current = searchScrollPosition.current;
+      if (isActive && scrollRef.current) scrollRef.current.scrollTop = scrollPosition.current;
+      return;
+    }
+    if (!isActive) return;
     if (detail && searchHit.turnIndex >= 0) {
       setActiveTurnKey(`${detail.turns[searchHit.turnIndex].turnId}-${searchHit.turnIndex}`);
     }

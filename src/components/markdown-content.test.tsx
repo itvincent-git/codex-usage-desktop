@@ -15,6 +15,13 @@ describe("MarkdownContent", () => {
     vi.mocked(openUrl).mockReset();
   });
 
+  it("renders plain replies as paragraphs and keeps inline formatting on updates", () => {
+    const { container, rerender } = render(<MarkdownContent content="收到，继续执行！ " />);
+    expect(container.querySelector(".session-markdown > p")?.textContent).toBe("收到，继续执行！");
+    rerender(<MarkdownContent content="Now **ready**" />);
+    expect(container.querySelector("strong")?.textContent).toBe("ready");
+  });
+
   it("renders GFM tables, highlighted code, and math", () => {
     const { container } = render(
       <MarkdownContent

@@ -3,7 +3,7 @@ use crate::{
         query_session_hierarchy_records, query_session_rollup_record, SessionHierarchyRecord,
         SessionRollupRecord,
     },
-    session_file::{open_session_file, read_session_file},
+    session_file::{open_session_file, read_update, LogCursor},
     types::{
         DailyUsageRow, ModelUsage, SessionDetailRow, SessionReplayAgent, SessionReplayDetail,
         SessionReplayItem, SessionReplayMessage, SessionReplayPatchResult, SessionReplaySummary,
@@ -17,6 +17,7 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     io::BufRead,
     path::Path,
+    sync::Arc,
 };
 
 const LEGACY_FALLBACK_MODEL: &str = "gpt-5";
@@ -33,6 +34,7 @@ struct RawUsage {
 
 #[derive(Debug, Default)]
 struct ReplayParseState {
+    lines: usize,
     previous_totals: Option<RawUsage>,
     current_model: Option<String>,
     current_project_path: Option<String>,
@@ -44,7 +46,7 @@ struct ReplayParseState {
     cwd: Option<String>,
     git: BTreeMap<String, String>,
     system_messages: Vec<SessionReplayMessage>,
-    turns: BTreeMap<String, SessionReplayTurn>,
+    turns: BTreeMap<String, Arc<SessionReplayTurn>>,
     turn_order: Vec<String>,
     pending_tools: BTreeMap<String, (String, String, Option<String>)>,
     tool_aliases: BTreeMap<String, String>,
@@ -132,10 +134,11 @@ impl SessionTurnCounter {
     }
 }
 
+#[cfg(test)]
 pub fn fetch_session_detail(db: &Connection, path: &str) -> Result<SessionReplayDetail, String> {
     let record = query_session_rollup_record(db, path)?
         .ok_or_else(|| "Session file is not indexed".to_string())?;
-    let raw_jsonl = read_session_file(Path::new(&record.path))?;
+    let raw_jsonl = crate::session_file::read_session_file(Path::new(&record.path))?;
     fetch_session_detail_with_raw(db, path, raw_jsonl)
 }
 
@@ -160,70 +163,202 @@ fn parse_session_detail_with_agents(
     raw_jsonl: String,
     agents: Vec<SessionReplayAgent>,
 ) -> SessionReplayDetail {
-    let session_id = Path::new(&record.path)
-        .file_name()
-        .and_then(|name| name.to_str())
-        .unwrap_or(&record.path)
-        .to_string();
-
     let mut state = ReplayParseState::default();
-    for (line_index, line) in raw_jsonl.lines().enumerate() {
-        let trimmed = line.trim();
-        if trimmed.is_empty() {
-            continue;
+    state.append(&raw_jsonl);
+    state.detail(record, raw_jsonl, agents, None).0
+}
+
+impl ReplayParseState {
+    fn append(&mut self, raw: &str) {
+        for line in raw.lines() {
+            self.lines += 1;
+            if let Ok(entry) = serde_json::from_str::<Value>(line) {
+                self.ingest(&entry, self.lines);
+            }
         }
-        let Ok(entry) = serde_json::from_str::<Value>(trimmed) else {
-            continue;
+    }
+
+    // Share history between snapshots. Only turns modified by new records or
+    // by native command reconciliation need a private copy.
+    fn render_turns(&self) -> Vec<Arc<SessionReplayTurn>> {
+        let mut state = ReplayParseState {
+            turns: self.turns.clone(),
+            turn_order: self.turn_order.clone(),
+            system_messages: self.system_messages.clone(),
+            command_executions: self.command_executions.clone(),
+            ..Default::default()
         };
-        state.ingest(&entry, line_index + 1);
-    }
-    state.materialize_command_executions();
+        state.materialize_command_executions();
 
-    let mut turns = state
-        .turn_order
-        .iter()
-        .filter_map(|turn_id| state.turns.remove(turn_id))
-        .collect::<Vec<_>>();
-
-    for turn in &mut turns {
-        turn.duration_ms =
-            duration_between(turn.started_at.as_deref(), turn.completed_at.as_deref());
+        state
+            .turn_order
+            .iter()
+            .filter_map(|id| state.turns.remove(id))
+            .collect()
     }
 
-    let mut summary = build_summary(&record.rows, &turns, &state);
-    summary.turn_count = turns.len();
-    summary.message_count = turns
+    fn detail(
+        &self,
+        record: SessionRollupRecord,
+        raw_jsonl: String,
+        agents: Vec<SessionReplayAgent>,
+        previous: Option<&[Arc<SessionReplayTurn>]>,
+    ) -> (SessionReplayDetail, Option<Vec<Value>>) {
+        let session_id = Path::new(&record.path)
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or(&record.path)
+            .to_string();
+
+        let turns = self.render_turns();
+        let mut summary = build_summary(&record.rows, &turns, self);
+        summary.turn_count = turns.len();
+        summary.message_count = turns
+            .iter()
+            .map(|turn| {
+                turn.user_messages.len()
+                    + turn.assistant_messages.len()
+                    + turn.reasoning_summaries.len()
+            })
+            .sum();
+        summary.tool_call_count = turns.iter().map(|turn| turn.tool_calls.len()).sum();
+        summary.patch_count = turns.iter().map(|turn| turn.patch_results.len()).sum();
+        summary.error_count = turns.iter().map(|turn| turn.errors.len()).sum::<usize>()
+            + turns
+                .iter()
+                .flat_map(|turn| turn.tool_calls.iter())
+                .filter(|tool| tool.is_error)
+                .count()
+            + turns
+                .iter()
+                .flat_map(|turn| turn.patch_results.iter())
+                .filter(|patch| patch.is_error)
+                .count();
+
+        let mut prefixes = previous.map(|_| Vec::with_capacity(turns.len()));
+        let mut changed = Vec::new();
+        for (index, turn) in turns.into_iter().enumerate() {
+            let old = previous
+                .and_then(|turns| turns.get(index))
+                .filter(|old| old.turn_id == turn.turn_id);
+            if old.is_some_and(|old| Arc::ptr_eq(old, &turn)) {
+                prefixes.as_mut().unwrap().push(Value::Bool(true));
+                continue;
+            }
+            let mut turn = Arc::unwrap_or_clone(turn);
+            turn.duration_ms =
+                duration_between(turn.started_at.as_deref(), turn.completed_at.as_deref());
+            if let Some(prefixes) = &mut prefixes {
+                prefixes.push(old.map_or(Value::Null, |old| trim_turn(old, &mut turn)));
+            }
+            changed.push(turn);
+        }
+        (
+            SessionReplayDetail {
+                path: record.path,
+                session_id,
+                thread_name: record.prompt_title.filter(|title| !title.is_empty()),
+                modified_at_ms: record.modified_at_ms,
+                size_bytes: record.size_bytes,
+                raw_jsonl,
+                agents,
+                summary,
+                turns: changed,
+            },
+            prefixes,
+        )
+    }
+}
+
+// Only the visible replay is kept. The revision ties a delta to the exact
+// response the caller has, including when tabs switch or requests overlap.
+#[derive(Default)]
+pub struct LiveReplay {
+    path: String,
+    revision: u64,
+    cursor: Option<LogCursor>,
+    state: ReplayParseState,
+    agents: Vec<SessionReplayAgent>,
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReplayUpdate {
+    #[serde(flatten)]
+    pub detail: SessionReplayDetail,
+    revision: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    prefixes: Option<Vec<serde_json::Value>>,
+}
+
+// Tools, mirrored messages and token records can update earlier entries.
+// Keep each unchanged prefix and replace the remainder, even within a turn.
+fn trim_prefix<T: PartialEq>(before: &[T], after: &mut Vec<T>) -> usize {
+    let keep = before
         .iter()
-        .map(|turn| {
-            turn.user_messages.len()
-                + turn.assistant_messages.len()
-                + turn.reasoning_summaries.len()
+        .zip(after.iter())
+        .take_while(|(a, b)| a == b)
+        .count();
+    after.drain(..keep);
+    keep
+}
+
+fn trim_turn(before: &SessionReplayTurn, after: &mut SessionReplayTurn) -> Value {
+    serde_json::json!({
+        "systemMessages": trim_prefix(&before.system_messages, &mut after.system_messages),
+        "userMessages": trim_prefix(&before.user_messages, &mut after.user_messages),
+        "assistantMessages": trim_prefix(&before.assistant_messages, &mut after.assistant_messages),
+        "reasoningSummaries": trim_prefix(&before.reasoning_summaries, &mut after.reasoning_summaries),
+        "toolCalls": trim_prefix(&before.tool_calls, &mut after.tool_calls),
+        "patchResults": trim_prefix(&before.patch_results, &mut after.patch_results),
+        "tokenEvents": trim_prefix(&before.token_events, &mut after.token_events),
+        "errors": trim_prefix(&before.errors, &mut after.errors),
+        "items": trim_prefix(&before.items, &mut after.items),
+    })
+}
+
+impl LiveReplay {
+    pub fn fetch(
+        &mut self,
+        db: &Connection,
+        path: &str,
+        since: Option<u64>,
+    ) -> Result<ReplayUpdate, String> {
+        let record = query_session_rollup_record(db, path)?
+            .ok_or_else(|| "Session file is not indexed".to_string())?;
+        let cursor = self
+            .cursor
+            .as_ref()
+            .filter(|_| self.path == path && since == Some(self.revision));
+        let (raw, appended, cursor) = read_update(Path::new(path), cursor)?;
+        let before = if appended {
+            Some(self.state.render_turns())
+        } else {
+            self.agents = build_agent_hierarchy(db, path)?;
+            self.state = ReplayParseState::default();
+            self.path = path.to_string();
+            None
+        };
+        self.cursor = cursor;
+        self.revision += 1;
+        self.state.append(&raw);
+        let (mut detail, prefixes) =
+            self.state
+                .detail(record, raw, self.agents.clone(), before.as_deref());
+        if let Some(agent) = detail.agents.iter_mut().find(|a| a.path == path) {
+            agent.input_tokens = detail.summary.input_tokens;
+            agent.cached_input_tokens = detail.summary.cached_input_tokens;
+            agent.output_tokens = detail.summary.output_tokens;
+            agent.cost_usd = detail.summary.cost_usd;
+        }
+        if self.cursor.is_none() {
+            self.state = ReplayParseState::default();
+        }
+        Ok(ReplayUpdate {
+            detail,
+            revision: self.revision,
+            prefixes,
         })
-        .sum();
-    summary.tool_call_count = turns.iter().map(|turn| turn.tool_calls.len()).sum();
-    summary.patch_count = turns.iter().map(|turn| turn.patch_results.len()).sum();
-    summary.error_count = turns.iter().map(|turn| turn.errors.len()).sum::<usize>()
-        + turns
-            .iter()
-            .flat_map(|turn| turn.tool_calls.iter())
-            .filter(|tool| tool.is_error)
-            .count()
-        + turns
-            .iter()
-            .flat_map(|turn| turn.patch_results.iter())
-            .filter(|patch| patch.is_error)
-            .count();
-
-    SessionReplayDetail {
-        path: record.path,
-        session_id,
-        thread_name: record.prompt_title.filter(|title| !title.is_empty()),
-        modified_at_ms: record.modified_at_ms,
-        size_bytes: record.size_bytes,
-        raw_jsonl,
-        agents,
-        summary,
-        turns,
     }
 }
 
@@ -1363,13 +1498,13 @@ impl ReplayParseState {
                             raw_jsonl_line_numbers: message.raw_jsonl_line_numbers.clone(),
                         }),
                 );
-            self.turns.insert(turn_id.to_string(), turn);
+            self.turns.insert(turn_id.to_string(), Arc::new(turn));
         }
-        self.turns.get_mut(turn_id).expect("turn exists")
+        Arc::make_mut(self.turns.get_mut(turn_id).expect("turn exists"))
     }
 
     fn append_tool_raw_jsonl_line(&mut self, turn_id: &str, call_id: &str, line_number: usize) {
-        let Some(turn) = self.turns.get_mut(turn_id) else {
+        let Some(turn) = self.turns.get_mut(turn_id).map(Arc::make_mut) else {
             return;
         };
         if let Some(SessionReplayItem::ToolCall {
@@ -1436,7 +1571,7 @@ fn append_message_raw_jsonl_line(
 
 fn build_summary(
     rows: &[DailyUsageRow],
-    turns: &[SessionReplayTurn],
+    turns: &[Arc<SessionReplayTurn>],
     state: &ReplayParseState,
 ) -> SessionReplaySummary {
     let mut summary = SessionReplaySummary {
@@ -3611,6 +3746,67 @@ mod tests {
         assert_eq!(output.duration_ms, Some(14_200));
         assert!(output.is_error);
         assert!(!output.is_running);
+    }
+
+    #[test]
+    fn live_replay_keeps_unchanged_turns_and_restarts_on_stale_revision_or_rewrite() {
+        let home = tempfile_dir();
+        let mut db = open_database(&home.join("usage.sqlite")).unwrap();
+        fs::create_dir(home.join("sessions")).unwrap();
+        let path = home.join("sessions/live.jsonl");
+        let path = path.to_str().unwrap();
+        let at = "2026-06-01T00:00:01.000Z";
+        let raw = ["one", "two"]
+            .map(|id| {
+                let context = turn_context(at, id, "gpt-5", "/repo/app");
+                let message =
+                    event_msg(at, serde_json::json!({"type":"user_message", "message":id}));
+                format!("{context}\n{message}\n")
+            })
+            .concat();
+        fs::write(path, &raw).unwrap();
+        crate::scanner::scan_codex_usage(
+            &mut db,
+            &crate::pricing::PricingSource::embedded(),
+            Some(home),
+            None,
+        )
+        .unwrap();
+        let mut cache = LiveReplay::default();
+        let first = cache.fetch(&db, path, None).unwrap();
+        assert_eq!(first.detail.turns.len(), 2);
+
+        let reply = event_msg(
+            at,
+            serde_json::json!({"type":"agent_message","message":"answer"}),
+        );
+        writeln!(
+            fs::OpenOptions::new().append(true).open(path).unwrap(),
+            "{reply}"
+        )
+        .unwrap();
+        let delta = cache.fetch(&db, path, Some(first.revision)).unwrap();
+        let prefixes = delta.prefixes.unwrap();
+        assert_eq!(prefixes[0], true);
+        assert_eq!(prefixes[1]["userMessages"], 1);
+        assert_eq!(delta.detail.raw_jsonl, format!("{reply}\n"));
+        assert_eq!(delta.detail.turns.len(), 1);
+        assert_eq!(delta.detail.summary.message_count, 3);
+        let full = cache.fetch(&db, path, Some(first.revision)).unwrap();
+        assert!(full.prefixes.is_none());
+        assert_eq!(
+            full.detail.turns[1].assistant_messages,
+            delta.detail.turns[0].assistant_messages
+        );
+
+        fs::write(
+            path,
+            format!("{}\n{reply}\n{reply}\n", raw.replace("one", "replacement")),
+        )
+        .unwrap();
+        let replaced = cache.fetch(&db, path, Some(full.revision)).unwrap();
+        assert!(replaced.prefixes.is_none());
+        assert_eq!(replaced.detail.turns[0].turn_id, "replacement");
     }
 
     #[test]

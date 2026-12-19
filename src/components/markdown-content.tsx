@@ -82,6 +82,11 @@ function openMarkdownLink(event: MouseEvent<HTMLAnchorElement>) {
 }
 
 function MarkdownContentComponent({ content }: MarkdownContentProps) {
+  // A single plain paragraph needs no Markdown, math or highlighting plugins.
+  // Keep punctuation that could start lists, links or inline markup on the parser path.
+  if (/^[\p{L}\p{N}][\p{L}\p{N}\p{M} ,!?，。！？、；：]*$/u.test(content)) {
+    return <div className="session-markdown"><p>{content.trimEnd()}</p></div>;
+  }
   return (
     <div className="session-markdown">
       <ReactMarkdown

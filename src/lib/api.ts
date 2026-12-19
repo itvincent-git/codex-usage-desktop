@@ -434,6 +434,12 @@ export type ProjectReference = {
   codexProjectRoot?: string;
 };
 
+export type SessionChanges = { updated: SessionDetailRow[]; removed: string[] };
+
+export async function refreshChangedSessions() {
+  return invoke<SessionChanges>("refresh_changed_sessions");
+}
+
 export async function fetchSessionDetails(): Promise<SessionDetailRow[]> {
   return invoke<SessionDetailRow[]>("fetch_session_details");
 }
@@ -464,6 +470,7 @@ export async function fetchProjectDaySessions(project: string, range: RangeKey, 
 }
 
 export type SessionReplayDetail = {
+  revision?: number;
   path: string;
   sessionId: string;
   threadName: string | null;
@@ -558,8 +565,37 @@ export type SessionReplayDetail = {
   }>;
 };
 
-export async function fetchSessionDetail(path: string): Promise<SessionReplayDetail> {
-  return invoke<SessionReplayDetail>("fetch_session_detail", { path });
+type ReplayTurn = SessionReplayDetail["turns"][number];
+type TurnArray = { [K in keyof ReplayTurn]: ReplayTurn[K] extends unknown[] ? K : never }[keyof ReplayTurn];
+type TurnPrefixes = Record<TurnArray, number>;
+
+export async function fetchSessionDetail(path: string, previous?: SessionReplayDetail | null): Promise<SessionReplayDetail> {
+  const since = previous?.path === path ? previous.revision : undefined;
+  const update = await invoke<SessionReplayDetail & { prefixes?: (TurnPrefixes | true | null)[] }>(
+    "fetch_session_detail", since === undefined ? { path } : { path, since },
+  );
+  if (!previous || !update.prefixes) return update;
+
+  const { prefixes, ...detail } = update;
+  detail.rawJsonl = previous.rawJsonl + detail.rawJsonl;
+  // Unchanged turns are omitted from the wire response. A changed turn
+  // carries only the suffix of each array, including corrections to tools.
+  let next = 0;
+  detail.turns = prefixes.map((keep, index) => {
+    const old = previous.turns[index];
+    if (keep === true) return old;
+    const turn = detail.turns[next++];
+    if (!keep) return turn;
+    for (const key of Object.keys(keep) as TurnArray[]) {
+      const prefix = keep[key];
+      if (prefix === 0) continue;
+      const items = prefix === old[key].length && !turn[key].length
+        ? old[key] : [...old[key].slice(0, prefix), ...turn[key]];
+      Object.assign(turn, { [key]: items });
+    }
+    return turn;
+  });
+  return detail;
 }
 
 export async function revealInFileManager(path: string): Promise<void> {
