@@ -1329,6 +1329,39 @@ describe("App", () => {
     await waitFor(() => expect(listeners()).toHaveLength(0));
   });
 
+  it("defers hidden background scans and reloads sessions once on return", async () => {
+    setPageActive(true);
+    mockLoadedDashboard();
+    const fallback = invokeMock.getMockImplementation()!;
+    invokeMock.mockImplementation(async (command: string, args?: unknown) => {
+      if (command === "fetch_session_details") return [];
+      if (command === "refresh_changed_sessions") return { updated: [], removed: [] };
+      return fallback(command, args);
+    });
+    render(<App />);
+    await waitFor(() => expect(screen.getByRole("button", { name: "Rescan local logs" })).toBeEnabled());
+    await userEvent.click(screen.getByRole("tab", { name: "Sessions" }));
+    const calls = (name: string) => invokeMock.mock.calls.filter(([command]) => command === name).length;
+    await waitFor(() => expect(calls("fetch_session_details")).toBe(1));
+    setPageActive(false);
+    document.dispatchEvent(new Event("visibilitychange"));
+    const completed = eventListeners.get("background-refresh-completed")![0];
+    const event = { payload: { scan: scan(1), limits: null, limitsError: null, limitsSkipped: true, windowHidden: true } };
+    await act(async () => {
+      await completed(event);
+      await completed(event);
+      eventListeners.get("session-logs-changed")![0]({ payload: null });
+    });
+    expect(calls("fetch_session_details")).toBe(1);
+    setPageActive(true);
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"));
+      window.dispatchEvent(new Event("focus"));
+    });
+    await waitFor(() => expect(calls("fetch_session_details")).toBe(2));
+    expect(calls("scan_usage")).toBe(1);
+  });
+
   it("updates the refreshed session without reloading the complete session list", async () => {
     mockLoadedDashboard();
     const fallback = invokeMock.getMockImplementation()!;

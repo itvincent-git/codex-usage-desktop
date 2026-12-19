@@ -196,6 +196,7 @@ where
     };
 
     Ok(UsageRefreshResponse {
+        window_hidden: false,
         scan,
         limits,
         limits_error,
@@ -1434,7 +1435,18 @@ pub fn run() {
                         local_quota.is_active(),
                         Some(reuse_since),
                     ) {
-                        Ok(refresh_response) => {
+                        Ok(mut refresh_response) => {
+                            refresh_response.window_hidden = app_handle.get_webview_window("main")
+                                .is_none_or(|window| !window.is_visible().unwrap_or(true) || window.is_minimized().unwrap_or(false));
+                            if refresh_response.window_hidden {
+                                let state = app_handle.state::<AppState>();
+                                if let Ok(mut replay) = state.live_replay.try_lock() {
+                                    replay.release();
+                                }
+                                if let Ok(mut usage) = state.live_usage.try_lock() {
+                                    *usage = Default::default();
+                                };
+                            }
                             let _ = app_handle.emit("background-refresh-completed", refresh_response);
                         }
                         Err(error) => {

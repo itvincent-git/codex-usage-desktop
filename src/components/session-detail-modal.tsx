@@ -5,7 +5,7 @@ import {
   parseToolContentBlocks, parseUserInputAnswers, processSignal, splitWebSearchResults, summarizeOutput,
   type ConversationBlock, type DisplayTokenUsageItem, type ExecOutput, type NestedActivity, type ReplayItem, type TimelineEntry, type TokenUsageItem, type ToolActivity, type UserInputQuestion, type WebSearchResult,
 } from "@/lib/session-conversation";
-import { lazy, memo, Suspense, useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { lazy, memo, Suspense, useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { AlertTriangle, ArrowDownToLine, ArrowUpToLine, Bot, Check, ChevronDown, ChevronRight, Clipboard, Clock3, CodeXml, Coins, Database, FileDiff, FileJson, FolderOpen, GitBranch, Info, List, Loader2, RefreshCcw, MessageSquare, Search, Terminal, Wrench } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -1248,9 +1248,120 @@ export const ConversationItem = memo(function ConversationItem({ block, rawJsonl
     && before.block.entry.tokenUsage === after.block.entry.tokenUsage;
 });
 
+type ReplayTurn = SessionReplayDetail["turns"][number];
+
+const TurnNavigation = memo(function TurnNavigation({ turn, index, isActive, scrollToTurn }: {
+  turn: ReplayTurn;
+  index: number;
+  isActive: boolean;
+  scrollToTurn: (key: string, position: "start" | "end") => void;
+}) {
+  const { t } = useTranslation();
+  const turnKey = `${turn.turnId}-${index}`;
+  const user = turn.userMessages.find((message) => {
+    const text = message.text.trim();
+    return text.length > 0
+      && !text.startsWith("# AGENTS.md instructions for ")
+      && !text.startsWith("<environment_context>");
+  })?.text.trim().slice(0, 600);
+  const assistant = turn.assistantMessages.findLast((message) => message.text.trim())?.text.trim().slice(0, 600);
+  return (
+    <div
+      className={`relative rounded-md ${isActive ? "bg-primary/10 text-primary before:pointer-events-none before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-primary" : "text-muted-foreground"}`}
+      aria-current={isActive ? "location" : undefined}
+    >
+      {(["start", "end"] as const).map((position) => {
+        const isStart = position === "start";
+        const preview = isStart ? user : assistant;
+        const accessiblePreview = preview ?? user;
+        const label = t(`sessions.detail.navigate_to_turn_${position}`, { id: index + 1 });
+        const DirectionIcon = isStart ? ArrowUpToLine : ArrowDownToLine;
+        return (
+          <button
+            key={position}
+            type="button"
+            className={`flex min-h-6 w-full items-center gap-1.5 px-2 text-left text-xs transition-colors hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-reduce:transition-none ${isStart ? "rounded-t-md font-semibold" : "rounded-b-md"}`}
+            aria-label={`${t(`sessions.detail.navigate_to_turn_${position}`, { id: turn.turnId })}${accessiblePreview ? `: ${accessiblePreview}` : ""}`}
+            title={preview ? `${label}: ${preview}` : label}
+            onClick={() => scrollToTurn(turnKey, position)}
+          >
+            <DirectionIcon aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+            <span className={`min-w-0 truncate ${isStart && !isActive ? "text-foreground" : ""}`}>
+              {preview ?? (isStart ? t("sessions.detail.turn", { id: index + 1 }) : label)}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+});
+
+const TimelineTurn = memo(function TimelineTurn({ turnKey, turn, isExpanded, blocks, rawJsonlLines, matches, toggleTurn, turnRefs }: {
+  turnKey: string;
+  turn: ReplayTurn;
+  isExpanded: boolean;
+  blocks: ConversationBlock[];
+  rawJsonlLines: string[];
+  matches?: Map<number, SessionSearchHit[]>;
+  toggleTurn: (key: string) => void;
+  turnRefs: React.RefObject<Map<string, HTMLElement>>;
+}) {
+  const { t } = useTranslation();
+  const userPreview = !isExpanded && firstUserPreview(turn);
+  const register = useCallback((element: HTMLElement | null) => {
+    if (element) turnRefs.current.set(turnKey, element);
+    else turnRefs.current.delete(turnKey);
+  }, [turnRefs, turnKey]);
+  return (
+    <section
+      ref={register}
+      className="scroll-mt-5 scroll-mb-5 rounded-xl border-2 border-border/50 p-3"
+    >
+      <button
+        type="button"
+        className={`flex w-full flex-col gap-1.5 rounded-md text-left sm:flex-row sm:items-center sm:justify-between ${DISCLOSURE_BUTTON_CLASS}`}
+        aria-expanded={isExpanded}
+        onClick={() => toggleTurn(turnKey)}
+      >
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+            <MessageSquare className="h-4 w-4 text-primary" />
+            {t("sessions.detail.turn", { id: turn.turnId })}
+          </div>
+          {!isExpanded && userPreview ? (
+            <div className="mt-1 truncate text-xs text-muted-foreground">{userPreview}</div>
+          ) : null}
+          <div className="mt-1 flex flex-wrap gap-1 text-[10px] text-muted-foreground">
+            <span className="px-1 py-0.5">{t("sessions.detail.message_count", { count: countMessages(turn) })}</span>
+            <span className="px-1 py-0.5">{t("sessions.detail.tool_count", { count: turn.toolCalls.length })}</span>
+            <span className="px-1 py-0.5">{t("sessions.detail.patch_count", { count: turn.patchResults.length })}</span>
+            <span className="px-1 py-0.5">{t("sessions.detail.error_count", { count: turn.errors.length })}</span>
+            <span className="px-1 py-0.5">{t("sessions.detail.token_event_count", { count: turn.tokenEvents.length })}</span>
+          </div>
+        </div>
+        <div className="flex shrink-0 items-center gap-3 text-xs text-muted-foreground">
+          <span>{formatTimestamp(turn.startedAt)} · {formatDuration(turn.durationMs)}</span>
+          <span className="flex items-center gap-1 font-semibold text-foreground">
+            {isExpanded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+            {isExpanded ? t("sessions.detail.collapse") : t("sessions.detail.expand")}
+          </span>
+        </div>
+      </button>
+      {isExpanded ? (
+      <div className="mt-4 space-y-3">
+        {blocks.map((block, itemIndex) => (
+          <ConversationItem key={itemIndex} block={block} rawJsonlLines={rawJsonlLines} searchHits={matches?.get(itemIndex)} />
+        ))}
+      </div>
+      ) : null}
+    </section>
+  );
+});
+
 export const SessionDetailModal = memo(function SessionDetailModal({ session, sessions, isActive = true, showSessionCredits = false, onClose, onScanComplete }: SessionDetailModalProps) {
   const { t } = useTranslation();
   const [detail, setDetail] = useState<SessionReplayDetail | null>(null);
+  const lines = useRef<string[]>([]);
   const [agentPath, setAgentPath] = useState<string | null>(null);
   const activePath = agentPath ?? session.path;
   const activeSession = agentPath === null ? session : sessions?.find((row) => row.path === agentPath);
@@ -1324,6 +1435,16 @@ export const SessionDetailModal = memo(function SessionDetailModal({ session, se
     const nextKeys = next.turns.map((turn, index) => `${turn.turnId}-${index}`);
     setExpandedTurns((current) => new Set(nextKeys.filter((key) => !previousKeys.has(key) || current.has(key))));
     setActiveTurnKey((current) => current && nextKeys.includes(current) ? current : nextKeys[0] ?? null);
+    // Appends start at a complete line. Retained turns share one line index,
+    // so they never hold separate copies of the entire log after each update.
+    if (previous?.rawJsonl !== next.rawJsonl) {
+      if (previous?.rawJsonl.endsWith("\n") && next.rawJsonl.startsWith(previous.rawJsonl)) {
+        lines.current.pop();
+        for (const line of next.rawJsonl.slice(previous.rawJsonl.length).split("\n")) lines.current.push(line);
+      } else {
+        lines.current = next.rawJsonl.split("\n");
+      }
+    }
     setDetail(previous?.rawJsonl === next.rawJsonl ? { ...next, turns: previous.turns } : next);
   }
 
@@ -1417,22 +1538,7 @@ export const SessionDetailModal = memo(function SessionDetailModal({ session, se
   const threadName = detail ? detail.threadName : session.threadName;
   const displayedSessionId = cleanSessionId(detail?.sessionId ?? session.sessionId);
   const rawPreview = useMemo(() => detail && activeTab === "raw" ? buildRawPreview(detail.rawJsonl) : "", [detail, activeTab]);
-  const rawJsonlLines = useMemo(() => detail?.rawJsonl.split("\n") ?? [], [detail?.rawJsonl]);
   const conversation = useMemo(() => detail ? buildSessionConversation(detail.turns) : [], [detail?.turns]);
-  const turnPreviews = useMemo(() => detail?.turns.map(firstUserPreview) ?? [], [detail?.turns]);
-  const navigationPreviews = useMemo(() => detail?.turns.map((turn) => {
-    const user = turn.userMessages.find((message) => {
-      const text = message.text.trim();
-      return text.length > 0
-        && !text.startsWith("# AGENTS.md instructions for ")
-        && !text.startsWith("<environment_context>");
-    });
-    const assistant = turn.assistantMessages.findLast((message) => message.text.trim());
-    return {
-      user: user?.text.trim().slice(0, 600),
-      assistant: assistant?.text.trim().slice(0, 600),
-    };
-  }) ?? [], [detail?.turns]);
   const searchDocument = useMemo(() => detail ? { turns: detail.turns, rawJsonl: detail.rawJsonl } : null, [detail?.turns, detail?.rawJsonl]);
   const searchResult = showSearch && search?.active && search.source === searchDocument && search.scope === activeTab ? search : null;
   const searchHit = searchResult?.hit;
@@ -1488,7 +1594,7 @@ export const SessionDetailModal = memo(function SessionDetailModal({ session, se
     window.setTimeout(() => setCopiedProjectPath((current) => current === path ? null : current), 1400);
   }
 
-  function toggleTurn(key: string) {
+  const toggleTurn = useCallback((key: string) => {
     setExpandedTurns((current) => {
       const next = new Set(current);
       if (next.has(key)) {
@@ -1498,7 +1604,7 @@ export const SessionDetailModal = memo(function SessionDetailModal({ session, se
       }
       return next;
     });
-  }
+  }, []);
 
   function closeSearch() {
     flushSync(() => {
@@ -1537,9 +1643,9 @@ export const SessionDetailModal = memo(function SessionDetailModal({ session, se
     turnNavigationScroll.current = { top, timeout };
   }
 
-  function scrollToTurn(key: string, position: "start" | "end") {
-    if (position === "end" && !expandedTurns.has(key)) {
-      flushSync(() => setExpandedTurns((current) => new Set(current).add(key)));
+  const scrollToTurn = useCallback((key: string, position: "start" | "end") => {
+    if (position === "end") {
+      flushSync(() => setExpandedTurns((current) => current.has(key) ? current : new Set(current).add(key)));
     }
     setActiveTurnKey(key);
     const scroll = scrollRef.current;
@@ -1555,7 +1661,7 @@ export const SessionDetailModal = memo(function SessionDetailModal({ session, se
     watchTurnNavigationScroll(scroll, top);
     // scrollIntoView also scrolls overflow-hidden ancestors, moving the title bar offscreen.
     scroll.scrollTo({ top, behavior: "smooth" });
-  }
+  }, []);
 
   return (
     <div
@@ -1747,38 +1853,7 @@ export const SessionDetailModal = memo(function SessionDetailModal({ session, se
                   <div className="space-y-1">
                     {detail.turns.map((turn, index) => {
                       const turnKey = `${turn.turnId}-${index}`;
-                      const { user, assistant } = navigationPreviews[index];
-                      const isActive = activeTurnKey === turnKey;
-                      return (
-                        <div
-                          key={turnKey}
-                          className={`relative rounded-md ${isActive ? "bg-primary/10 text-primary before:pointer-events-none before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-primary" : "text-muted-foreground"}`}
-                          aria-current={isActive ? "location" : undefined}
-                        >
-                          {(["start", "end"] as const).map((position) => {
-                            const isStart = position === "start";
-                            const preview = isStart ? user : assistant;
-                            const accessiblePreview = preview ?? user;
-                            const label = t(`sessions.detail.navigate_to_turn_${position}`, { id: index + 1 });
-                            const DirectionIcon = isStart ? ArrowUpToLine : ArrowDownToLine;
-                            return (
-                              <button
-                                key={position}
-                                type="button"
-                                className={`flex min-h-6 w-full items-center gap-1.5 px-2 text-left text-xs transition-colors hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-reduce:transition-none ${isStart ? "rounded-t-md font-semibold" : "rounded-b-md"}`}
-                                aria-label={`${t(`sessions.detail.navigate_to_turn_${position}`, { id: turn.turnId })}${accessiblePreview ? `: ${accessiblePreview}` : ""}`}
-                                title={preview ? `${label}: ${preview}` : label}
-                                onClick={() => scrollToTurn(turnKey, position)}
-                              >
-                                <DirectionIcon aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
-                                <span className={`min-w-0 truncate ${isStart && !isActive ? "text-foreground" : ""}`}>
-                                  {preview ?? (isStart ? t("sessions.detail.turn", { id: index + 1 }) : label)}
-                                </span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      );
+                      return <TurnNavigation key={turnKey} turn={turn} index={index} isActive={activeTurnKey === turnKey} scrollToTurn={scrollToTurn} />;
                     })}
                   </div>
                 </div>
@@ -1788,55 +1863,9 @@ export const SessionDetailModal = memo(function SessionDetailModal({ session, se
               {detail.turns.map((turn, index) => {
                 const turnKey = `${turn.turnId}-${index}`;
                 const isExpanded = expandedTurns.has(turnKey) || searchMatches.has(index);
-                const userPreview = turnPreviews[index];
-                return (
-                <section
-                  key={turnKey}
-                  ref={(element) => {
-                    if (element) turnRefs.current.set(turnKey, element);
-                    else turnRefs.current.delete(turnKey);
-                  }}
-                  className="scroll-mt-5 scroll-mb-5 rounded-xl border-2 border-border/50 p-3"
-                >
-                  <button
-                    type="button"
-                    className={`flex w-full flex-col gap-1.5 rounded-md text-left sm:flex-row sm:items-center sm:justify-between ${DISCLOSURE_BUTTON_CLASS}`}
-                    aria-expanded={isExpanded}
-                    onClick={() => toggleTurn(turnKey)}
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-                        <MessageSquare className="h-4 w-4 text-primary" />
-                        {t("sessions.detail.turn", { id: turn.turnId })}
-                      </div>
-                      {!isExpanded && userPreview ? (
-                        <div className="mt-1 truncate text-xs text-muted-foreground">{userPreview}</div>
-                      ) : null}
-                      <div className="mt-1 flex flex-wrap gap-1 text-[10px] text-muted-foreground">
-                        <span className="px-1 py-0.5">{t("sessions.detail.message_count", { count: countMessages(turn) })}</span>
-                        <span className="px-1 py-0.5">{t("sessions.detail.tool_count", { count: turn.toolCalls.length })}</span>
-                        <span className="px-1 py-0.5">{t("sessions.detail.patch_count", { count: turn.patchResults.length })}</span>
-                        <span className="px-1 py-0.5">{t("sessions.detail.error_count", { count: turn.errors.length })}</span>
-                        <span className="px-1 py-0.5">{t("sessions.detail.token_event_count", { count: turn.tokenEvents.length })}</span>
-                      </div>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-3 text-xs text-muted-foreground">
-                      <span>{formatTimestamp(turn.startedAt)} · {formatDuration(turn.durationMs)}</span>
-                      <span className="flex items-center gap-1 font-semibold text-foreground">
-                        {isExpanded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-                        {isExpanded ? t("sessions.detail.collapse") : t("sessions.detail.expand")}
-                      </span>
-                    </div>
-                  </button>
-                  {isExpanded ? (
-                  <div className="mt-4 space-y-3">
-                    {conversation[index].map((block, itemIndex) => (
-                      <ConversationItem key={itemIndex} block={block} rawJsonlLines={rawJsonlLines} searchHits={searchMatches.get(index)?.get(itemIndex)} />
-                    ))}
-                  </div>
-                  ) : null}
-                </section>
-                );
+                return <TimelineTurn key={turnKey} turnKey={turnKey} turn={turn} blocks={conversation[index]}
+                  isExpanded={isExpanded} toggleTurn={toggleTurn} turnRefs={turnRefs}
+                  rawJsonlLines={lines.current} matches={searchMatches.get(index)} />;
               })}
               </div>
             </div>
@@ -1848,7 +1877,7 @@ export const SessionDetailModal = memo(function SessionDetailModal({ session, se
                   <div className="text-xs text-muted-foreground">
                     {t("sessions.detail.raw_metadata", {
                       size: formatBytes(detail.sizeBytes),
-                      lines: formatNumber(detail.rawJsonl ? detail.rawJsonl.split("\n").length : 0),
+                      lines: formatNumber(detail.rawJsonl ? lines.current.length : 0),
                     })}
                   </div>
                 </div>

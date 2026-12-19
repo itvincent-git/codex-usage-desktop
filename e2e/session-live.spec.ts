@@ -40,8 +40,24 @@ describe("live session logs", () => {
       encode("event_msg", { type: "token_count", info: { last_token_usage: { input_tokens: 200, output_tokens: 20 } } }));
     await expect(detail).toHaveText(expect.stringContaining("Reply without quota"), { wait: 8000 });
     await expect(detail).toHaveText(expect.stringContaining("Live follow-up"));
+    await browser.tauri.execute(({ core }) => core.invoke("plugin:window|hide", { label: "main" }));
+    await browser.waitUntil(async () => !(await browser.tauri.execute(({ core }) => core.invoke("plugin:window|is_visible", { label: "main" }))));
+    await browser.execute(async () => {
+      const { event } = (window as unknown as { __TAURI__: typeof import("@tauri-apps/api") }).__TAURI__;
+      await event.once("session-logs-changed", () => { document.body.dataset.hiddenLogChanged = "true"; });
+    });
+    appendFileSync(path, turn("three", "While hidden"));
+    await browser.waitUntil(() => browser.execute(() => document.body.dataset.hiddenLogChanged === "true"));
+    const hidden = await browser.tauri.execute(({ core }) => core.invoke("refresh_changed_sessions"));
+    expect(hidden).toEqual({ updated: [], removed: [] });
+    await browser.tauri.execute(({ core }) => core.invoke("tray_popover_action", { action: "leftClick" }));
+    await expect(detail).toHaveText(expect.stringContaining("While hidden"), { wait: 8000 });
     await $("button=Back to list").click();
-    await expect(card.$('[data-testid="session-turn-count"]')).toHaveText("2 turns");
+    await expect(card.$('[data-testid="session-turn-count"]')).toHaveText("3 turns");
     await expect(card.$('[data-testid="token-total"]')).toHaveText("330");
+    appendFileSync(path, turn("four", "While tab inactive"));
+    await expect(card.$('[data-testid="session-turn-count"]')).toHaveText("4 turns", { wait: 8000 });
+    await card.click();
+    await expect(detail).toHaveText(expect.stringContaining("While tab inactive"), { wait: 8000 });
   }).timeout(120_000);
 });

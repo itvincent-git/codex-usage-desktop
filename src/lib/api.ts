@@ -233,6 +233,7 @@ export type CodexResetAnnouncement = {
 };
 
 export type UsageRefreshResponse = {
+  windowHidden?: boolean;
   scan: ScanResponse;
   limits: CodexLimitsResponse | null;
   limitsError: string | null;

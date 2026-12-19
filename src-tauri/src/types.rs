@@ -395,6 +395,7 @@ pub struct CodexResetAnnouncement {
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct UsageRefreshResponse {
+    pub window_hidden: bool,
     pub scan: ScanResponse,
     pub limits: Option<CodexLimitsResponse>,
     pub limits_error: Option<String>,

@@ -28,12 +28,17 @@ import { buildMetricCards, getRangeLabel } from "@/lib/usage-dashboard";
 import { getReleaseNotes } from "@/lib/release-notes";
 import type { ScanResponse, SessionDetailRow } from "@/lib/api";
 import { useCodexAccounts } from "@/hooks/use-codex-accounts";
-import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lazy, memo, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Sparkles, X, ChevronDown, ChevronUp, AlertTriangle, ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useTranslation } from "react-i18next";
 
 const MarkdownContent = lazy(() => import("@/components/markdown-content").then((module) => ({ default: module.MarkdownContent })));
+
+// Keep scroll, search and disclosure state mounted, but skip data updates
+// while a different panel covers the list or the replay.
+const SessionList = memo(SessionUsageTable, (prev, next) => prev.creditsActive === false && next.creditsActive === false);
+const SessionPanel = memo(SessionDetailModal, (prev, next) => prev.isActive === false && next.isActive === false);
 
 function isSameSession(first: SessionDetailRow, second: SessionDetailRow) {
   return first.threadId && second.threadId ? first.threadId === second.threadId : first.path === second.path;
@@ -623,7 +628,7 @@ export default function App() {
           ) : null}
 
           {!isLoading && view === "sessions" && !isSessionsLoading ? (
-            <SessionUsageTable
+            <SessionList
               sessions={sessions}
               showSessionCredits={showSessionCredits}
               creditsActive={!hasModal}
@@ -695,8 +700,8 @@ export default function App() {
         />
       )}
       {sessionTabs.tabs.map(({ id, session }) => (
-        <div key={id} id={`session-panel-${id}`} role="tabpanel" aria-labelledby={`session-tab-${id}`} aria-hidden={id !== activeSessionId} inert={id !== activeSessionId} className={`absolute inset-0 z-50 ${id === activeSessionId ? "" : "invisible"}`}>
-          <SessionDetailModal
+        <div key={id} id={`session-panel-${id}`} role="tabpanel" aria-labelledby={`session-tab-${id}`} aria-hidden={id !== activeSessionId} inert={id !== activeSessionId} className={`absolute inset-0 z-50 ${id === activeSessionId ? "" : "hidden"}`}>
+          <SessionPanel
             session={session}
             sessions={sessions}
             isActive={id === activeSessionId}

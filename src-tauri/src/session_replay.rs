@@ -318,6 +318,14 @@ fn trim_turn(before: &SessionReplayTurn, after: &mut SessionReplayTurn) -> Value
 }
 
 impl LiveReplay {
+    pub fn release(&mut self) {
+        // Do not reuse a revision still held by a suspended tab.
+        *self = Self {
+            revision: self.revision,
+            ..Self::default()
+        };
+    }
+
     pub fn fetch(
         &mut self,
         db: &Connection,
@@ -3807,6 +3815,13 @@ mod tests {
         let replaced = cache.fetch(&db, path, Some(full.revision)).unwrap();
         assert!(replaced.prefixes.is_none());
         assert_eq!(replaced.detail.turns[0].turn_id, "replacement");
+
+        cache.release();
+        assert!(cache.cursor.is_none());
+        let resumed = cache.fetch(&db, path, Some(replaced.revision)).unwrap();
+        assert!(resumed.prefixes.is_none());
+        assert!(resumed.revision > replaced.revision);
+        assert_eq!(resumed.detail.raw_jsonl, replaced.detail.raw_jsonl);
     }
 
     #[test]

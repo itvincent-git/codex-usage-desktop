@@ -1,6 +1,6 @@
 import { useSessionCredits } from "@/hooks/use-session-credits";
 import { SessionCredits } from "./session-credits";
-import { memo, useState, useMemo, useEffect } from "react";
+import { memo, useCallback, useState, useMemo, useEffect } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import type { SessionDetailRow, SessionQuotaWindowUsage } from "@/lib/api";
 import { formatCompactNumber, formatCurrency, formatNumber, formatPercent } from "@/lib/formatters";
@@ -233,13 +233,15 @@ function rebaseQuotaUsage(sessions: SessionDisplayRow[]) {
     };
   };
 
-  return sessions.map((session) => session.quotaUsage ? {
-    ...session,
-    quotaUsage: {
-      fiveHour: session.quotaUsage.fiveHour.map((window) => rebaseWindow("fiveHour", window)),
-      weekly: session.quotaUsage.weekly.map((window) => rebaseWindow("weekly", window)),
-    },
-  } : session);
+  return sessions.map((session) => {
+    const usage = session.quotaUsage;
+    if (!usage || (!usage.fiveHour.length && !usage.weekly.length)) return session;
+    const fiveHour = usage.fiveHour.map((window) => rebaseWindow("fiveHour", window));
+    const weekly = usage.weekly.map((window) => rebaseWindow("weekly", window));
+    if (fiveHour.every((window, i) => window === usage.fiveHour[i])
+      && weekly.every((window, i) => window === usage.weekly[i])) return session;
+    return { ...session, quotaUsage: { fiveHour, weekly } };
+  });
 }
 
 function summarizeQuotaUsage(sessions: Pick<SessionDetailRow, "quotaUsage">[], key: "fiveHour" | "weekly") {
@@ -354,6 +356,141 @@ function costTone(cost: number, maxCost: number) {
   };
 }
 
+function sessionRows(session: SessionDetailRow, projectDay: boolean): SessionDisplayRow[] {
+  // Project day queries supply the application-timezone date even for zero-token sessions.
+  if ((!projectDay && session.totalTokens === 0) || session.dailyUsage.length === 0) {
+    return [{
+      ...session,
+      usageDate: dayjs(session.modifiedAtMs).format("YYYY-MM-DD"),
+      originalSession: session,
+    }];
+  }
+
+  return session.dailyUsage.map((usage) => ({
+    ...session,
+    ...usage,
+    usageDate: usage.date,
+    originalSession: session,
+  }));
+}
+
+function groupDay(date: string, items: SessionDisplayRow[]) {
+  const sortedItems = orderSessionsByAgentHierarchy(items);
+  const totalTokens = sortedItems.reduce((sum, item) => sum + item.totalTokens, 0);
+  const inputTokens = sortedItems.reduce((sum, item) => sum + item.inputTokens, 0);
+  const cachedInputTokens = sortedItems.reduce((sum, item) => sum + item.cachedInputTokens, 0);
+  const outputTokens = sortedItems.reduce((sum, item) => sum + item.outputTokens, 0);
+  const costUSD = sortedItems.reduce((sum, item) => sum + item.costUSD, 0);
+
+  // Find all unique models and projects used on this date
+  const models = Array.from(new Set(sortedItems.flatMap(item => item.models || [])));
+  const projects = Array.from(new Set(sortedItems.flatMap(item => item.projects || [])));
+
+  return {
+    date,
+    sessions: sortedItems,
+    agentGroups: groupSessionsByAgentHierarchy(sortedItems),
+    totalTokens,
+    inputTokens,
+    cachedInputTokens,
+    outputTokens,
+    costUSD,
+    models,
+    projects,
+  };
+}
+
+const DayHeader = memo(function DayHeader({ group, collapsed, toggleDate, barWidth, costAlpha }: {
+  group: ReturnType<typeof groupDay>;
+  collapsed: boolean;
+  toggleDate: (date: string, collapsed: boolean) => void;
+  barWidth: number;
+  costAlpha: number;
+}) {
+  const { t } = useTranslation();
+  return (
+    <button
+      type="button"
+      onClick={() => toggleDate(group.date, collapsed)}
+      className="flex w-full flex-col gap-3 px-5 py-4 text-left sm:flex-row sm:items-center sm:justify-between hover:bg-white/[0.02] dark:hover:bg-white/[0.01] transition-all duration-200"
+      aria-expanded={!collapsed}
+    >
+      {/* Left Section: Date, Weekday, count of sessions */}
+      <div className="flex items-center gap-3">
+        <div
+          className={`transform transition-transform duration-300 ${
+            collapsed ? "-rotate-90" : "rotate-0"
+          } text-muted-foreground`}
+        >
+          <ChevronDown className="h-5 w-5" />
+        </div>
+        <div className="space-y-1">
+          <div className="flex items-center gap-2">
+            <Calendar className="h-4 w-4 text-indigo-400" />
+            <span className="font-bold text-foreground text-base tracking-tight">{formatDateHeader(group.date)}</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+            <span className="inline-flex rounded bg-muted/80 px-2 py-0.5 font-semibold text-muted-foreground border border-border/20">
+              {t("sessions.count_sessions", { count: group.sessions.length, defaultValue: group.sessions.length === 1 ? "1 session" : `${group.sessions.length} sessions` })}
+            </span>
+            {group.models.length > 0 && (
+              <div className="flex flex-wrap gap-1">
+                {group.models.map((model) => (
+                  <span
+                    key={model}
+                    className="inline-flex rounded-full bg-indigo-500/10 px-2 py-0.2 text-[9px] font-bold text-indigo-400"
+                  >
+                    {model}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Right Section: Day summary totals */}
+      <div className="flex flex-wrap items-center gap-4 sm:gap-6">
+        <SessionDayQuotaSummary sessions={group.sessions} />
+
+        {/* Day total tokens indicator */}
+        {group.totalTokens > 0 ? (
+          <div className="space-y-1.5 min-w-[120px] text-right">
+            <div className="text-xs text-muted-foreground">{t("sessions.day_total_tokens", { defaultValue: "Day Total Tokens" })}</div>
+            <div className="font-bold text-foreground tabular-nums text-sm">
+              {formatNumber(group.totalTokens)}
+            </div>
+            <div className="ml-auto h-1 w-20 overflow-hidden rounded-full bg-muted/60">
+              <div
+                aria-hidden="true"
+                className="h-full rounded-full bg-gradient-to-r from-primary to-primary/80"
+                style={{ width: `${barWidth}%` }}
+              />
+            </div>
+          </div>
+        ) : (
+          <div className="text-xs text-muted-foreground italic">{t("daily.no_activity")}</div>
+        )}
+
+        {/* Day total cost */}
+        {group.totalTokens > 0 && (
+          <div className="text-right">
+            <div className="text-xs text-muted-foreground mb-1">{t("sessions.day_cost", { defaultValue: "Day Cost" })}</div>
+            <span
+              className="inline-flex rounded-full px-3 py-0.5 font-bold text-foreground text-xs border border-white/5 shadow-sm"
+              style={{
+                backgroundColor: `rgb(var(--secondary) / ${costAlpha})`,
+              }}
+            >
+              {formatCurrency(group.costUSD)}
+            </span>
+          </div>
+        )}
+      </div>
+    </button>
+  );
+});
+
 export const SessionUsageTable = memo(function SessionUsageTable({
   sessions,
   initialExpandedDate,
@@ -389,29 +526,22 @@ export const SessionUsageTable = memo(function SessionUsageTable({
     }
   }, [initialExpandedDate]);
 
+  const rowsBySession = useMemo(() => new WeakMap<SessionDetailRow, SessionDisplayRow[]>(), [projectDay]);
   const displaySessions = useMemo<SessionDisplayRow[]>(() => {
     const rows = sessions.flatMap((session) => {
-      // Project day queries supply the application-timezone date even for zero-token sessions.
-      if ((!projectDay && session.totalTokens === 0) || session.dailyUsage.length === 0) {
-        return [{
-          ...session,
-          usageDate: dayjs(session.modifiedAtMs).format("YYYY-MM-DD"),
-          originalSession: session,
-        }];
+      let cached = rowsBySession.get(session);
+      if (!cached) {
+        cached = sessionRows(session, projectDay);
+        rowsBySession.set(session, cached);
       }
-
-      return session.dailyUsage.map((usage) => ({
-        ...session,
-        ...usage,
-        usageDate: usage.date,
-        originalSession: session,
-      }));
+      return cached;
     });
     // The backend already resolves project-day quota baselines, including other dates.
     return projectDay ? rows : rebaseQuotaUsage(rows);
-  }, [sessions, projectDay]);
+  }, [sessions, projectDay, rowsBySession]);
 
-  // Group and sort session-day rows using the scanner's application-timezone dates.
+  // Compare after quota rebasing, since another session can change a day's baseline.
+  const days = useMemo(() => new WeakMap<SessionDisplayRow, { items: SessionDisplayRow[]; group: ReturnType<typeof groupDay> }>(), []);
   const groups = useMemo(() => {
     const map: Record<string, SessionDisplayRow[]> = {};
     for (const session of displaySessions) {
@@ -428,31 +558,15 @@ export const SessionUsageTable = memo(function SessionUsageTable({
     return Object.entries(map)
       .sort(([dateA], [dateB]) => dateB.localeCompare(dateA))
       .map(([date, items]) => {
-        const sortedItems = orderSessionsByAgentHierarchy(items);
-        const totalTokens = sortedItems.reduce((sum, item) => sum + item.totalTokens, 0);
-        const inputTokens = sortedItems.reduce((sum, item) => sum + item.inputTokens, 0);
-        const cachedInputTokens = sortedItems.reduce((sum, item) => sum + item.cachedInputTokens, 0);
-        const outputTokens = sortedItems.reduce((sum, item) => sum + item.outputTokens, 0);
-        const costUSD = sortedItems.reduce((sum, item) => sum + item.costUSD, 0);
-        
-        // Find all unique models and projects used on this date
-        const models = Array.from(new Set(sortedItems.flatMap(item => item.models || [])));
-        const projects = Array.from(new Set(sortedItems.flatMap(item => item.projects || [])));
-
-        return {
-          date,
-          sessions: sortedItems,
-          agentGroups: groupSessionsByAgentHierarchy(sortedItems),
-          totalTokens,
-          inputTokens,
-          cachedInputTokens,
-          outputTokens,
-          costUSD,
-          models,
-          projects,
-        };
+        const cached = days.get(items[0]);
+        if (cached && items.length === cached.items.length && items.every((row, i) => row === cached.items[i])) {
+          return cached.group;
+        }
+        const group = groupDay(date, items);
+        days.set(items[0], { items, group });
+        return group;
       });
-  }, [displaySessions, selectedProject]);
+  }, [displaySessions, selectedProject, days]);
 
   const filteredCount = useMemo(() => {
     if (!selectedProject) return displaySessions.length;
@@ -480,12 +594,9 @@ export const SessionUsageTable = memo(function SessionUsageTable({
     ),
     [groups],
   );
-  const toggleDate = (date: string) => {
-    setCollapsedDates((prev) => ({
-      ...prev,
-      [date]: !isCollapsed(date),
-    }));
-  };
+  const toggleDate = useCallback((date: string, collapsed: boolean) => {
+    setCollapsedDates((prev) => ({ ...prev, [date]: !collapsed }));
+  }, []);
 
   const toggleAgentGroup = (key: string) => {
     setExpandedAgentGroups((previous) => ({ ...previous, [key]: !previous[key] }));
@@ -590,98 +701,22 @@ export const SessionUsageTable = memo(function SessionUsageTable({
         ) : (
           groups.map((group) => {
           const collapsed = isCollapsed(group.date);
-          const formattedDate = formatDateHeader(group.date);
-          
-          const groupTokenBarWidth = `${Math.max((group.totalTokens / maxGroupTokens) * 100, 6)}%`;
-          const groupCostHeat = maxGroupCost > 0 ? group.costUSD / maxGroupCost : 0;
-          const groupCostHeatAlpha = 0.08 + groupCostHeat * 0.22;
-
           return (
             <div
               key={group.date}
               id={projectDay ? undefined : `date-group-${group.date}`}
+              style={collapsed ? { contentVisibility: "auto", containIntrinsicBlockSize: "auto 84px" } : undefined}
               className="overflow-hidden rounded-xl border border-border/50 bg-card/20 backdrop-blur-sm shadow-sm transition-all duration-300 hover:border-border/80 scroll-mt-6"
             >
-              {/* Collapsible Accordion Header */}
-              {!projectDay ? <button
-                type="button"
-                onClick={() => toggleDate(group.date)}
-                className="flex w-full flex-col gap-3 px-5 py-4 text-left sm:flex-row sm:items-center sm:justify-between hover:bg-white/[0.02] dark:hover:bg-white/[0.01] transition-all duration-200"
-                aria-expanded={!collapsed}
-              >
-                {/* Left Section: Date, Weekday, count of sessions */}
-                <div className="flex items-center gap-3">
-                  <div
-                    className={`transform transition-transform duration-300 ${
-                      collapsed ? "-rotate-90" : "rotate-0"
-                    } text-muted-foreground`}
-                  >
-                    <ChevronDown className="h-5 w-5" />
-                  </div>
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <Calendar className="h-4 w-4 text-indigo-400" />
-                      <span className="font-bold text-foreground text-base tracking-tight">{formattedDate}</span>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                      <span className="inline-flex rounded bg-muted/80 px-2 py-0.5 font-semibold text-muted-foreground border border-border/20">
-                        {t("sessions.count_sessions", { count: group.sessions.length, defaultValue: group.sessions.length === 1 ? "1 session" : `${group.sessions.length} sessions` })}
-                      </span>
-                      {group.models.length > 0 && (
-                        <div className="flex flex-wrap gap-1">
-                          {group.models.map((model) => (
-                            <span
-                              key={model}
-                              className="inline-flex rounded-full bg-indigo-500/10 px-2 py-0.2 text-[9px] font-bold text-indigo-400"
-                            >
-                              {model}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Right Section: Day summary totals */}
-                <div className="flex flex-wrap items-center gap-4 sm:gap-6">
-                  <SessionDayQuotaSummary sessions={group.sessions} />
-
-                  {/* Day total tokens indicator */}
-                  {group.totalTokens > 0 ? (
-                    <div className="space-y-1.5 min-w-[120px] text-right">
-                      <div className="text-xs text-muted-foreground">{t("sessions.day_total_tokens", { defaultValue: "Day Total Tokens" })}</div>
-                      <div className="font-bold text-foreground tabular-nums text-sm">
-                        {formatNumber(group.totalTokens)}
-                      </div>
-                      <div className="ml-auto h-1 w-20 overflow-hidden rounded-full bg-muted/60">
-                        <div
-                          aria-hidden="true"
-                          className="h-full rounded-full bg-gradient-to-r from-primary to-primary/80"
-                          style={{ width: groupTokenBarWidth }}
-                        />
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="text-xs text-muted-foreground italic">{t("daily.no_activity")}</div>
-                  )}
-
-                  {/* Day total cost */}
-                  {group.totalTokens > 0 && (
-                    <div className="text-right">
-                      <div className="text-xs text-muted-foreground mb-1">{t("sessions.day_cost", { defaultValue: "Day Cost" })}</div>
-                      <span
-                        className="inline-flex rounded-full px-3 py-0.5 font-bold text-foreground text-xs border border-white/5 shadow-sm"
-                        style={{
-                          backgroundColor: `rgb(var(--secondary) / ${groupCostHeatAlpha})`,
-                        }}
-                      >
-                        {formatCurrency(group.costUSD)}
-                      </span>
-                    </div>
-                  )}
-                </div>
-              </button> : null}
+              {!projectDay && (
+                <DayHeader
+                  group={group}
+                  collapsed={collapsed}
+                  toggleDate={toggleDate}
+                  barWidth={Math.max(6, Math.round(100 * group.totalTokens / maxGroupTokens))}
+                  costAlpha={0.08 + Math.round(22 * group.costUSD / (maxGroupCost || 1)) / 100}
+                />
+              )}
 
               {/* Accordion Content: compact session cards for this date */}
               {!collapsed && (

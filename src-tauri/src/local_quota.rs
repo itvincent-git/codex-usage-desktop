@@ -198,9 +198,12 @@ impl LocalQuota {
             if !paths.is_empty() {
                 let mut state = self.state.lock().unwrap();
                 if state.scope.as_ref() == Some(&logs.scope) {
+                    let notify = state.pending_sessions.is_empty();
                     state.pending_sessions.extend(paths);
                     drop(state);
-                    let _ = app.emit("session-logs-changed", ());
+                    if notify {
+                        let _ = app.emit("session-logs-changed", ());
+                    }
                 }
             }
             if samples.session.is_none() && samples.weekly.is_none() {
@@ -257,6 +260,7 @@ struct Logs {
     files: HashMap<PathBuf, (FileStamp, Cursor)>,
     retries: HashMap<PathBuf, u8>,
     last_metadata_check: Option<Instant>,
+    polled: HashMap<PathBuf, FileStamp>,
 }
 
 impl Logs {
@@ -278,6 +282,7 @@ impl Logs {
             files: HashMap::new(),
             retries: HashMap::new(),
             last_metadata_check: None,
+            polled: HashMap::new(),
         }
     }
 
@@ -298,6 +303,7 @@ impl Logs {
                     let _ = watcher.unwatch(&root);
                 }
                 self.files.retain(|path, _| !path.starts_with(&root));
+                self.polled.retain(|path, _| !path.starts_with(&root));
             }
             if let Some(id) = id {
                 if let Some(watcher) = self.watcher.as_mut() {
@@ -312,12 +318,11 @@ impl Logs {
         }
 
         thread::sleep(BATCH_INTERVAL);
+        let mut directories = HashSet::new();
         for event in self.events.try_iter().take(1024) {
             match event {
                 Ok(event) if event.need_rescan() => {
-                    for root in self.roots.keys() {
-                        self.find_recent(root, &mut paths);
-                    }
+                    directories.extend(self.roots.keys().cloned());
                 }
                 Ok(event) if !event.kind.is_access() => {
                     for path in event.paths {
@@ -337,7 +342,7 @@ impl Logs {
                             || event.kind.is_other())
                             && path.is_dir()
                         {
-                            self.find_recent(&path, &mut paths);
+                            directories.insert(path);
                         } else if event.kind.is_remove() {
                             self.files.retain(|file, _| !file.starts_with(&path));
                         }
@@ -361,13 +366,17 @@ impl Logs {
                 .last_metadata_check
                 .is_none_or(|last| last.elapsed() >= FALLBACK_INTERVAL)
         {
-            for root in self.roots.keys() {
-                self.find_recent(root, &mut paths);
-            }
-            if self.watcher.is_none() {
+            if self.watcher.is_some() {
+                self.poll_changes(&mut paths, &mut directories);
+            } else {
+                directories.extend(self.roots.keys().cloned());
                 self.files.retain(|path, _| path.is_file());
             }
             self.last_metadata_check = Some(Instant::now());
+        }
+
+        for directory in directories {
+            self.find_recent(&directory, &mut paths);
         }
 
         let mut jobs = std::mem::take(&mut self.retries);
@@ -395,22 +404,57 @@ impl Logs {
         (samples, changed)
     }
 
-    fn find_recent(&self, directory: &Path, paths: &mut HashSet<PathBuf>) {
+    // Directory timestamps detect new open files. Existing plain rollouts can
+    // resume in any date folder, but cold compressed history needs no polling.
+    fn poll_changes(&mut self, paths: &mut HashSet<PathBuf>, directories: &mut HashSet<PathBuf>) {
+        self.polled.retain(|path, stamp| {
+            let metadata = match fs::symlink_metadata(path) {
+                Ok(metadata) => metadata,
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                    if is_session_file(path) {
+                        paths.insert(path.clone());
+                    }
+                    return false;
+                }
+                Err(_) => return true,
+            };
+            let latest = FileStamp::new(&metadata);
+            if *stamp != latest {
+                *stamp = latest;
+                if metadata.is_dir() {
+                    directories.insert(path.clone());
+                } else if metadata.is_file() {
+                    paths.insert(path.clone());
+                }
+            }
+            true
+        });
+    }
+
+    fn find_recent(&mut self, directory: &Path, paths: &mut HashSet<PathBuf>) {
+        let poll = cfg!(target_os = "macos") && self.watcher.is_some();
         for entry in WalkDir::new(directory).into_iter().filter_map(Result::ok) {
-            if entry.file_type().is_file()
-                && is_session_file(entry.path())
-                && entry.metadata().ok().is_some_and(|metadata| {
-                    metadata
-                        .modified()
-                        .ok()
-                        .is_some_and(|modified| DateTime::<Utc>::from(modified) >= self.scope.since)
-                        && self
-                            .files
-                            .get(entry.path())
-                            .is_none_or(|(stamp, _)| *stamp != FileStamp::new(&metadata))
-                })
+            let file = entry.file_type().is_file() && is_session_file(entry.path());
+            if !file && !(poll && entry.file_type().is_dir()) {
+                continue;
+            }
+            let Ok(metadata) = entry.metadata() else {
+                continue;
+            };
+            let stamp = FileStamp::new(&metadata);
+            if file
+                && stamp
+                    .modified
+                    .is_some_and(|time| DateTime::<Utc>::from(time) >= self.scope.since)
+                && self
+                    .files
+                    .get(entry.path())
+                    .is_none_or(|(old, _)| *old != stamp)
             {
-                paths.insert(entry.into_path());
+                paths.insert(entry.path().to_path_buf());
+            }
+            if poll && (!file || entry.path().extension().is_some_and(|ext| ext == "jsonl")) {
+                self.polled.insert(entry.into_path(), stamp);
             }
         }
     }
@@ -426,6 +470,10 @@ impl Logs {
             return Ok(LocalQuotaSnapshot::default());
         }
         let stamp = FileStamp::new(&metadata);
+        if cfg!(target_os = "macos") && self.watcher.is_some() {
+            self.polled
+                .insert(path.to_path_buf(), FileStamp::new(&metadata));
+        }
         let compressed = path.extension().is_some_and(|extension| extension == "zst");
         let mut cursor = Cursor::default();
         if let Some((previous, saved)) = self.files.get(path) {
@@ -561,5 +609,49 @@ impl Logs {
         } else {
             samples
         })
+    }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn polling_finds_resumed_and_new_rollouts_without_checking_cold_archives() {
+        let home = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        fs::create_dir(&home).unwrap();
+        let plain = home.join("old.jsonl");
+        let compressed = home.join("old.jsonl.zst");
+        fs::write(&plain, "{}\n").unwrap();
+        fs::write(&compressed, []).unwrap();
+        let mut logs = Logs::new(Scope {
+            binding: Binding {
+                home: home.clone(),
+                identity: None,
+            },
+            since: Utc::now(),
+        });
+        logs.find_recent(&home, &mut HashSet::new());
+        assert!(logs.polled.contains_key(&plain));
+        assert!(!logs.polled.contains_key(&compressed));
+        fs::write(&plain, "{}\n{}\n").unwrap();
+        let new_dir = home.join("today");
+        fs::create_dir(&new_dir).unwrap();
+        let new_file = new_dir.join("live.jsonl");
+        fs::write(&new_file, "{}\n").unwrap();
+
+        let mut paths = HashSet::new();
+        let mut directories = HashSet::new();
+        logs.poll_changes(&mut paths, &mut directories);
+        assert!(paths.contains(&plain));
+        assert!(directories.contains(&home));
+        for directory in directories {
+            logs.find_recent(&directory, &mut paths);
+        }
+        assert!(logs.polled.contains_key(&new_file));
+        paths.clear();
+        logs.poll_changes(&mut paths, &mut HashSet::new());
+        assert!(paths.is_empty());
+        fs::remove_dir_all(home).unwrap();
     }
 }

@@ -34,6 +34,7 @@ import {
   type SessionDetailRow,
   updateTray,
   type TrayMenuItemDto,
+  type TrayMenuUpdate,
   scanUsage,
   fetchUsageDiagnostics,
   configureCodexHome,
@@ -371,7 +372,9 @@ export function useUsageDashboard(accountList: AccountList | null, keepSessionsC
     setError(null);
   });
 
+  const deferredSessions = useRef(false);
   const loadSessions = useEffectEvent(async () => {
+    deferredSessions.current = false;
     const generation = ++sessionsGeneration.current;
     const data = await fetchSessionDetails();
     if (generation !== sessionsGeneration.current) return;
@@ -390,11 +393,12 @@ export function useUsageDashboard(accountList: AccountList | null, keepSessionsC
 
     // Batch bursts without postponing updates indefinitely during a long turn.
     function schedule() {
-      if (disposed) return;
+      if (disposed || document.visibilityState === "hidden") return;
       pending = true;
       if (running || timer !== undefined) return;
       timer = window.setTimeout(async () => {
         timer = undefined;
+        if (document.visibilityState === "hidden") return;
         pending = false;
         running = true;
         try {
@@ -609,16 +613,19 @@ export function useUsageDashboard(accountList: AccountList | null, keepSessionsC
 
     setScanError(null);
     setHasScanned(true);
-    // Reload overview to keep UI fresh
+    lastAutoScanTimeRef.current = Date.now();
     const filesParsed = refresh.scan?.metrics?.filesParsed ?? 0;
-    const isForeground = document.visibilityState === "visible";
+    const isForeground = document.visibilityState === "visible" && (!refresh.windowHidden || document.hasFocus());
+    // A scheduled scan may already have consumed the file changes in SQLite.
+    // Pull the list once on return, even if the live delta is then empty.
+    if (!isForeground && (view === "sessions" || keepSessionsCurrent)) deferredSessions.current = true;
     if (isForeground || filesParsed > 0) {
       const data = await loadOverview(range);
       if (data?.totals.totalTokens === 0) await loadDiagnostics();
       if (view === "monthly") {
         await loadMonthlyUsage();
       }
-      if (view === "sessions" || keepSessionsCurrent) {
+      if (isForeground && (view === "sessions" || keepSessionsCurrent)) {
         await loadSessions();
       }
     }
@@ -641,6 +648,9 @@ export function useUsageDashboard(accountList: AccountList | null, keepSessionsC
     }
 
     function handleActive() {
+      if (document.visibilityState === "visible" && deferredSessions.current) {
+        void loadSessions().catch((error) => console.warn("Could not restore sessions", error));
+      }
       if (document.visibilityState === "visible" && document.hasFocus()) {
         const inactiveDuration = hiddenSince;
         hiddenSince = null;
@@ -712,6 +722,7 @@ export function useUsageDashboard(accountList: AccountList | null, keepSessionsC
     };
   }, [bootstrapped]);
 
+  const lastTray = useRef<string | null>(null);
   // Update tray icon whenever limits, overview, translation, or tray settings change
   useEffect(() => {
     if (!bootstrapped) return;
@@ -839,7 +850,7 @@ export function useUsageDashboard(accountList: AccountList | null, keepSessionsC
       addQuota("monthly", monthlyWindow);
     }
 
-    void updateTray({
+    const payload: TrayMenuUpdate = {
       title,
       items,
       indicators,
@@ -863,7 +874,13 @@ export function useUsageDashboard(accountList: AccountList | null, keepSessionsC
       },
       show_main_text: t("settings.menu_bar_show_main", { defaultValue: "Show Main Window" }),
       quit_text: t("settings.menu_bar_quit", { defaultValue: "Quit" }),
-    }).catch((err) => {
+    };
+    // Repeated quota samples can have new timestamps but identical tray content.
+    const key = JSON.stringify(payload);
+    if (lastTray.current === key) return;
+    lastTray.current = key;
+    void updateTray(payload).catch((err) => {
+      if (lastTray.current === key) lastTray.current = null;
       console.warn("Failed to update tray", err);
     });
   }, [
