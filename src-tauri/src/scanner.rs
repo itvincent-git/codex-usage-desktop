@@ -2948,9 +2948,10 @@ mod tests {
     #[test]
     fn live_session_batch_only_updates_changed_rows_until_scheduled_scan() {
         let (_directory, home, mut db) = scoped_fixture();
-        let a = home.join("sessions/a.jsonl");
-        let b = home.join("sessions/b.jsonl");
-        let other = home.join("sessions/other.jsonl");
+        let sessions = home.join("sessions");
+        let a = sessions.join("a.jsonl");
+        let b = sessions.join("b.jsonl");
+        let other = sessions.join("other.jsonl");
         let pricing = PricingSource::embedded();
         for path in [&a, &b, &other] {
             fs::write(path, scoped_log("/repo", 100, "before")).unwrap();

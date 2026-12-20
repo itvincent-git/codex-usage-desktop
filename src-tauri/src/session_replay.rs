@@ -3772,8 +3772,9 @@ mod tests {
     fn live_replay_keeps_unchanged_turns_and_restarts_on_stale_revision_or_rewrite() {
         let home = tempfile_dir();
         let mut db = open_database(&home.join("usage.sqlite")).unwrap();
-        fs::create_dir(home.join("sessions")).unwrap();
-        let path = home.join("sessions/live.jsonl");
+        let sessions = home.join("sessions");
+        fs::create_dir(&sessions).unwrap();
+        let path = sessions.join("live.jsonl");
         let path = path.to_str().unwrap();
         let at = "2026-06-01T00:00:01.000Z";
         let raw = ["one", "two"]
