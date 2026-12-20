@@ -3,6 +3,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { convertFileSrc } from "@tauri-apps/api/core";
 import { openUrl } from "@/lib/api";
 import { MarkdownContent } from "./markdown-content";
 
@@ -10,9 +11,14 @@ vi.mock("@/lib/api", () => ({
   openUrl: vi.fn(),
 }));
 
+vi.mock("@tauri-apps/api/core", () => ({
+  convertFileSrc: vi.fn((url, protocol) => `${protocol}://localhost/${encodeURIComponent(url)}`),
+}));
+
 describe("MarkdownContent", () => {
   beforeEach(() => {
     vi.mocked(openUrl).mockReset();
+    vi.mocked(convertFileSrc).mockClear();
   });
 
   it("renders plain replies as paragraphs and keeps inline formatting on updates", () => {
@@ -86,6 +92,18 @@ describe("MarkdownContent", () => {
     } />);
     expect(screen.getByText("Manual")).toHaveAttribute("href", "file:///C:/work/project%20%231/docs/ads%20guide.md");
     expect(screen.getByText("Screenshot")).toHaveAttribute("href", "file:///D:/tmp/staff.png");
+  });
+
+  it("loads local Markdown images from the session directory without rewriting web images", () => {
+    render(<MarkdownContent sessionCwd="/My project" content={
+      "![镜头01审核预览](./work/audit_C-view.png) ![Photo](</tmp/photo 2.png>) ![Site](https://example.com/image.png)"
+    } />);
+    expect(screen.getByAltText("镜头01审核预览").getAttribute("src")).toMatch(/^session-image:/);
+    expect(vi.mocked(convertFileSrc).mock.calls).toEqual([
+      ["file:///My%20project/work/audit_C-view.png", "session-image"],
+      ["file:///tmp/photo%202.png", "session-image"],
+    ]);
+    expect(screen.getByAltText("Site")).toHaveAttribute("src", "https://example.com/image.png");
   });
 
   it("keeps raw HTML inert and opens external links outside the webview", async () => {

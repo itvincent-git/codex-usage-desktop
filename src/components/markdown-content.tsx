@@ -1,4 +1,5 @@
 import { memo, useState, type ComponentPropsWithoutRef, type MouseEvent } from "react";
+import { convertFileSrc } from "@tauri-apps/api/core";
 import hljs from "highlight.js/lib/core";
 import bash from "highlight.js/lib/languages/bash";
 import css from "highlight.js/lib/languages/css";
@@ -79,7 +80,7 @@ function sessionLink(href: string, cwd: string | null) {
   if (!href || /^[?#]/.test(href)) return "";
   if (href.startsWith("//")) return "https:" + href;
   if (/^[a-z]:\//i.test(href)) return "file:///" + href;
-  if (/^file:\/\/\//i.test(href)) return href;
+  if (/^file:\/\/\//i.test(href)) return new URL(href).href;
   if (/^[a-z][\w+.-]*:/i.test(href)) return defaultUrlTransform(href);
 
   // Resolve before the webview can attach its own origin to a filesystem path.
@@ -109,14 +110,19 @@ function MarkdownContentComponent({ content, sessionCwd }: MarkdownContentProps)
   return (
     <div className="session-markdown">
       <ReactMarkdown
-        urlTransform={(url, key) => key === "href" && sessionCwd !== undefined
-          ? sessionLink(url, sessionCwd)
-          : defaultUrlTransform(url)}
+        urlTransform={(url, key, node) => {
+          if (sessionCwd === undefined || (key !== "href" && node.tagName !== "img")) return defaultUrlTransform(url);
+          const resolved = sessionLink(url, sessionCwd);
+          return key === "src" && resolved.startsWith("file:") ? convertFileSrc(resolved, "session-image") : resolved;
+        }}
         remarkPlugins={[remarkGfm, remarkMath]}
         rehypePlugins={[
           [rehypeKatex, { strict: false }],
         ]}
         components={{
+          img: ({ src, alt, title }) => src
+            ? <img src={src} alt={alt} title={title} loading="lazy" className="max-w-full h-auto" />
+            : alt,
           a: ({ children, ...props }: ComponentPropsWithoutRef<"a">) => (
             <a {...props} target="_blank" rel="noreferrer" onClick={openMarkdownLink}>
               {children}

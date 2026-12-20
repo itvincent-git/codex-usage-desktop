@@ -26,7 +26,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost ws://localhost:5173 http://localhost:5173;"
+      "csp": "default-src 'self'; img-src 'self' data: session-image: http://session-image.localhost; connect-src ipc: http://ipc.localhost ws://localhost:5173 http://localhost:5173;"
     }
   },
   "bundle": {

@@ -1003,7 +1003,9 @@ fn macos_app_bundle(executable: &Path) -> Option<&Path> {
         .then_some(bundle)
 }
 
-fn local_document_path(url: &str) -> Result<PathBuf, String> {
+const IMAGE_TYPES: &[&str] = &["png", "jpg", "jpeg", "webp", "gif", "bmp", "tiff", "heic", "svg"];
+
+fn local_document_path(url: &str, image_only: bool) -> Result<PathBuf, String> {
     let path = reqwest::Url::parse(url)
         .ok()
         .filter(|url| url.scheme() == "file" && url.host().is_none())
@@ -1018,14 +1020,30 @@ fn local_document_path(url: &str) -> Result<PathBuf, String> {
         .and_then(|ext| ext.to_str())
         .unwrap_or_default()
         .to_ascii_lowercase();
-    const DOCUMENT_TYPES: &[&str] = &[
-        "png", "jpg", "jpeg", "webp", "gif", "bmp", "tiff", "heic", "svg", "md", "markdown", "txt",
-        "pdf", "csv", "docx", "xlsx", "pptx",
-    ];
-    if !path.is_file() || !DOCUMENT_TYPES.contains(&extension.as_str()) {
+    const DOCUMENT_TYPES: &[&str] = &["md", "markdown", "txt", "pdf", "csv", "docx", "xlsx", "pptx"];
+    let allowed = IMAGE_TYPES.contains(&extension.as_str())
+        || (!image_only && DOCUMENT_TYPES.contains(&extension.as_str()));
+    if !path.is_file() || !allowed {
         return Err(format!("Unsupported document: {}", path.display()));
     }
     Ok(path)
+}
+
+fn session_image(path: &str) -> Option<tauri::http::Response<Vec<u8>>> {
+    // convertFileSrc encodes the complete file URL as a single path segment.
+    let url = percent_encoding::percent_decode_str(path.strip_prefix('/')?).decode_utf8().ok()?;
+    let file = local_document_path(&url, true).ok()?;
+    let bytes = std::fs::read(&file).ok()?;
+    let mime = tauri::utils::mime_type::MimeType::parse(&bytes, &file.to_string_lossy());
+    if !mime.starts_with("image/") {
+        return None;
+    }
+    tauri::http::Response::builder()
+        .header("Content-Type", mime)
+        .header("Content-Security-Policy", "default-src 'none'; sandbox")
+        .header("X-Content-Type-Options", "nosniff")
+        .body(bytes)
+        .ok()
 }
 
 fn open_local_document(path: &Path) -> Result<(), String> {
@@ -1060,7 +1078,7 @@ fn open_local_document(path: &Path) -> Result<(), String> {
 #[tauri::command]
 async fn open_url(url: String) -> Result<(), String> {
     if url.starts_with("file:") {
-        return open_local_document(&local_document_path(&url)?);
+        return open_local_document(&local_document_path(&url, false)?);
     }
     #[cfg(target_os = "macos")]
     {
@@ -1319,6 +1337,14 @@ fn setup_app_menu(app: &mut tauri::App) -> tauri::Result<()> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default()
+        .register_asynchronous_uri_scheme_protocol("session-image", |_, request, responder| {
+            tauri::async_runtime::spawn_blocking(move || {
+                let response = session_image(request.uri().path()).unwrap_or_else(|| {
+                    tauri::http::Response::builder().status(404).body(Vec::new()).unwrap()
+                });
+                responder.respond(response);
+            });
+        })
         .plugin(
             tauri_plugin_log::Builder::new()
                 .targets([

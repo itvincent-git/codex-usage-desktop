@@ -1,18 +1,20 @@
 import { $, browser, expect } from "@wdio/globals";
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 describe("session file links", () => {
   const run = process.env.CODEX_USAGE_TEST_OPEN_FILE ? it : it.skip;
 
-  run("opens absolute screenshots and documents relative to the recorded project", async () => {
+  run("displays inline images and opens file links using the recorded project directory", async () => {
     const home = process.env.CODEX_HOME!;
     const opened = process.env.CODEX_USAGE_TEST_OPEN_FILE!;
     const cwd = join(home, "My project");
     const screenshot = join(home, "staff view.png");
     const manual = join(cwd, "docs", "ads.md");
     mkdirSync(join(cwd, "docs"), { recursive: true });
+    mkdirSync(join(cwd, "work"));
+    copyFileSync("src-tauri/icons/icon.png", join(cwd, "work", "audit_C-view.png"));
     writeFileSync(screenshot, "");
     writeFileSync(manual, "# Ads");
 
@@ -21,7 +23,9 @@ describe("session file links", () => {
     mkdirSync(sessions, { recursive: true });
     const id = "01977e3d-d9f6-72b7-93cf-f3f2f83c3977";
     const prompt = "Show the ads manual";
-    const text = `[Screenshot](<${screenshot.replaceAll("\\", "/")}>) · [Manual](docs/ads.md) · [Expired](gone.png)`;
+    const text = `[Screenshot](<${screenshot.replaceAll("\\", "/")}>) · [Manual](docs/ads.md) · [Expired](gone.png)
+
+![镜头01审核预览](./work/audit_C-view.png)`;
     const entries = [
       { type: "session_meta", payload: { id, cwd } },
       { type: "turn_context", payload: { turn_id: "links", model: "gpt-5" } },
@@ -47,6 +51,10 @@ describe("session file links", () => {
     await card.click();
 
     const dialog = $('[aria-labelledby="session-detail-title"]');
+    const preview = dialog.$('img[alt="镜头01审核预览"]');
+    await preview.waitForExist();
+    await browser.waitUntil(() => preview.execute((img) => img instanceof HTMLImageElement && img.complete && img.naturalWidth > 0));
+    await expect(preview).toBeDisplayed();
     expect(existsSync(opened)).toBe(false);
     for (const [label, file] of [["Screenshot", screenshot], ["Manual", manual]]) {
       const link = dialog.$(`a=${label}`);
