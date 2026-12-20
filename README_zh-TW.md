@@ -45,6 +45,8 @@
   <a href="README_de.md">Deutsch</a>
 </p>
 
+https://github.com/user-attachments/assets/1c7f6194-c525-4bf1-be83-aadbe11e7083
+
 ## 查看 Codex 剩餘額度與重設時間
 
 選單列或系統匣的右鍵面板與貼邊浮窗共用顯示設定。兩者都能查看 **5 小時、每週或每月額度的剩餘百分比與重設時間**，以及今日 Token 用量與預估成本。你也可以從面板開啟主視窗或結束應用程式。即時額度使用本機既有的 Codex 登入狀態。

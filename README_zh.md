@@ -45,6 +45,8 @@
   <a href="README_de.md">Deutsch</a>
 </p>
 
+https://github.com/user-attachments/assets/1c7f6194-c525-4bf1-be83-aadbe11e7083
+
 ## 查看 Codex 剩余额度和重置时间
 
 菜单栏或托盘的右键面板与贴边浮窗共用显示设置，都能查看 **5 小时、每周或每月额度的剩余比例与重置时间**，以及今日 Token 用量和预估成本。也可以从面板打开主窗口或退出应用。实时额度使用本机已有的 Codex 登录状态。

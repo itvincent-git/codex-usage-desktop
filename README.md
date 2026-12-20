@@ -46,6 +46,8 @@
   <a href="README_de.md">Deutsch</a>
 </p>
 
+https://github.com/user-attachments/assets/1c7f6194-c525-4bf1-be83-aadbe11e7083
+
 ## Check your Codex quota and reset times
 
 The menu bar or system tray panel and Screen Edge share display settings. Both show the **remaining percentage and reset time for 5-hour, weekly, or monthly quotas**, as well as today’s token usage and estimated cost. You can open the main window or quit the app from either panel. Live quota checks use your existing local Codex login.

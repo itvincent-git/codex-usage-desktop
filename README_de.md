@@ -45,6 +45,8 @@
   <a href="README_ko.md">한국어</a>
 </p>
 
+https://github.com/user-attachments/assets/1c7f6194-c525-4bf1-be83-aadbe11e7083
+
 ## Verbleibendes Codex-Kontingent und Zeiten bis zum Reset prüfen
 
 Das Kontextfenster der Menüleiste oder des Infobereichs und das Fenster am Bildschirmrand verwenden dieselben Anzeigeeinstellungen. Beide zeigen den **verbleibenden Anteil des 5-Stunden-, Wochen- oder Monatskontingents und den Zeitpunkt der Zurücksetzung** sowie den heutigen Tokenverbrauch und die geschätzten Kosten. Sie können dort auch das Hauptfenster öffnen oder die App beenden. Für die Abfrage des aktuellen Kontingents nutzt die App Ihre lokale Codex-Anmeldung.
