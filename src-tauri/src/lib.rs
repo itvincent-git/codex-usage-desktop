@@ -1020,9 +1020,9 @@ fn local_document_path(url: &str, image_only: bool) -> Result<PathBuf, String> {
         .and_then(|ext| ext.to_str())
         .unwrap_or_default()
         .to_ascii_lowercase();
-    const DOCUMENT_TYPES: &[&str] = &["md", "markdown", "txt", "pdf", "csv", "docx", "xlsx", "pptx"];
+    const OPEN_ONLY_TYPES: &[&str] = &["md", "markdown", "txt", "pdf", "csv", "docx", "xlsx", "pptx", "mp4"];
     let allowed = IMAGE_TYPES.contains(&extension.as_str())
-        || (!image_only && DOCUMENT_TYPES.contains(&extension.as_str()));
+        || (!image_only && OPEN_ONLY_TYPES.contains(&extension.as_str()));
     if !path.is_file() || !allowed {
         return Err(format!("Unsupported document: {}", path.display()));
     }

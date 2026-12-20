@@ -11,11 +11,13 @@ describe("session file links", () => {
     const opened = process.env.CODEX_USAGE_TEST_OPEN_FILE!;
     const cwd = join(home, "My project");
     const screenshot = join(home, "staff view.png");
+    const video = join(home, "Codex-Usage-Desktop-30s-EN.mp4");
     const manual = join(cwd, "docs", "ads.md");
     mkdirSync(join(cwd, "docs"), { recursive: true });
     mkdirSync(join(cwd, "work"));
     copyFileSync("src-tauri/icons/icon.png", join(cwd, "work", "audit_C-view.png"));
     writeFileSync(screenshot, "");
+    writeFileSync(video, "");
     writeFileSync(manual, "# Ads");
 
     const timestamp = new Date().toISOString();
@@ -24,6 +26,8 @@ describe("session file links", () => {
     const id = "01977e3d-d9f6-72b7-93cf-f3f2f83c3977";
     const prompt = "Show the ads manual";
     const text = `[Screenshot](<${screenshot.replaceAll("\\", "/")}>) · [Manual](docs/ads.md) · [Expired](gone.png)
+
+[播放 MP4（17 MB）](<${video.replaceAll("\\", "/")}>)
 
 ![镜头01审核预览](./work/audit_C-view.png)`;
     const entries = [
@@ -56,7 +60,7 @@ describe("session file links", () => {
     await browser.waitUntil(() => preview.execute((img) => img instanceof HTMLImageElement && img.complete && img.naturalWidth > 0));
     await expect(preview).toBeDisplayed();
     expect(existsSync(opened)).toBe(false);
-    for (const [label, file] of [["Screenshot", screenshot], ["Manual", manual]]) {
+    for (const [label, file] of [["Screenshot", screenshot], ["Manual", manual], ["播放 MP4（17 MB）", video]]) {
       const link = dialog.$(`a=${label}`);
       await link.waitForDisplayed();
       await expect(link).toHaveAttribute("href", pathToFileURL(file).href);
