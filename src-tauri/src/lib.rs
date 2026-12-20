@@ -1003,8 +1003,65 @@ fn macos_app_bundle(executable: &Path) -> Option<&Path> {
         .then_some(bundle)
 }
 
+fn local_document_path(url: &str) -> Result<PathBuf, String> {
+    let path = reqwest::Url::parse(url)
+        .ok()
+        .filter(|url| url.scheme() == "file" && url.host().is_none())
+        .and_then(|url| url.to_file_path().ok())
+        .ok_or("Invalid local file link")?;
+    let path = path
+        .canonicalize()
+        .map_err(|error| format!("{}: {error}", path.display()))?;
+    // Session text can come from untrusted sources. Check the actual symlink target.
+    let extension = path
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    const DOCUMENT_TYPES: &[&str] = &[
+        "png", "jpg", "jpeg", "webp", "gif", "bmp", "tiff", "heic", "svg", "md", "markdown", "txt",
+        "pdf", "csv", "docx", "xlsx", "pptx",
+    ];
+    if !path.is_file() || !DOCUMENT_TYPES.contains(&extension.as_str()) {
+        return Err(format!("Unsupported document: {}", path.display()));
+    }
+    Ok(path)
+}
+
+fn open_local_document(path: &Path) -> Result<(), String> {
+    #[cfg(feature = "e2e")]
+    if let Some(output) = std::env::var_os("CODEX_USAGE_TEST_OPEN_FILE") {
+        return std::fs::write(output, path.to_string_lossy().as_bytes())
+            .map_err(|e| e.to_string());
+    }
+    #[cfg(target_os = "windows")]
+    {
+        // Pass the path directly to Explorer without cmd.exe interpreting the filename.
+        let path = path.to_string_lossy();
+        background_process::command("explorer")
+            .arg(path.strip_prefix(r"\\?\").unwrap_or(&path))
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let opener = if cfg!(target_os = "macos") { "open" } else { "xdg-open" };
+        let status = std::process::Command::new(opener)
+            .arg(path)
+            .status()
+            .map_err(|e| e.to_string())?;
+        if !status.success() {
+            return Err(format!("Could not open {}", path.display()));
+        }
+    }
+    Ok(())
+}
+
 #[tauri::command]
 async fn open_url(url: String) -> Result<(), String> {
+    if url.starts_with("file:") {
+        return open_local_document(&local_document_path(&url)?);
+    }
     #[cfg(target_os = "macos")]
     {
         std::process::Command::new("open")

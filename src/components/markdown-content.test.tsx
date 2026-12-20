@@ -52,6 +52,42 @@ describe("MarkdownContent", () => {
     expect(container.querySelector(".katex-display")).toBeInTheDocument();
   });
 
+  it("opens screenshots and project documents as local files in a session", async () => {
+    vi.mocked(openUrl).mockResolvedValue();
+    render(<MarkdownContent sessionCwd="/work/My project" content={
+      "[查看运营后台截图](</tmp/camel-care-ads-staff.png>) · [查看运营手册和部署说明](docs/ads.md) · [Site](https://example.com)"
+    } />);
+
+    await userEvent.click(screen.getByRole("link", { name: "查看运营后台截图" }));
+    await userEvent.click(screen.getByRole("link", { name: "查看运营手册和部署说明" }));
+    await userEvent.click(screen.getByRole("link", { name: "Site" }));
+    expect(vi.mocked(openUrl).mock.calls).toEqual([
+      ["file:///tmp/camel-care-ads-staff.png"],
+      ["file:///work/My%20project/docs/ads.md"],
+      ["https://example.com/"],
+    ]);
+  });
+
+  it("keeps absolute links usable without a session directory and skips unresolved or unsafe links", async () => {
+    vi.mocked(openUrl).mockResolvedValue();
+    render(<MarkdownContent sessionCwd={null} content={
+      "[Missing base](docs/ads.md) [Unsafe](javascript:alert) [Screenshot](</tmp/staff view.png>)"
+    } />);
+
+    for (const label of ["Missing base", "Unsafe", "Screenshot"]) {
+      await userEvent.click(screen.getByText(label));
+    }
+    expect(vi.mocked(openUrl).mock.calls).toEqual([["file:///tmp/staff%20view.png"]]);
+  });
+
+  it("resolves Windows project links and preserves encoded filenames", () => {
+    render(<MarkdownContent sessionCwd={"C:\\work\\project #1"} content={
+      "[Manual](./docs/ads%20guide.md) [Screenshot](D:/tmp/staff.png)"
+    } />);
+    expect(screen.getByText("Manual")).toHaveAttribute("href", "file:///C:/work/project%20%231/docs/ads%20guide.md");
+    expect(screen.getByText("Screenshot")).toHaveAttribute("href", "file:///D:/tmp/staff.png");
+  });
+
   it("keeps raw HTML inert and opens external links outside the webview", async () => {
     vi.mocked(openUrl).mockResolvedValue();
     const { container } = render(

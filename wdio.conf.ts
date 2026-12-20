@@ -98,6 +98,12 @@ export const config: WebdriverIO.Config = {
       process.env.CODEX_HOME = archivedSessionsHome;
       process.env.CODEX_USAGE_TEST_DATA_DIR = archivedSessionsHome;
       buildArgs.push("--config", JSON.stringify({ identifier: "com.codexusage.desktop.e2e.screenedge" }));
+    } else if (process.argv.some((arg) => arg.includes("session-file-links.spec.ts"))) {
+      archivedSessionsHome = mkdtempSync(join(tmpdir(), "codex-session-links-"));
+      process.env.CODEX_HOME = archivedSessionsHome;
+      process.env.CODEX_USAGE_TEST_DATA_DIR = join(archivedSessionsHome, "app-data");
+      process.env.CODEX_USAGE_TEST_OPEN_FILE = join(archivedSessionsHome, "opened.txt");
+      buildArgs.push("--config", JSON.stringify({ identifier: "com.codexusage.desktop.e2e.sessionlinks" }));
     } else if (process.argv.some((arg) => arg.includes("session-credits.spec.ts"))) {
       archivedSessionsHome = mkdtempSync(join(tmpdir(), "codex-session-credits-e2e-"));
       process.env.CODEX_HOME = archivedSessionsHome;

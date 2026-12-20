@@ -5,7 +5,7 @@ import {
   parseToolContentBlocks, parseUserInputAnswers, processSignal, splitWebSearchResults, summarizeOutput,
   type ConversationBlock, type DisplayTokenUsageItem, type ExecOutput, type NestedActivity, type ReplayItem, type TimelineEntry, type TokenUsageItem, type ToolActivity, type UserInputQuestion, type WebSearchResult,
 } from "@/lib/session-conversation";
-import { lazy, memo, Suspense, useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, lazy, memo, Suspense, useCallback, useContext, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { AlertTriangle, ArrowDownToLine, ArrowUpToLine, Bot, Check, ChevronDown, ChevronRight, Clipboard, Clock3, CodeXml, Coins, Database, FileDiff, FileJson, FolderOpen, GitBranch, Info, List, Loader2, RefreshCcw, MessageSquare, Search, Terminal, Wrench } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -45,6 +45,7 @@ const NESTED_TOOL_NAMES: Record<NestedActivity["kind"], string> = {
 const DISCLOSURE_BUTTON_CLASS = "rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
 const ITEM_ACTION_BUTTON_CLASS = `flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground hover:bg-muted hover:text-foreground ${DISCLOSURE_BUTTON_CLASS}`;
 const MarkdownContent = lazy(() => import("./markdown-content").then((module) => ({ default: module.MarkdownContent })));
+const SessionCwdContext = createContext<string | null>(null);
 
 const ITEM_TONES = {
   system: "border-zinc-300/70 bg-zinc-100/60 dark:border-zinc-700/70 dark:bg-zinc-900/40",
@@ -396,11 +397,12 @@ function MarkdownSourceButton({ showSource, onClick }: { showSource: boolean; on
 }
 
 function SessionMarkdown({ text, showSource, preview = text }: { text: string; showSource: boolean; preview?: string }) {
+  const cwd = useContext(SessionCwdContext);
   const source = <pre className="whitespace-pre-wrap break-words font-mono text-xs leading-relaxed text-foreground">{preview}</pre>;
 
   return (
     <SessionSearchText text={text}>
-      {showSource ? source : <Suspense fallback={source}><MarkdownContent content={preview} /></Suspense>}
+      {showSource ? source : <Suspense fallback={source}><MarkdownContent content={preview} sessionCwd={cwd} /></Suspense>}
     </SessionSearchText>
   );
 }
@@ -1905,6 +1907,7 @@ export const SessionDetailModal = memo(function SessionDetailModal({ session, se
               </nav>
               <div className="min-w-0 max-w-5xl flex-1 space-y-5">
               <AgentHierarchy agents={detail.agents ?? []} activePath={detail.path} onSelect={selectAgent} />
+              <SessionCwdContext value={detail.summary.cwd}>
               {detail.turns.map((turn, index) => {
                 const turnKey = `${turn.turnId}-${index}`;
                 const isExpanded = expandedTurns.has(turnKey) || searchMatches.has(index);
@@ -1912,6 +1915,7 @@ export const SessionDetailModal = memo(function SessionDetailModal({ session, se
                   isExpanded={isExpanded} toggleTurn={toggleTurn} turnRefs={turnRefs}
                   rawJsonlLines={detail.path} matches={searchMatches.get(index)} />;
               })}
+              </SessionCwdContext>
               </div>
             </div>
           ) : rawText === undefined ? (

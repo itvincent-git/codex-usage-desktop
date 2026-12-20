@@ -1,4 +1,4 @@
-import { memo, type ComponentPropsWithoutRef, type MouseEvent } from "react";
+import { memo, useState, type ComponentPropsWithoutRef, type MouseEvent } from "react";
 import hljs from "highlight.js/lib/core";
 import bash from "highlight.js/lib/languages/bash";
 import css from "highlight.js/lib/languages/css";
@@ -12,7 +12,7 @@ import sql from "highlight.js/lib/languages/sql";
 import typescript from "highlight.js/lib/languages/typescript";
 import xml from "highlight.js/lib/languages/xml";
 import yaml from "highlight.js/lib/languages/yaml";
-import ReactMarkdown from "react-markdown";
+import ReactMarkdown, { defaultUrlTransform } from "react-markdown";
 import rehypeKatex from "rehype-katex";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
@@ -21,6 +21,7 @@ import "katex/dist/katex.min.css";
 
 type MarkdownContentProps = {
   content: string;
+  sessionCwd?: string | null;
 };
 
 const HIGHLIGHT_LANGUAGES = {
@@ -74,14 +75,32 @@ function MarkdownCode({ className, children }: ComponentPropsWithoutRef<"code">)
   );
 }
 
-function openMarkdownLink(event: MouseEvent<HTMLAnchorElement>) {
-  const href = event.currentTarget.href;
-  if (!href) return;
-  event.preventDefault();
-  void openUrl(href);
+function sessionLink(href: string, cwd: string | null) {
+  if (!href || /^[?#]/.test(href)) return "";
+  if (href.startsWith("//")) return "https:" + href;
+  if (/^[a-z]:\//i.test(href)) return "file:///" + href;
+  if (/^file:\/\/\//i.test(href)) return href;
+  if (/^[a-z][\w+.-]*:/i.test(href)) return defaultUrlTransform(href);
+
+  // Resolve before the webview can attach its own origin to a filesystem path.
+  const base = new URL("file:///");
+  if (cwd && /^(\/|[a-z]:[\\/])/i.test(cwd)) {
+    base.pathname = cwd.replaceAll("%", "%25").replace(/[\\/]+$/, "") + "/";
+  } else if (!href.startsWith("/")) {
+    return "";
+  }
+  return new URL(href, base).href;
 }
 
-function MarkdownContentComponent({ content }: MarkdownContentProps) {
+function MarkdownContentComponent({ content, sessionCwd }: MarkdownContentProps) {
+  const [linkError, setLinkError] = useState<string | null>(null);
+  function openMarkdownLink(event: MouseEvent<HTMLAnchorElement>) {
+    event.preventDefault();
+    if (!event.currentTarget.getAttribute("href")) return;
+    setLinkError(null);
+    void openUrl(event.currentTarget.href).catch((error) => setLinkError(String(error)));
+  }
+
   // A single plain paragraph needs no Markdown, math or highlighting plugins.
   // Keep punctuation that could start lists, links or inline markup on the parser path.
   if (/^[\p{L}\p{N}][\p{L}\p{N}\p{M} ,!?，。！？、；：]*$/u.test(content)) {
@@ -90,6 +109,9 @@ function MarkdownContentComponent({ content }: MarkdownContentProps) {
   return (
     <div className="session-markdown">
       <ReactMarkdown
+        urlTransform={(url, key) => key === "href" && sessionCwd !== undefined
+          ? sessionLink(url, sessionCwd)
+          : defaultUrlTransform(url)}
         remarkPlugins={[remarkGfm, remarkMath]}
         rehypePlugins={[
           [rehypeKatex, { strict: false }],
@@ -110,6 +132,7 @@ function MarkdownContentComponent({ content }: MarkdownContentProps) {
       >
         {content}
       </ReactMarkdown>
+      {linkError && <p role="alert" className="text-sm text-destructive">{linkError}</p>}
     </div>
   );
 }
