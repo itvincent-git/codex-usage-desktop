@@ -344,7 +344,8 @@ pub fn activate_codex_window(marker_path: &Path) -> Result<CodexWindowActivation
         set_debug_session_window(&mut limits, 1.0, Utc::now().timestamp());
         return Ok(CodexWindowActivationResponse {
             status: CodexWindowActivationStatus::Started,
-            limits,
+            auth_context: limits.auth_context.clone(),
+            limits: Some(limits),
         });
     }
 
@@ -358,15 +359,23 @@ pub fn activate_codex_window(marker_path: &Path) -> Result<CodexWindowActivation
         "The Codex window activation state has no application data directory.".to_string()
     })?;
     // Only quota usage is needed to decide whether to launch the CLI.
-    let (status, snapshot) = activate_codex_window_with(
+    let outcome = activate_codex_window_with(
         marker_path,
         Utc::now().timestamp(),
         WindowActivationSnapshot::fetch,
         || run_codex_window_activation(working_directory),
     )?;
-    Ok(CodexWindowActivationResponse {
-        status,
-        limits: snapshot.into_response(),
+    Ok(match outcome {
+        WindowActivation::Launched(auth_context) => CodexWindowActivationResponse {
+            status: CodexWindowActivationStatus::Started,
+            auth_context: Some(auth_context),
+            limits: None,
+        },
+        WindowActivation::Checked(status, snapshot) => CodexWindowActivationResponse {
+            status,
+            auth_context: Some(snapshot.auth_context.clone()),
+            limits: Some(snapshot.into_response()),
+        },
     })
 }
 
@@ -388,19 +397,27 @@ fn set_debug_session_window(limits: &mut CodexLimitsResponse, used_percent: f64,
     });
 }
 
+enum WindowActivation {
+    Launched(String),
+    Checked(CodexWindowActivationStatus, Box<WindowActivationSnapshot>),
+}
+
 fn activate_codex_window_with(
     marker_path: &Path,
     now: i64,
     mut fetch_limits: impl FnMut() -> Result<WindowActivationSnapshot, String>,
     run_activation: impl FnOnce() -> Result<(), String>,
-) -> Result<(CodexWindowActivationStatus, WindowActivationSnapshot), String> {
+) -> Result<WindowActivation, String> {
     let current = fetch_limits()?;
     let used_percent = current.session_used_percent().ok_or_else(|| {
         "Codex did not return a 5-hour limit window, so activation was not attempted.".to_string()
     })?;
     if used_percent > 0.0 {
         log::info!("Codex window activation skipped because the 5-hour window is already active.");
-        return Ok((CodexWindowActivationStatus::AlreadyActive, current));
+        return Ok(WindowActivation::Checked(
+            CodexWindowActivationStatus::AlreadyActive,
+            Box::new(current),
+        ));
     }
 
     let (account, _) = decode_jwt_info(&current.auth.access_token);
@@ -409,11 +426,18 @@ fn activate_codex_window_with(
         log::info!(
             "Codex window activation skipped because a request was sent within the cooldown."
         );
-        return Ok((CodexWindowActivationStatus::RecentlyRequested, current));
+        return Ok(WindowActivation::Checked(
+            CodexWindowActivationStatus::RecentlyRequested,
+            Box::new(current),
+        ));
     }
 
     write_activation_marker(marker_path, &window_key, now)?;
-    let activation_result = run_activation();
+    // A successful command lets the UI refresh limits in the background. A failed
+    // command may still have consumed quota, so verify it before reporting failure.
+    let Err(activation_error) = run_activation() else {
+        return Ok(WindowActivation::Launched(current.auth_context));
+    };
     let updated = fetch_limits().map_err(|error| {
         format!("The activation request finished, but the updated Codex limits could not be verified: {error}")
     })?;
@@ -422,10 +446,13 @@ fn activate_codex_window_with(
         .session_used_percent()
         .is_some_and(|percent| percent > 0.0)
     {
-        return Ok((CodexWindowActivationStatus::Started, updated));
+        return Ok(WindowActivation::Checked(
+            CodexWindowActivationStatus::Started,
+            Box::new(updated),
+        ));
     }
 
-    activation_result.map(|()| (CodexWindowActivationStatus::Started, updated))
+    Err(activation_error)
 }
 
 fn activation_was_recently_requested(marker_path: &Path, window_key: &str, now: i64) -> bool {
@@ -1239,13 +1266,6 @@ fn resolve_native_codex_binary() -> Option<PathBuf> {
         }
     }
 
-    #[cfg(not(target_os = "windows"))]
-    {
-        if let Some(path) = command_v_codex() {
-            return Some(path);
-        }
-    }
-
     let mut candidates = Vec::new();
     if let Some(home) = dirs::home_dir() {
         if cfg!(target_os = "windows") {
@@ -1276,7 +1296,10 @@ fn resolve_native_codex_binary() -> Option<PathBuf> {
         candidates.push(PathBuf::from("/usr/local/bin/codex"));
     }
 
-    candidates.into_iter().find(|path| is_executable(&path))
+    let installed = candidates.into_iter().find(is_executable);
+    #[cfg(not(target_os = "windows"))]
+    let installed = installed.or_else(command_v_codex);
+    installed
 }
 
 #[cfg(not(target_os = "windows"))]
@@ -1874,7 +1897,7 @@ mod tests {
     fn active_window_does_not_send_activation_request() {
         let marker = command_v_fixture("active-window-marker");
         let launches = Cell::new(0);
-        let (status, _) = activate_codex_window_with(
+        let outcome = activate_codex_window_with(
             &marker,
             1_789_000_000,
             || Ok(activation_snapshot(1.0, 1_789_010_000)),
@@ -1885,7 +1908,10 @@ mod tests {
         )
         .unwrap();
 
-        assert_eq!(status, CodexWindowActivationStatus::AlreadyActive);
+        assert!(matches!(
+            outcome,
+            WindowActivation::Checked(CodexWindowActivationStatus::AlreadyActive, _)
+        ));
         assert_eq!(launches.get(), 0);
         assert!(!marker.exists());
     }
@@ -1909,16 +1935,12 @@ mod tests {
         let _ = fs::remove_file(&marker);
         let fetches = Cell::new(0);
         let launches = Cell::new(0);
-        let (status, snapshot) = activate_codex_window_with(
+        let outcome = activate_codex_window_with(
             &marker,
             1_789_000_000,
             || {
                 fetches.set(fetches.get() + 1);
-                Ok(if fetches.get() == 1 {
-                    activation_snapshot(0.0, 1_789_010_000)
-                } else {
-                    activation_snapshot(0.0, 1_789_013_600)
-                })
+                Ok(activation_snapshot(0.0, 1_789_010_000))
             },
             || {
                 launches.set(launches.get() + 1);
@@ -1927,14 +1949,35 @@ mod tests {
         )
         .unwrap();
 
-        assert_eq!(status, CodexWindowActivationStatus::Started);
-        assert_eq!(
-            snapshot.limits.primary.unwrap().resets_at,
-            Some(1_789_013_600)
-        );
-        assert_eq!(fetches.get(), 2);
+        assert!(matches!(outcome, WindowActivation::Launched(context) if context == "fixture"));
+        assert_eq!(fetches.get(), 1);
         assert_eq!(launches.get(), 1);
         fs::remove_file(marker).unwrap();
+    }
+
+    #[test]
+    fn failed_activation_checks_whether_the_window_started() {
+        for used in [0.0, 1.0] {
+            let marker = command_v_fixture("failed-activation-marker");
+            let _ = fs::remove_file(&marker);
+            let mut readings = [0.0, used].into_iter();
+            let outcome = activate_codex_window_with(
+                &marker,
+                1_789_000_000,
+                || Ok(activation_snapshot(readings.next().unwrap(), 1_789_010_000)),
+                || Err("CLI failed".into()),
+            );
+            assert_eq!(readings.len(), 0);
+            if used > 0.0 {
+                assert!(matches!(
+                    outcome,
+                    Ok(WindowActivation::Checked(CodexWindowActivationStatus::Started, _))
+                ));
+            } else {
+                assert_eq!(outcome.err().as_deref(), Some("CLI failed"));
+            }
+            fs::remove_file(marker).unwrap();
+        }
     }
 
     #[test]
@@ -1943,7 +1986,7 @@ mod tests {
         let _ = fs::remove_file(&marker);
         write_activation_marker(&marker, "unknown-account|zero-usage", 1_789_000_000).unwrap();
         let launches = Cell::new(0);
-        let (status, _) = activate_codex_window_with(
+        let outcome = activate_codex_window_with(
             &marker,
             1_789_000_001,
             || Ok(activation_snapshot(0.0, 1_789_010_000)),
@@ -1954,10 +1997,10 @@ mod tests {
         )
         .unwrap();
 
-        assert_eq!(
-            status,
-            CodexWindowActivationStatus::RecentlyRequested
-        );
+        assert!(matches!(
+            outcome,
+            WindowActivation::Checked(CodexWindowActivationStatus::RecentlyRequested, _)
+        ));
         assert_eq!(launches.get(), 0);
         fs::remove_file(marker).unwrap();
     }

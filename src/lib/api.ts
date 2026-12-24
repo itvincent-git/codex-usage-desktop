@@ -183,7 +183,8 @@ export type CodexWindowActivationStatus = "started" | "alreadyActive" | "recentl
 
 export type CodexWindowActivationResponse = {
   status: CodexWindowActivationStatus;
-  limits: CodexLimitsResponse;
+  authContext: string | null;
+  limits: CodexLimitsResponse | null;
 };
 
 export type CodexQuotaForecastResponse = {

@@ -1049,12 +1049,17 @@ export function useUsageDashboard(accountList: AccountList | null, keepSessionsC
     try {
       const generation = limitsGeneration.current;
       const response = await activateCodexWindow();
-      if (generation !== limitsGeneration.current || (response.limits.authContext && response.limits.authContext !== await currentCodexAuthContext())) return;
+      if (generation !== limitsGeneration.current || (response.authContext && response.authContext !== await currentCodexAuthContext())) return;
       if (generation !== limitsGeneration.current) return;
-      setCodexLimits((previous) => retainLatestApiQuota(previous, response.limits));
-      setCodexLimitsError(null);
       setWindowActivationStatus(response.status);
-      lastLimitsFetchTimeRef.current = Date.now();
+      const limits = response.limits;
+      if (limits) {
+        setCodexLimits((previous) => retainLatestApiQuota(previous, limits));
+        setCodexLimitsError(null);
+        lastLimitsFetchTimeRef.current = Date.now();
+      } else {
+        void loadCodexLimits({ force: true });
+      }
     } catch (activationError) {
       setWindowActivationError(errorMessage(activationError, t("limits.activate_failed")));
     } finally {

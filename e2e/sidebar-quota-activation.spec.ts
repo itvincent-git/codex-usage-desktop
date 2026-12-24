@@ -9,7 +9,7 @@ async function quotaRequests(values = {}) {
 describe("sidebar quota activation", () => {
   const run = process.env.CODEX_USAGE_ACCOUNTS_TEST_URL ? it : it.skip;
 
-  run("launches Luna without apps or plugins and displays the updated window", async () => {
+  run("shows activation success before the background quota request finishes", async () => {
     await browser.execute(() => {
       localStorage.setItem("language", "en");
       localStorage.setItem("sidebar_collapsed", "false");
@@ -28,7 +28,15 @@ describe("sidebar quota activation", () => {
 
     const before = await quotaRequests();
     await activate.click();
-    await expect(sidebar.$('[role="status"]')).toHaveText("The new 5-hour window was started successfully.");
+    const usage = "alice:/backend-api/wham/usage";
+    try {
+      await browser.waitUntil(async () => (await quotaRequests())[usage] === before[usage] + 2);
+      await expect(sidebar.$('[role="status"]')).toHaveText("The new 5-hour window was started successfully.", { wait: 2500 });
+      await expect(fiveHour).toHaveText(expect.stringContaining("100%"));
+      await expect(activate).toBeDisabled();
+    } finally {
+      await quotaRequests({ holdAliceUsage: false });
+    }
     await expect(fiveHour).toHaveText(expect.stringContaining("99%"));
     await expect(activate).toBeDisabled();
 
@@ -37,7 +45,6 @@ describe("sidebar quota activation", () => {
       requests: Record<string, number>;
     };
     const after = await quotaRequests();
-    const usage = "alice:/backend-api/wham/usage";
     const subscription = "alice:/backend-api/accounts/check/v4-2023-04-27";
     const resetCredits = "alice:/backend-api/wham/rate-limit-reset-credits";
     expect(args[args.indexOf("-m") + 1]).toBe("gpt-6-luna");

@@ -596,7 +596,7 @@ describe("App", () => {
     });
   });
 
-  it("starts an expired limit window once and applies the verified server response", async () => {
+  it.each(["success", "timeout"])("starts an expired window once and keeps success visible on refresh %s", async (result) => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.setSystemTime(new Date("2026-09-10T00:00:00.000Z"));
     const expiredLimits = {
@@ -611,9 +611,14 @@ describe("App", () => {
     const activation = new Promise((resolve) => {
       finishActivation = resolve;
     });
+    let finishRefresh: () => void;
+    const refresh = new Promise<typeof activeLimits>((resolve, reject) => {
+      finishRefresh = () => result === "success" ? resolve(activeLimits) : reject("accountNetworkError");
+    });
     vi.spyOn(window, "confirm").mockReturnValue(true);
-    invokeMock.mockImplementation(async (command: string, args?: { range?: string }) => {
-      if (command === "fetch_codex_limits") return expiredLimits;
+    invokeMock.mockImplementation(async (command: string, args?: { range?: string; force?: boolean }) => {
+      if (command === "fetch_codex_limits") return args?.force ? refresh : expiredLimits;
+      if (command === "current_codex_auth_context") return "alice";
       if (command === "activate_codex_window") return activation;
       if (command === "scan_usage") return scan(0);
       if (command === "fetch_overview" && args?.range === "30d") return overview();
@@ -627,9 +632,16 @@ describe("App", () => {
 
     expect(invokeMock.mock.calls.filter(([command]) => command === "activate_codex_window")).toHaveLength(1);
     await act(async () => {
-      finishActivation?.({ status: "started", limits: activeLimits });
+      finishActivation?.({ status: "started", authContext: "alice", limits: null });
     });
     expect(await screen.findByText("The new 5-hour window was started successfully.")).toBeInTheDocument();
+    expect(invokeMock).toHaveBeenCalledWith("fetch_codex_limits", { force: true });
+    expect(screen.getByTestId("limit-row-5-hour")).toHaveTextContent("100%");
+    expect(screen.getByRole("button", { name: "Start limit window" })).toBeDisabled();
+    await act(async () => finishRefresh());
+    expect(screen.getByText("The new 5-hour window was started successfully.")).toBeInTheDocument();
+    expect(screen.getByTestId("limit-row-5-hour")).toHaveTextContent(result === "success" ? "99%" : "100%");
+    if (result === "timeout") expect(screen.getByRole("button", { name: "Update failed" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Start limit window" })).toBeDisabled();
   });
 

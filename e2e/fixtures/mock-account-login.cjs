@@ -5,7 +5,7 @@ const { join } = require("node:path");
 if (process.argv.includes("exec")) {
   fetch(`${process.env.CODEX_USAGE_ACCOUNTS_TEST_URL}/control`, {
     method: "POST",
-    body: JSON.stringify({ aliceUsedPercent: 1 }),
+    body: JSON.stringify({ aliceUsedPercent: 1, holdAliceUsage: true }),
   }).then((response) => response.json()).then((requests) => {
     writeFileSync(`${process.env.CODEX_USAGE_ACCOUNTS_PROCESS_FILE}.activation`, JSON.stringify({ args: process.argv.slice(2), requests }));
   }).catch((error) => {

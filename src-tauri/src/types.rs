@@ -311,7 +311,8 @@ pub struct CodexLimitsResponse {
 #[serde(rename_all = "camelCase")]
 pub struct CodexWindowActivationResponse {
     pub status: CodexWindowActivationStatus,
-    pub limits: CodexLimitsResponse,
+    pub auth_context: Option<String>,
+    pub limits: Option<CodexLimitsResponse>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
