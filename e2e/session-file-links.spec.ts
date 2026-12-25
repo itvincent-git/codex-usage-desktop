@@ -1,23 +1,34 @@
 import { $, browser, expect } from "@wdio/globals";
-import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 describe("session file links", () => {
   const run = process.env.CODEX_USAGE_TEST_OPEN_FILE ? it : it.skip;
 
-  run("displays inline images and opens file links using the recorded project directory", async () => {
+  run("previews images, opens supported files and reveals other session links", async () => {
     const home = process.env.CODEX_HOME!;
     const opened = process.env.CODEX_USAGE_TEST_OPEN_FILE!;
     const cwd = join(home, "My project");
     const screenshot = join(home, "staff view.png");
     const video = join(home, "Codex-Usage-Desktop-30s-EN.mp4");
+    const archive = join(cwd, "sample.ZIP");
+    const revealOnly = ["run.command", "unknown.xyz", "README", "Demo.app"];
     const manual = join(cwd, "docs", "ads.md");
     mkdirSync(join(cwd, "docs"), { recursive: true });
     mkdirSync(join(cwd, "work"));
     copyFileSync("src-tauri/icons/icon.png", join(cwd, "work", "audit_C-view.png"));
     writeFileSync(screenshot, "");
     writeFileSync(video, "");
+    writeFileSync(archive, "");
+    for (const name of revealOnly) {
+      if (name.endsWith(".app")) mkdirSync(join(cwd, name));
+      else writeFileSync(join(cwd, name), "");
+    }
+    if (process.platform !== "win32") {
+      symlinkSync("run.command", join(cwd, "alias.zip"));
+      revealOnly.push("alias.zip");
+    }
     writeFileSync(manual, "# Ads");
 
     const timestamp = new Date().toISOString();
@@ -28,6 +39,8 @@ describe("session file links", () => {
     const text = `[Screenshot](<${screenshot.replaceAll("\\", "/")}>) · [Manual](docs/ads.md) · [Expired](gone.png)
 
 [播放 MP4（17 MB）](<${video.replaceAll("\\", "/")}>)
+
+[Archive](sample.ZIP) · ${revealOnly.map((name) => `[${name}](${name})`).join(" · ")}
 
 ![镜头01审核预览](./work/audit_C-view.png)`;
     const entries = [
@@ -47,7 +60,7 @@ describe("session file links", () => {
       await runtime.invoke("scan_usage");
     });
     await browser.refresh();
-    const tab = $('button[role="tab"]=Sessions');
+    const tab = $('[data-testid="sessions-nav-tab"]');
     await tab.waitForDisplayed({ timeout: 90_000 });
     await tab.click();
     const card = $(`[data-testid="session-card"]:has(h3[title="${prompt}"])`);
@@ -60,12 +73,18 @@ describe("session file links", () => {
     await browser.waitUntil(() => preview.execute((img) => img instanceof HTMLImageElement && img.complete && img.naturalWidth > 0));
     await expect(preview).toBeDisplayed();
     expect(existsSync(opened)).toBe(false);
-    for (const [label, file] of [["Screenshot", screenshot], ["Manual", manual], ["播放 MP4（17 MB）", video]]) {
+    for (const [label, file] of [["Screenshot", screenshot], ["Manual", manual], ["播放 MP4（17 MB）", video], ["Archive", archive]]) {
       const link = dialog.$(`a=${label}`);
       await link.waitForDisplayed();
       await expect(link).toHaveAttribute("href", pathToFileURL(file).href);
       await link.click();
       await browser.waitUntil(() => existsSync(opened) && readFileSync(opened, "utf8").replace(/^\\\\\?\\/, "") === realpathSync(file));
+    }
+    const revealed = opened + ".revealed";
+    expect(existsSync(revealed)).toBe(false);
+    for (const name of revealOnly) {
+      await dialog.$(`a=${name}`).click();
+      await browser.waitUntil(() => existsSync(revealed) && readFileSync(revealed, "utf8") === realpathSync(join(cwd, name)));
     }
     await dialog.$("a=Expired").click();
     await expect(dialog.$('[role="alert"]')).toHaveText(expect.stringContaining("gone.png"));

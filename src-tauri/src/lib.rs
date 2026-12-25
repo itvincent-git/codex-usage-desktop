@@ -1005,34 +1005,43 @@ fn macos_app_bundle(executable: &Path) -> Option<&Path> {
 
 const IMAGE_TYPES: &[&str] = &["png", "jpg", "jpeg", "webp", "gif", "bmp", "tiff", "heic", "svg"];
 
-fn local_document_path(url: &str, image_only: bool) -> Result<PathBuf, String> {
+const OPEN_ONLY_TYPES: &[&str] = &[
+    "md", "markdown", "txt", "pdf", "csv", "docx", "xlsx", "pptx", "mp4",
+    "zip", "7z", "rar", "tar", "gz", "bz2", "xz", "tgz",
+    "avif", "ico", "tif", "heif", "psd",
+    "mov", "mkv", "webm", "avi", "m4v",
+    "mp3", "wav", "m4a", "flac", "aac", "ogg",
+    "doc", "xls", "ppt", "rtf", "odt", "ods", "odp",
+    "json", "jsonl", "xml", "yaml", "yml", "toml", "tsv",
+    "log", "ini", "diff", "patch", "epub", "mobi",
+    "ai", "eps", "sketch", "fig", "ttf", "otf", "woff", "woff2",
+];
+
+fn local_document_path(url: &str) -> Result<PathBuf, String> {
     let path = reqwest::Url::parse(url)
         .ok()
         .filter(|url| url.scheme() == "file" && url.host().is_none())
         .and_then(|url| url.to_file_path().ok())
         .ok_or("Invalid local file link")?;
-    let path = path
-        .canonicalize()
-        .map_err(|error| format!("{}: {error}", path.display()))?;
     // Session text can come from untrusted sources. Check the actual symlink target.
-    let extension = path
-        .extension()
+    path.canonicalize()
+        .map_err(|error| format!("{}: {error}", path.display()))
+}
+
+fn document_extension(path: &Path) -> String {
+    path.extension()
         .and_then(|ext| ext.to_str())
         .unwrap_or_default()
-        .to_ascii_lowercase();
-    const OPEN_ONLY_TYPES: &[&str] = &["md", "markdown", "txt", "pdf", "csv", "docx", "xlsx", "pptx", "mp4"];
-    let allowed = IMAGE_TYPES.contains(&extension.as_str())
-        || (!image_only && OPEN_ONLY_TYPES.contains(&extension.as_str()));
-    if !path.is_file() || !allowed {
-        return Err(format!("Unsupported document: {}", path.display()));
-    }
-    Ok(path)
+        .to_ascii_lowercase()
 }
 
 fn session_image(path: &str) -> Option<tauri::http::Response<Vec<u8>>> {
     // convertFileSrc encodes the complete file URL as a single path segment.
     let url = percent_encoding::percent_decode_str(path.strip_prefix('/')?).decode_utf8().ok()?;
-    let file = local_document_path(&url, true).ok()?;
+    let file = local_document_path(&url).ok()?;
+    if !file.is_file() || !IMAGE_TYPES.contains(&document_extension(&file).as_str()) {
+        return None;
+    }
     let bytes = std::fs::read(&file).ok()?;
     let mime = tauri::utils::mime_type::MimeType::parse(&bytes, &file.to_string_lossy());
     if !mime.starts_with("image/") {
@@ -1078,7 +1087,17 @@ fn open_local_document(path: &Path) -> Result<(), String> {
 #[tauri::command]
 async fn open_url(url: String) -> Result<(), String> {
     if url.starts_with("file:") {
-        return open_local_document(&local_document_path(&url, false)?);
+        let path = local_document_path(&url)?;
+        let extension = document_extension(&path);
+        let allowed = IMAGE_TYPES.contains(&extension.as_str())
+            || OPEN_ONLY_TYPES.contains(&extension.as_str());
+        if path.is_file() && allowed {
+            return open_local_document(&path);
+        }
+        let path = path.to_string_lossy();
+        #[cfg(target_os = "windows")]
+        let path = path.strip_prefix(r"\\?\").unwrap_or(&path);
+        return reveal_in_file_manager(path.to_string()).await;
     }
     #[cfg(target_os = "macos")]
     {
@@ -1106,6 +1125,12 @@ async fn open_url(url: String) -> Result<(), String> {
 
 #[tauri::command]
 async fn reveal_in_file_manager(path: String) -> Result<(), String> {
+    #[cfg(feature = "e2e")]
+    if let Some(mut output) = std::env::var_os("CODEX_USAGE_TEST_OPEN_FILE") {
+        output.push(".revealed");
+        return std::fs::write(output, path).map_err(|e| e.to_string());
+    }
+
     #[cfg(target_os = "macos")]
     std::process::Command::new("open")
         .args(["-R", &path])
