@@ -631,6 +631,8 @@
       "quick_navigation": "快速導覽",
       "navigate_to_turn_start": "跳至回合 {{id}} 開始",
       "navigate_to_turn_end": "跳至回合 {{id}} 結束",
+      "navigate_to_turn_user": "跳至回合 {{id}} 的使用者提示詞",
+      "navigate_to_turn_assistant": "跳至回合 {{id}} 的最後一則助理回覆",
       "turn_start": "開始",
       "turn_end": "結束",
       "raw_jsonl": "原始 JSONL",

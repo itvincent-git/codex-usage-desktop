@@ -450,6 +450,13 @@ function TextBlock({
   );
 }
 
+function isUserPrompt(message: { text: string }) {
+  const text = message.text.trim();
+  return text.length > 0
+    && !text.startsWith("# AGENTS.md instructions for ")
+    && !text.startsWith("<environment_context>");
+}
+
 function MessageItem({ item, tokenUsage, rawJsonl }: { item: Extract<ReplayItem, { kind: "message" }>; tokenUsage?: TokenUsageItem; rawJsonl: RawRecords }) {
   const { t } = useTranslation();
   const isConversation = item.role === "user" || item.role === "assistant";
@@ -459,7 +466,11 @@ function MessageItem({ item, tokenUsage, rawJsonl }: { item: Extract<ReplayItem,
   const title = t(`sessions.detail.${toneKey}`);
 
   return (
-    <article className={`${item.role === "user" ? "my-5" : ""} rounded-lg border p-3 ${ITEM_TONES[toneKey]}`}>
+    <article
+      data-navigation-role={item.role === "user" && isUserPrompt(item) ? "user"
+        : item.role === "assistant" && item.text.trim() ? "assistant" : undefined}
+      className={`${item.role === "user" ? "my-5" : ""} rounded-lg border p-3 ${ITEM_TONES[toneKey]}`}
+    >
       <button
         type="button"
         className={`mb-2 flex w-full items-center justify-between gap-3 text-left text-xs font-medium text-muted-foreground ${DISCLOSURE_BUTTON_CLASS}`}
@@ -1278,40 +1289,36 @@ const TurnNavigation = memo(function TurnNavigation({ turn, index, isActive, scr
   turn: ReplayTurn;
   index: number;
   isActive: boolean;
-  scrollToTurn: (key: string, position: "start" | "end") => void;
+  scrollToTurn: (key: string, role: "user" | "assistant") => void;
 }) {
   const { t } = useTranslation();
   const turnKey = `${turn.turnId}-${index}`;
-  const user = turn.userMessages.find((message) => {
-    const text = message.text.trim();
-    return text.length > 0
-      && !text.startsWith("# AGENTS.md instructions for ")
-      && !text.startsWith("<environment_context>");
-  })?.text.trim().slice(0, 600);
+  const user = turn.userMessages.find(isUserPrompt)?.text.trim().slice(0, 600);
   const assistant = turn.assistantMessages.findLast((message) => message.text.trim())?.text.trim().slice(0, 600);
   return (
     <div
       className={`relative rounded-md ${isActive ? "bg-primary/10 text-primary before:pointer-events-none before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-primary" : "text-muted-foreground"}`}
       aria-current={isActive ? "location" : undefined}
     >
-      {(["start", "end"] as const).map((position) => {
-        const isStart = position === "start";
-        const preview = isStart ? user : assistant;
+      {(["user", "assistant"] as const).map((role) => {
+        const isUser = role === "user";
+        const preview = isUser ? user : assistant;
         const accessiblePreview = preview ?? user;
-        const label = t(`sessions.detail.navigate_to_turn_${position}`, { id: index + 1 });
-        const DirectionIcon = isStart ? ArrowUpToLine : ArrowDownToLine;
+        const destination = preview ? role : isUser ? "start" : "end";
+        const label = t(`sessions.detail.navigate_to_turn_${destination}`, { id: index + 1 });
+        const DirectionIcon = isUser ? ArrowUpToLine : ArrowDownToLine;
         return (
           <button
-            key={position}
+            key={role}
             type="button"
-            className={`flex min-h-6 w-full items-center gap-1.5 px-2 text-left text-xs transition-colors hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-reduce:transition-none ${isStart ? "rounded-t-md font-semibold" : "rounded-b-md"}`}
-            aria-label={`${t(`sessions.detail.navigate_to_turn_${position}`, { id: turn.turnId })}${accessiblePreview ? `: ${accessiblePreview}` : ""}`}
+            className={`flex min-h-6 w-full items-center gap-1.5 px-2 text-left text-xs transition-colors hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-reduce:transition-none ${isUser ? "rounded-t-md font-semibold" : "rounded-b-md"}`}
+            aria-label={`${t(`sessions.detail.navigate_to_turn_${destination}`, { id: turn.turnId })}${accessiblePreview ? `: ${accessiblePreview}` : ""}`}
             title={preview ? `${label}: ${preview}` : label}
-            onClick={() => scrollToTurn(turnKey, position)}
+            onClick={() => scrollToTurn(turnKey, role)}
           >
             <DirectionIcon aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
-            <span className={`min-w-0 truncate ${isStart && !isActive ? "text-foreground" : ""}`}>
-              {preview ?? (isStart ? t("sessions.detail.turn", { id: index + 1 }) : label)}
+            <span className={`min-w-0 truncate ${isUser && !isActive ? "text-foreground" : ""}`}>
+              {preview ?? (isUser ? t("sessions.detail.turn", { id: index + 1 }) : label)}
             </span>
           </button>
         );
@@ -1690,20 +1697,23 @@ export const SessionDetailModal = memo(function SessionDetailModal({ session, se
     turnNavigationScroll.current = { top, timeout };
   }
 
-  const scrollToTurn = useCallback((key: string, position: "start" | "end") => {
-    if (position === "end") {
-      flushSync(() => setExpandedTurns((current) => current.has(key) ? current : new Set(current).add(key)));
-    }
+  const scrollToTurn = useCallback((key: string, role: "user" | "assistant") => {
+    flushSync(() => setExpandedTurns((current) => current.has(key) ? current : new Set(current).add(key)));
     setActiveTurnKey(key);
     const scroll = scrollRef.current;
     const turn = turnRefs.current.get(key);
     if (!scroll || !turn) return;
+    const messages = turn.querySelectorAll<HTMLElement>(`[data-navigation-role="${role}"]`);
+    const target = messages[role === "user" ? 0 : messages.length - 1];
+    const collapsed = target?.querySelector<HTMLButtonElement>(':scope > button[aria-expanded="false"]');
+    if (collapsed) flushSync(() => collapsed.click());
+
     const viewport = scroll.getBoundingClientRect();
-    const bounds = turn.getBoundingClientRect();
+    const bounds = (target ?? turn).getBoundingClientRect();
     const style = getComputedStyle(turn);
-    const offset = position === "start"
-      ? bounds.top - viewport.top - parseFloat(style.scrollMarginTop || "0")
-      : bounds.bottom - viewport.bottom + parseFloat(style.scrollMarginBottom || "0");
+    const offset = !target && role === "assistant"
+      ? bounds.bottom - viewport.bottom + parseFloat(style.scrollMarginBottom || "0")
+      : bounds.top - viewport.top - parseFloat(style.scrollMarginTop || "0");
     const top = scroll.scrollTop + offset;
     watchTurnNavigationScroll(scroll, top);
     // scrollIntoView also scrolls overflow-hidden ancestors, moving the title bar offscreen.

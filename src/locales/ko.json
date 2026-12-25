@@ -631,6 +631,8 @@
       "quick_navigation": "빠른 탐색",
       "navigate_to_turn_start": "{{id}}턴 시작으로 이동",
       "navigate_to_turn_end": "{{id}}턴 끝으로 이동",
+      "navigate_to_turn_user": "{{id}}턴의 사용자 프롬프트로 이동",
+      "navigate_to_turn_assistant": "{{id}}턴의 마지막 답변으로 이동",
       "turn_start": "시작",
       "turn_end": "끝",
       "raw_jsonl": "원본 JSONL",

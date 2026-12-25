@@ -1096,7 +1096,7 @@ describe("session titles", () => {
     expect(within(summary).getByText("Output tokens").parentElement).toHaveTextContent("75");
   });
 
-  it("navigates to turn edges by scrolling only the replay viewport", async () => {
+  it("navigates to message starts by scrolling only the replay viewport", async () => {
     const scrollIntoView = vi.fn();
     window.HTMLElement.prototype.scrollIntoView = scrollIntoView;
     await i18n.changeLanguage("en");
@@ -1128,8 +1128,8 @@ describe("session titles", () => {
     render(<SessionDetailModal session={session({})} onClose={vi.fn()} />);
 
     const navigation = await screen.findByRole("navigation", { name: "Quick navigation" });
-    expect(within(navigation).getByRole("button", { name: /Navigate to start of turn turn-1.*Investigate the sync issue/ }).parentElement).toHaveAttribute("aria-current", "location");
-    const secondTurn = within(navigation).getByRole("button", { name: /Navigate to start of turn turn-2.*Apply the verified fix/ });
+    expect(within(navigation).getByRole("button", { name: /Navigate to prompt in turn turn-1.*Investigate the sync issue/ }).parentElement).toHaveAttribute("aria-current", "location");
+    const secondTurn = within(navigation).getByRole("button", { name: /Navigate to prompt in turn turn-2.*Apply the verified fix/ });
     expect(within(navigation).getByText("The fix passed verification")).toBeVisible();
     expect(within(navigation).queryByText("Checking the fix now")).not.toBeInTheDocument();
     expect(within(navigation).getByRole("button", { name: /Navigate to end of turn turn-1.*Investigate the sync issue/ })).toBeInTheDocument();
@@ -1143,25 +1143,29 @@ describe("session titles", () => {
     const turnToggle = screen.getByRole("button", { name: /Turn turn-2.*Collapse/ });
     const section = turnToggle.parentElement!;
     section.style.scrollMarginTop = "20px";
-    section.style.scrollMarginBottom = "20px";
+    const prompt = within(section).getByText("Apply the verified fix").closest("article")!;
+    vi.spyOn(prompt, "getBoundingClientRect").mockReturnValue({ top: 900 } as DOMRect);
     vi.spyOn(section, "getBoundingClientRect").mockReturnValue({ top: 800, bottom: 1400 } as DOMRect);
     await userEvent.click(secondTurn);
-    expect(scrollTo).toHaveBeenCalledWith({ behavior: "smooth", top: 880 });
+    expect(scrollTo).toHaveBeenCalledWith({ behavior: "smooth", top: 980 });
     expect(secondTurn.parentElement).toHaveAttribute("aria-current", "location");
     scroll.scrollTop = 300;
     fireEvent.scroll(scroll);
     expect(secondTurn.parentElement).toHaveAttribute("aria-current", "location");
-    scroll.scrollTop = 880;
+    scroll.scrollTop = 980;
     fireEvent.scroll(scroll);
     expect(secondTurn.parentElement).toHaveAttribute("aria-current", "location");
     scroll.scrollTop = 200;
     fireEvent.scroll(scroll);
     expect(secondTurn.parentElement).not.toHaveAttribute("aria-current");
-    await userEvent.click(turnToggle);
-    expect(turnToggle).toHaveAttribute("aria-expanded", "false");
-    await userEvent.click(within(navigation).getByRole("button", { name: /Navigate to end of turn turn-2.*The fix passed verification/ }));
-    expect(turnToggle).toHaveAttribute("aria-expanded", "true");
-    expect(scrollTo).toHaveBeenLastCalledWith({ behavior: "smooth", top: 1120 });
+    const reply = within(section).getByText("The fix passed verification").closest("article")!;
+    vi.spyOn(reply, "getBoundingClientRect").mockReturnValue({ top: 1200 } as DOMRect);
+    const replyToggle = within(reply).getByRole("button", { name: /Assistant.*Collapse/ });
+    await userEvent.click(replyToggle);
+    expect(replyToggle).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(within(navigation).getByRole("button", { name: /Navigate to last reply in turn turn-2.*The fix passed verification/ }));
+    expect(replyToggle).toHaveAttribute("aria-expanded", "true");
+    expect(scrollTo).toHaveBeenLastCalledWith({ behavior: "smooth", top: 1280 });
     expect(scrollIntoView).not.toHaveBeenCalled();
   });
 

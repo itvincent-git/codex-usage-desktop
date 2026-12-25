@@ -671,6 +671,8 @@
       "quick_navigation": "クイックナビゲーション",
       "navigate_to_turn_start": "ターン {{id}} の開始に移動",
       "navigate_to_turn_end": "ターン {{id}} の終了に移動",
+      "navigate_to_turn_user": "ターン {{id}} のプロンプトに移動",
+      "navigate_to_turn_assistant": "ターン {{id}} の最後の回答に移動",
       "turn_start": "開始",
       "turn_end": "終了",
       "raw_jsonl": "生のJSONL",

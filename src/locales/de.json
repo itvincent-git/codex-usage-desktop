@@ -674,6 +674,8 @@
       "quick_navigation": "Schnellnavigation",
       "navigate_to_turn_start": "Zum Anfang von Runde {{id}} springen",
       "navigate_to_turn_end": "Zum Ende von Runde {{id}} springen",
+      "navigate_to_turn_user": "Zur Eingabe in Runde {{id}} springen",
+      "navigate_to_turn_assistant": "Zur letzten Antwort in Runde {{id}} springen",
       "turn_start": "Anfang",
       "turn_end": "Ende",
       "raw_jsonl": "JSONL-Rohdaten",

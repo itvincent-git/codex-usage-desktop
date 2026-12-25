@@ -631,6 +631,8 @@
       "quick_navigation": "Quick navigation",
       "navigate_to_turn_start": "Navigate to start of turn {{id}}",
       "navigate_to_turn_end": "Navigate to end of turn {{id}}",
+      "navigate_to_turn_user": "Navigate to prompt in turn {{id}}",
+      "navigate_to_turn_assistant": "Navigate to last reply in turn {{id}}",
       "turn_start": "Start",
       "turn_end": "End",
       "raw_jsonl": "Raw JSONL",

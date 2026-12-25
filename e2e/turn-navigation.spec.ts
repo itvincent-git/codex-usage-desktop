@@ -6,13 +6,13 @@ import type { SessionReplayDetail } from "../src/lib/api";
 describe("session turn navigation", () => {
   const run = process.env.CODEX_USAGE_ARCHIVE_E2E === "1" ? it : it.skip;
 
-  run("previews prompts and replies beside the content and jumps to each turn's start and end", async () => {
-    const sessions = join(process.env.CODEX_HOME!, "sessions", "2026", "10", "16");
+  run("previews prompts and replies beside the content and jumps to the start of each previewed message", async () => {
+    const timestamp = new Date().toISOString();
+    const sessions = join(process.env.CODEX_HOME!, "sessions", ...timestamp.slice(0, 10).split("-"));
     mkdirSync(sessions, { recursive: true });
     const id = "01977e3d-d9f6-72b7-93cf-f3f2f83c3999";
-    const name = `rollout-2026-10-16T09-00-00-${id}.jsonl`;
+    const name = `rollout-${timestamp.slice(0, 19).replaceAll(":", "-")}-${id}.jsonl`;
     const path = join(sessions, name);
-    const timestamp = "2026-10-16T09:00:00Z";
     const usage = { input_tokens: 1000, cached_input_tokens: 200, output_tokens: 300, total_tokens: 1300 };
     writeFileSync(path, [
       { type: "session_meta", payload: { id, cwd: "/turn-navigation-test" } },
@@ -23,7 +23,7 @@ describe("session turn navigation", () => {
         { type: "response_item", payload: { type: "message", role: "user", content: [{ type: "input_text", text: "<environment_context>\n  <cwd>/turn-navigation-test</cwd>\n</environment_context>" }] } },
         { type: "response_item", payload: { type: "message", role: "user", content: [{ type: "input_text", text: `Navigate turn ${turn}\nCheck AGENTS.md\nThird prompt line\nFourth prompt line: verify that the full user message is available without the previous 140-character truncation.` }] } },
         ...Array.from({ length: 14 }, (_, step) => ({
-          type: "response_item", payload: { type: "message", role: "assistant", content: [{ type: "output_text", text: `Turn ${turn}, step ${step + 1}.\n\nChecking the replay navigation.\n\nThis content makes the turn taller than the viewport.` }] },
+          type: "response_item", payload: { type: "message", role: "assistant", content: [{ type: "output_text", text: `Turn ${turn}, step ${step + 1}.\n\nChecking the replay navigation.\n\nThis content makes the turn taller than the viewport.${step === 13 ? "\n\nLong reply paragraph.".repeat(50) : ""}` }] },
         })),
         { type: "event_msg", payload: { type: "task_complete", turn_id: `nav-${turn}` } },
       ]),
@@ -110,10 +110,10 @@ describe("session turn navigation", () => {
       }
       for (const button of await navigation.$$('button')) {
         await expect(button).not.toHaveAttribute("aria-label", /AGENTS\.md instructions|environment_context/);
-        await expect(button).toHaveAttribute("title", /Navigate to (start|end) of turn/);
+        await expect(button).toHaveAttribute("title", /Navigate to (prompt|last reply) in turn/);
       }
-      const firstStart = navigation.$('button[aria-label^="Navigate to start of turn nav-1"]');
-      const firstEnd = navigation.$('button[aria-label^="Navigate to end of turn nav-1"]');
+      const firstStart = navigation.$('button[aria-label^="Navigate to prompt in turn nav-1"]');
+      const firstEnd = navigation.$('button[aria-label^="Navigate to last reply in turn nav-1"]');
       await expect(firstStart).toHaveText(/Navigate turn 1/);
       await expect(firstEnd).toHaveText(/Turn 1, step 14\./);
       await expect(firstStart).toHaveAttribute("title", /without the previous 140-character truncation\./);
@@ -143,11 +143,11 @@ describe("session turn navigation", () => {
 
       await browser.tauri.execute(({ core }) => core.invoke("plugin:window|set_focus", { label: "main" }));
       await browser.waitUntil(() => browser.execute(() => document.hasFocus()));
-      async function clickTurnRow(turn: number, position: "start" | "end") {
-        const selector = `nav[aria-label="Quick navigation"] button[aria-label^="Navigate to ${position} of turn nav-${turn}"]`;
+      async function clickTurnRow(turn: number, position: "prompt" | "last reply") {
+        const selector = `nav[aria-label="Quick navigation"] button[aria-label^="Navigate to ${position} in turn nav-${turn}"]`;
         await $(selector).waitForStable();
         const point = await browser.execute((turn, position) => {
-          const button = document.querySelector(`nav[aria-label="Quick navigation"] button[aria-label^="Navigate to ${position} of turn nav-${turn}"]`)!;
+          const button = document.querySelector(`nav[aria-label="Quick navigation"] button[aria-label^="Navigate to ${position} in turn nav-${turn}"]`)!;
           const bounds = button.getBoundingClientRect();
           // Click the preview, away from the direction icon.
           const x = Math.round(bounds.left + bounds.width / 2);
@@ -171,13 +171,19 @@ describe("session turn navigation", () => {
         recordSelection();
         new MutationObserver(recordSelection).observe(element, { subtree: true, attributeFilter: ["aria-current"] });
       });
-      await clickTurnRow(2, "start");
-      const secondSection = dialog.$('button*=Turn nav-2').$("./parent::section");
-      await browser.waitUntil(async () => secondSection.execute((element) => {
-        const viewport = document.querySelector('[data-testid="session-detail-scroll"]')!.getBoundingClientRect();
-        const gap = element.getBoundingClientRect().top - viewport.top;
-        return gap >= 0 && gap < 80;
-      }), { timeoutMsg: "Turn 2 should reach the top of the replay viewport" });
+      async function expectMessageAtTop(turn: number, position: "prompt" | "last reply") {
+        const prefix = position === "prompt" ? `Navigate turn ${turn}` : `Turn ${turn}, step 14.`;
+        await browser.waitUntil(() => browser.execute((prefix) => {
+          const viewport = document.querySelector('[data-testid="session-detail-scroll"]')!;
+          const message = Array.from(viewport.querySelectorAll("article")).find((element) => element.textContent?.includes(prefix));
+          if (!message) return false;
+          const gap = message.getBoundingClientRect().top - viewport.getBoundingClientRect().top;
+          return gap >= 0 && gap < 60;
+        }, prefix), { timeoutMsg: `${prefix} should reach the top of the replay viewport` });
+      }
+
+      await clickTurnRow(2, "prompt");
+      await expectMessageAtTop(2, "prompt");
       await expect(navigation).toHaveAttribute("data-selection-history", "nav-1,nav-2");
 
       for (const turn of [1, 2, 3]) {
@@ -185,28 +191,19 @@ describe("session turn navigation", () => {
         await expect(toggle).toHaveAttribute("aria-expanded", "true");
         const section = toggle.$("./parent::section");
         expect(await section.getSize("height")).toBeGreaterThan(await $('[data-testid="session-detail-scroll"]').getSize("height"));
-        for (const position of ["end", "start"] as const) {
+        for (const position of ["last reply", "prompt"] as const) {
           await clickTurnRow(turn, position);
-          await browser.waitUntil(async () => section.execute((element, position) => {
-            const viewport = document.querySelector('[data-testid="session-detail-scroll"]')!.getBoundingClientRect();
-            const bounds = element.getBoundingClientRect();
-            // The summary collapses during scrolling, so verify the edge is visible near its destination.
-            const gap = position === "start" ? bounds.top - viewport.top : viewport.bottom - bounds.bottom;
-            return gap >= 0 && gap < viewport.height / 4;
-          }, position), { timeoutMsg: `Turn ${turn} ${position} should be visible near the viewport edge` });
+          await expectMessageAtTop(turn, position);
           await expectHeaderVisible();
         }
-        if (turn === 2) {
+        if (turn <= 2) {
           // Avoid the embedded driver's scrollIntoView changing ancestors before the navigation click.
           await toggle.execute((element) => (element as HTMLButtonElement).click());
           await expect(toggle).toHaveAttribute("aria-expanded", "false");
-          await clickTurnRow(2, "end");
+          const position = turn === 1 ? "prompt" : "last reply";
+          await clickTurnRow(turn, position);
           await expect(toggle).toHaveAttribute("aria-expanded", "true");
-          await browser.waitUntil(async () => section.execute((element) => {
-            const viewport = document.querySelector('[data-testid="session-detail-scroll"]')!.getBoundingClientRect();
-            const gap = viewport.bottom - element.getBoundingClientRect().bottom;
-            return gap >= 0 && gap < viewport.height / 4;
-          }));
+          await expectMessageAtTop(turn, position);
           await expectHeaderVisible();
         }
       }
