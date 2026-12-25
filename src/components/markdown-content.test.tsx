@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { convertFileSrc } from "@tauri-apps/api/core";
@@ -122,4 +122,30 @@ describe("MarkdownContent", () => {
 
     expect(openUrl).toHaveBeenCalledWith("https://example.com/");
   });
+});
+
+it("renders session diagrams, follows theme changes and leaves other code alone", async () => {
+  const media = Object.assign(new EventTarget(), { matches: false });
+  vi.stubGlobal("matchMedia", () => media);
+  try {
+    const content = [
+      "```mermaid\nflowchart TD\nA[开始] --> B[结束]\n```",
+      "```\ngraph LR\nA --> B\n```",
+      "```text\nflowchart TD\nA --> B\n```",
+      "`flowchart TD`",
+    ].join("\n\n");
+    const { container, rerender } = render(<MarkdownContent content={content} />);
+    expect(container.querySelectorAll("pre")).toHaveLength(3);
+    rerender(<MarkdownContent content={content} sessionCwd={null} />);
+    await waitFor(() => expect(container.querySelectorAll("img")).toHaveLength(2));
+    expect(container.querySelectorAll("pre")).toHaveLength(1);
+    expect(container.querySelector("code.language-text")).toBeInTheDocument();
+    const light = container.querySelector("img")!.src;
+    expect(decodeURIComponent(light)).toContain("开始");
+    media.matches = true;
+    media.dispatchEvent(new Event("change"));
+    await waitFor(() => expect(container.querySelector("img")!.src).not.toBe(light));
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });

@@ -18,6 +18,7 @@ import rehypeKatex from "rehype-katex";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import { openUrl } from "@/lib/api";
+import { SessionCodeBlock } from "./mermaid-diagram";
 import "katex/dist/katex.min.css";
 
 type MarkdownContentProps = {
@@ -133,6 +134,7 @@ function MarkdownContentComponent({ content, sessionCwd }: MarkdownContentProps)
               <table {...props}>{children}</table>
             </div>
           ),
+          pre: sessionCwd === undefined ? "pre" : SessionCodeBlock,
           code: MarkdownCode,
         }}
       >
