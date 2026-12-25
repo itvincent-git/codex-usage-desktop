@@ -1,4 +1,8 @@
 {
+  "8.7.0": {
+    "zh": "### Features\n\n- **sessions** open ZIP and more file types and reveal other files in the file manager\n\n### Bug Fixes\n\n- **sessions** jump to the start of prompts and last replies in quick navigation\n\n### Performance\n\n- **limits** show window activation success before refreshing quota",
+    "en": "### Features\n\n- **sessions** open ZIP and more file types and reveal other files in the file manager\n\n### Bug Fixes\n\n- **sessions** jump to the start of prompts and last replies in quick navigation\n\n### Performance\n\n- **limits** show window activation success before refreshing quota"
+  },
   "8.6.2": {
     "zh": "### Bug Fixes\n\n- **sessions** open local MP4 links from session details",
     "en": "### Bug Fixes\n\n- **sessions** open local MP4 links from session details"
