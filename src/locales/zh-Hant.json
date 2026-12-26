@@ -1010,6 +1010,9 @@
     "api_url_hint": "留空使用 OpenAI 官方介面。相容服務請填寫完整的 API 根位址（如 https://gateway.example.com/v1），介面須支援 Responses API。",
     "api_storage_hint": "金鑰以明文儲存在本機，使用與已儲存帳號相同的檔案權限。儲存不會切換 Codex。",
     "api_quota_hint": "API Key 帳號不提供 ChatGPT 方案額度和訂閱資訊，請至 API 服務商查看帳單。本機工作階段統計仍可使用。",
+    "api_copy": "複製啟動指令",
+    "api_copied": "已複製。在新終端機執行即可使用此 API，預設登入保持不變。",
+    "api_manual_copy": "請手動複製上方指令，在新終端機執行。預設登入保持不變。",
     "api_saved": "已儲存在本機",
     "view_accounts": "查看帳號額度",
     "switch_notice": "登入設定已切換。請重新啟動相關 Codex 用戶端以載入新帳號。",
@@ -1094,6 +1097,8 @@
     "part_resetCredits": "重置額度",
     "part_credentials": "憑證",
     "errors": {
+      "accountProfileConflict": "同名 Profile 檔案已存在且內容不同，請檢查 Codex 目錄。",
+      "accountApiProfileRequired": "請在 API Key 卡片上複製啟動指令。",
       "accountApiKeyInvalid": "請輸入名稱和非空白的 API Key，金鑰不能包含空格。",
       "accountBaseUrlInvalid": "請輸入 HTTP(S) Base URL，不能包含使用者名稱、密碼、查詢參數或片段。",
       "accountApiKeyQuotaUnsupported": "API Key 帳號不支援查詢 ChatGPT 方案額度。",

@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { accountVersionKey, type CodexAccounts } from "@/hooks/use-codex-accounts";
 import { useModalFocus } from "@/hooks/use-modal-focus";
 import { openUrl } from "@/lib/api";
-import { addCodexApiKey, cancelCodexAccountLogin, getCodexAccountLogin, importCurrentCodexAccount, removeCodexAccount, startCodexAccountLogin, switchCodexAccount, type CodexAccount, type LoginTask } from "@/lib/codex-accounts";
+import { addCodexApiKey, cancelCodexAccountLogin, getCodexAccountLogin, importCurrentCodexAccount, prepareCodexApiProfile, removeCodexAccount, startCodexAccountLogin, switchCodexAccount, type CodexAccount, type LoginTask } from "@/lib/codex-accounts";
 import { formatQuotaResetTime } from "@/lib/quota-reset-time";
 
 const restartReminderKey = "accounts_hide_restart_reminder:v1";
@@ -60,6 +60,7 @@ export function AccountsPage({ list, listError, reload, refresh, refreshing, ref
   const [busy, setBusy] = useState<string | null>(null);
   const [task, setTask] = useState<LoginTask | null>(null);
   const [showAddAccount, setShowAddAccount] = useState(false);
+  const [profile, setProfile] = useState<{ id: string; command: string; copied: boolean } | null>(null);
   const [showApiKey, setShowApiKey] = useState(false);
   const [loginAccountId, setLoginAccountId] = useState<string | null>(null);
   const continueLoginButton = useRef<HTMLButtonElement>(null);
@@ -120,6 +121,17 @@ export function AccountsPage({ list, listError, reload, refresh, refreshing, ref
     setShowAddAccount(true);
   };
   const openApiKey = () => { setShowAddAccount(false); setError(null); setNotice(null); setShowApiKey(true); };
+  const copyProfile = (id: string) => run(id, async () => {
+    if (!list?.authContext) return;
+    setProfile(null);
+    const command = await prepareCodexApiProfile(id, list.authContext);
+    try {
+      await navigator.clipboard.writeText(command);
+      setProfile({ id, command, copied: true });
+    } catch {
+      setProfile({ id, command, copied: false });
+    }
+  });
   const importAccount = () => run("import", async () => { await importCurrentCodexAccount(); setNotice(t("accounts.added")); });
   const copyAuthorizationUrl = async () => {
     if (!task?.authorizationUrl) return;
@@ -329,10 +341,14 @@ export function AccountsPage({ list, listError, reload, refresh, refreshing, ref
           </header>
           <div className="account-membership"><span className="account-plan">API Key</span></div>
           <p className="py-4 text-sm leading-relaxed text-muted-foreground">{t("accounts.api_quota_hint")}</p>
+          {profile?.id === account.id ? <div role="status" className="mb-3 space-y-1 text-xs">
+            <code className="block select-all break-all rounded bg-background p-2">{profile.command}</code>
+            <p>{t(profile.copied ? "accounts.api_copied" : "accounts.api_manual_copy")}</p>
+          </div> : null}
           <footer className="account-footer">
             <span className="text-xs text-muted-foreground">{t("accounts.api_saved")}</span>
             <div className="account-actions">
-              <Button size="sm" variant={account.current ? "secondary" : "primary"} disabled={switchDisabled} onClick={switchAccount}>{t(account.current ? "accounts.current_account" : "accounts.switch")}</Button>
+              <Button size="sm" disabled={!!busy || !list.authContext} onClick={() => void copyProfile(account.id)}><Copy className="h-3.5 w-3.5" aria-hidden="true" />{t("accounts.api_copy")}</Button>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild><Button size="sm" variant="ghost" className="account-icon-button" aria-label={t("accounts.more")}><Ellipsis className="h-3.5 w-3.5" aria-hidden="true" /></Button></DropdownMenuTrigger>
                 <DropdownMenuContent align="end"><DropdownMenuItem className="text-error-foreground" disabled={!!busy} onSelect={() => setPendingRemoval(account)}>{t("accounts.remove")}</DropdownMenuItem></DropdownMenuContent>

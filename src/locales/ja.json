@@ -1040,6 +1040,9 @@
     "api_url_hint": "空欄の場合は OpenAI を使用します。互換サービスでは API の完全なベース URL（例：https://gateway.example.com/v1）を入力してください。Responses API への対応が必要です。",
     "api_storage_hint": "キーは保存済みアカウントと同じファイル権限で、ローカルに平文で保存されます。保存だけでは Codex は切り替わりません。",
     "api_quota_hint": "API Key アカウントでは ChatGPT の利用枠やサブスクリプション情報を取得できません。請求は API プロバイダーで確認してください。ローカルのセッション統計は引き続き利用できます。",
+    "api_copy": "起動コマンドをコピー",
+    "api_copied": "コピーしました。新しいターミナルで実行してください。既定のログインは変わりません。",
+    "api_manual_copy": "上のコマンドをコピーし、新しいターミナルで実行してください。既定のログインは変わりません。",
     "api_saved": "ローカルに保存済み",
     "view_accounts": "アカウントの利用枠を確認",
     "switch_notice": "ログイン設定を変更しました。新しいアカウントを読み込むには関連する Codex クライアントを再起動してください。",
@@ -1124,6 +1127,8 @@
     "part_resetCredits": "リセットクレジット",
     "part_credentials": "認証情報",
     "errors": {
+      "accountProfileConflict": "同名のプロファイルの内容が異なります。Codex ディレクトリを確認してください。",
+      "accountApiProfileRequired": "API Key カードから起動コマンドをコピーしてください。",
       "accountApiKeyInvalid": "名前と空白を含まない API Key を入力してください。",
       "accountBaseUrlInvalid": "認証情報、クエリパラメーター、フラグメントを含まない HTTP(S) Base URL を入力してください。",
       "accountApiKeyQuotaUnsupported": "API Key アカウントでは ChatGPT の利用枠を照会できません。",

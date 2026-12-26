@@ -93,3 +93,4 @@ export const getCodexAccountLogin = (taskId: string) => invoke<LoginTask>("get_c
 export const cancelCodexAccountLogin = (taskId: string) => invoke<void>("cancel_codex_account_login", { taskId });
 export const currentCodexAuthContext = () => invoke<string>("current_codex_auth_context");
 export const addCodexApiKey = (name: string, apiKey: string, baseUrl: string) => invoke<string>("add_codex_api_key", { name, apiKey, baseUrl });
+export const prepareCodexApiProfile = (accountId: string, context: string) => invoke<string>("prepare_codex_api_profile", { accountId, context });

@@ -1004,6 +1004,9 @@
     "api_url_hint": "Leave blank for OpenAI. For compatible providers, enter the full API base URL (for example, https://gateway.example.com/v1). The endpoint must support the Responses API.",
     "api_storage_hint": "Keys are saved locally as plaintext with the same file permissions as saved accounts. Saving does not switch Codex.",
     "api_quota_hint": "API Key accounts do not provide ChatGPT quotas or subscription details. Check billing with your API provider. Local session statistics remain available.",
+    "api_copy": "Copy CLI command",
+    "api_copied": "Copied. Run in a new terminal. Your default sign-in stays unchanged.",
+    "api_manual_copy": "Copy the command above and run it in a new terminal. Your default sign-in stays unchanged.",
     "api_saved": "Saved locally",
     "view_accounts": "View account quotas",
     "switch_notice": "Sign-in configuration updated. Restart related Codex clients to load the new account.",
@@ -1088,6 +1091,8 @@
     "part_resetCredits": "Reset credits",
     "part_credentials": "Credentials",
     "errors": {
+      "accountProfileConflict": "The profile file already exists with different contents. Check it in your Codex directory.",
+      "accountApiProfileRequired": "Use the API Key card to copy its CLI command.",
       "accountApiKeyInvalid": "Enter a name and a non-empty API Key without spaces.",
       "accountBaseUrlInvalid": "Enter an HTTP(S) Base URL without credentials, query parameters, or a fragment.",
       "accountApiKeyQuotaUnsupported": "API Key accounts do not support ChatGPT quota queries.",

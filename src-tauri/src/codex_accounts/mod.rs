@@ -2,6 +2,7 @@ mod api_key;
 pub(crate) mod login;
 pub(crate) mod native;
 mod policy;
+pub(crate) mod profile;
 pub(crate) mod storage;
 #[cfg(windows)]
 mod windows;
@@ -612,6 +613,9 @@ impl AccountService {
             let _guard = lock.lock().unwrap();
             self.valid_account_from_snapshot(id, false, &original, refresh_credentials)?
         };
+        if api_key::is_api_key(&target.credentials) {
+            return Err("accountApiProfileRequired".into());
+        }
         let _operation = native::AUTH_OPERATION.lock().unwrap();
         if selected_codex_environment() != environment {
             return Err("accountAuthConflict".into());
@@ -650,18 +654,13 @@ impl AccountService {
         let content =
             serde_json::to_string_pretty(&target.credentials).map_err(|_| "codexAuthInvalid")?;
         let config_key = api_key::config_key(&original);
-        let (config, next_backup) = api_key::switch_config(
-            &original,
-            &target.credentials,
-            store.config_backups.get(&config_key),
-        )?;
+        let config = api_key::chatgpt_config(&original, store.config_backups.get(&config_key))?;
         let config_changed = config != original.user_config();
         let mut journal = pending(&original, &content);
         if config_changed || store.config_backups.contains_key(&config_key) {
             journal.original_config = Some(storage::fingerprint(original.user_config().as_bytes()));
             journal.target_config = Some(storage::fingerprint(config.as_bytes()));
             journal.config_key = Some(config_key.clone());
-            journal.next_backup = next_backup.clone();
         }
         store.pending = Some(journal);
         self.save(&store)?;
@@ -680,11 +679,7 @@ impl AccountService {
         {
             return Err("accountAuthConflict".into());
         }
-        if let Some(backup) = next_backup {
-            store.config_backups.insert(config_key, backup);
-        } else {
-            store.config_backups.remove(&config_key);
-        }
+        store.config_backups.remove(&config_key);
         store.pending = None;
         store.recovery_conflict = false;
         self.save(&store)?;

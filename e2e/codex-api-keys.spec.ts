@@ -1,4 +1,5 @@
 import { $, browser, expect } from "@wdio/globals";
+import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { AccountList } from "../src/lib/codex-accounts";
@@ -11,7 +12,7 @@ async function accounts(): Promise<AccountList> {
 }
 
 describe("API Key accounts in the native app", () => {
-  it("saves official and compatible keys, switches endpoints, and restores ChatGPT", async () => {
+  it("runs independent official and compatible profiles without changing ChatGPT", async () => {
     await browser.execute(() => { localStorage.clear(); localStorage.setItem("language", "en"); });
     await browser.refresh();
     await $('[data-testid="accounts-nav-tab"]').waitForDisplayed({ timeout: 90_000 });
@@ -49,32 +50,31 @@ describe("API Key accounts in the native app", () => {
       expect(saved.current).toBe(false);
       expect(JSON.stringify(await accounts())).not.toContain(key);
       expect(JSON.parse(readFileSync(authPath, "utf8"))).toEqual(originalAuth);
-      const storePath = join(process.env.CODEX_USAGE_TEST_DATA_DIR!, "codex-accounts/accounts.json");
-      const store = JSON.parse(readFileSync(storePath, "utf8"));
-      store.recovery_conflict = true;
-      writeFileSync(storePath, JSON.stringify(store));
-      expect((await accounts()).recoveryConflict).toBe(true);
+      await browser.execute(() => {
+        Object.defineProperty(navigator, "clipboard", { configurable: true, value: {
+          writeText: async (text: string) => { document.body.dataset.copied = text; },
+        } });
+      });
       const card = $(`[data-account-id="${saved.id}"]`);
       await expect(card.$('[role="meter"]')).not.toExist();
       await expect(card.$('button[aria-label="Refresh"]')).not.toExist();
-      await expect(card.$("button=Switch Codex sign-in")).toHaveStyle({ color: "rgb(255,255,255)" });
-      await card.$("button=Switch Codex sign-in").click();
-      await expect(card).toHaveAttribute("aria-current", "true");
-      expect((await accounts()).recoveryConflict).toBe(false);
-      expect(JSON.parse(readFileSync(authPath, "utf8")).OPENAI_API_KEY).toBe(key);
-      expect(readFileSync(configPath, "utf8")).toContain(url || "https://api.openai.com/v1");
-      await $('dialog[aria-labelledby="account-restart-title"]').$("button=Got it").click();
-      // Exercise configuration edits made after API setup, then reload the auth context.
-      const applied = readFileSync(configPath, "utf8");
-      writeFileSync(configPath, url ? originalConfig : applied
-        .replace('model_provider = "openai"', "model_provider='openai' # reformatted"));
-      await browser.refresh();
-      await $('[data-testid="accounts-nav-tab"]').waitForDisplayed({ timeout: 90_000 });
-      await $('[data-testid="accounts-nav-tab"]').click();
-      await expect($('[data-account-id="alice"]')).not.toHaveAttribute("aria-current", "true");
-      await $('[data-account-id="alice"]').$("button=Switch Codex sign-in").click();
+      await expect(card.$("button=Switch Codex sign-in")).not.toExist();
+      await card.$("button=Copy CLI command").click();
+      await expect(card.$("code")).toBeDisplayed();
+      const command = await card.$("code").getText();
+      expect(command).toMatch(/^codex -p api-[a-f0-9]{12}$/);
+      expect(await browser.execute(() => document.body.dataset.copied)).toBe(command);
+      const profile = readFileSync(join(home, command.slice(9) + ".config.toml"), "utf8");
+      expect(profile).toContain(url || "https://api.openai.com/v1");
+      expect(profile).toContain("--codex-api-key");
+      expect(profile).toContain(saved.id);
+      expect(profile).not.toContain(key);
+      const binary = process.platform === "win32" ? "codex-usage-desktop.exe" : "codex-usage-desktop";
+      expect(execFileSync(join("src-tauri", "target", "debug", binary),
+        ["--codex-api-key", join(process.env.CODEX_USAGE_TEST_DATA_DIR!, "codex-accounts"), saved.id],
+        { encoding: "utf8", timeout: 5000 })).toBe(key);
       await expect($('[data-account-id="alice"]')).toHaveAttribute("aria-current", "true");
-      await $('dialog[aria-labelledby="account-restart-title"]').$("button=Got it").click();
+      await expect($('dialog[aria-labelledby="account-restart-title"]')).not.toExist();
       expect(JSON.parse(readFileSync(authPath, "utf8"))).toEqual(originalAuth);
       expect(readFileSync(configPath, "utf8")).toBe(originalConfig);
     }

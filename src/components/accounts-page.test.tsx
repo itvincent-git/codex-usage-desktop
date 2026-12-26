@@ -89,6 +89,24 @@ describe("saved Codex accounts", () => {
     expect(vi.mocked(api.fetchCodexAccountStatus).mock.calls.map(([id]) => id)).not.toContain("api");
   });
 
+  it("shows the profile command if copying fails and keeps the default login", async () => {
+    const user = userEvent.setup();
+    const writeText = vi.spyOn(navigator.clipboard, "writeText").mockRejectedValueOnce(new Error("Clipboard denied")).mockResolvedValue(undefined);
+    list.accounts.push({ ...account("api", "", 0), authMode: "apikey", status: null });
+    vi.mocked(api.prepareCodexApiProfile).mockResolvedValue("codex -p api-example");
+    render(<AccountsPage />);
+    const button = await screen.findByRole("button", { name: "Copy CLI command" });
+    await user.click(button);
+    expect(api.prepareCodexApiProfile).toHaveBeenCalledWith("api", "context-a");
+    expect(await screen.findByText("codex -p api-example")).toBeVisible();
+    expect(screen.getByText(i18n.t("accounts.api_manual_copy"))).toBeVisible();
+    await user.click(button);
+    expect(await screen.findByText(i18n.t("accounts.api_copied"))).toBeVisible();
+    expect(writeText).toHaveBeenLastCalledWith("codex -p api-example");
+    expect(api.switchCodexAccount).not.toHaveBeenCalled();
+    writeText.mockRestore();
+  });
+
   it("offers API Key entry for the first account and clears secrets on close", async () => {
     list.accounts = []; list.currentIdentity = null;
     render(<AccountsPage />);

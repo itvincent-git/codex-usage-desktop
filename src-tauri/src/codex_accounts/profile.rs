@@ -1,0 +1,135 @@
+use super::{
+    api_key, native, selected_codex_environment, storage, AccountService, CodexRuntime, Store,
+};
+use std::{
+    fs::{self, OpenOptions},
+    io::{IsTerminal, Write},
+    path::{Path, PathBuf},
+};
+
+const FLAG: &str = "--codex-api-key";
+
+// Run before Tauri, plugins and logging. Only Codex's stdout pipe needs the key.
+pub(crate) fn handle_command() {
+    let mut args = std::env::args_os().skip(1);
+    if args.next().as_deref() != Some(FLAG.as_ref()) {
+        return;
+    }
+    let result = (|| {
+        let root = PathBuf::from(args.next()?);
+        let id = args.next()?.into_string().ok()?;
+        if args.next().is_some() || std::io::stdout().is_terminal() {
+            return None;
+        }
+        let key = read_key(&root, &id)?;
+        std::io::stdout().lock().write_all(key.as_bytes()).ok()
+    })();
+    if result.is_none() {
+        eprintln!("Codex Usage Desktop could not load this API profile.");
+        std::process::exit(1);
+    }
+    std::process::exit(0);
+}
+
+pub(super) fn read_key(root: &Path, id: &str) -> Option<String> {
+    // Accounts are atomically replaced. Never create storage from helper arguments.
+    let store: Store = storage::read(&root.join("accounts.json")).ok()?;
+    let account = store.accounts.into_iter().find(|a| a.id == id)?;
+    if api_key::identity(&account.credentials).as_ref() != Some(&account.identity) {
+        return None;
+    }
+    Some(
+        account.credentials["OPENAI_API_KEY"]
+            .as_str()?
+            .trim()
+            .into(),
+    )
+}
+
+fn executable(runtime: &CodexRuntime) -> Result<PathBuf, String> {
+    let path = std::env::current_exe().map_err(|_| "accountStorageUnavailable")?;
+    #[cfg(target_os = "linux")]
+    let path = std::env::var_os("APPIMAGE")
+        .map(PathBuf::from)
+        .unwrap_or(path);
+    match runtime {
+        CodexRuntime::Native => Ok(path),
+        CodexRuntime::Wsl { distribution } => {
+            let output = crate::background_process::command("wsl.exe")
+                .args(["-d", distribution, "--exec", "wslpath", "-u"])
+                .arg(path)
+                .output()
+                .map_err(|_| "accountWslToolsRequired")?;
+            let path = String::from_utf8(output.stdout).map_err(|_| "accountWslToolsRequired")?;
+            if !output.status.success() || !path.starts_with('/') {
+                return Err("accountWslToolsRequired".into());
+            }
+            Ok(path.trim_end().into())
+        }
+    }
+}
+
+impl AccountService {
+    pub(super) fn prepare_profile(&self, id: &str, context: &str) -> Result<String, String> {
+        let environment = selected_codex_environment();
+        let snapshot = native::snapshot(&environment)?;
+        if snapshot.context() != context {
+            return Err("accountAuthConflict".into());
+        }
+        native::check_login(&snapshot, true)?;
+        let command = executable(&environment.runtime)?;
+        let (_lock, store) = self.store()?;
+        let account = store
+            .accounts
+            .iter()
+            .find(|a| a.id == id)
+            .ok_or("accountRemoved")?;
+        let url = api_key::base_url(&account.credentials).ok_or("accountApiKeyInvalid")?;
+        let name = format!("api-{}", &storage::fingerprint(id.as_bytes())[..12]);
+        let document = toml::to_string(&serde_json::json!({
+            "model_provider": name,
+            "model_providers": { (name.clone()): {
+                "name": name, "base_url": url, "wire_api": "responses",
+                "requires_openai_auth": false,
+                "auth": { "command": command.to_str().ok_or("accountStorageUnavailable")?,
+                    "args": [FLAG, self.root.to_str().ok_or("accountStorageUnavailable")?, id] }
+            }}
+        }))
+        .map_err(|_| "accountStorageInvalid")?;
+        let path = environment.home.join(format!("{name}.config.toml"));
+        fs::create_dir_all(&environment.home).map_err(|_| "accountStorageUnavailable")?;
+        match OpenOptions::new().write(true).create_new(true).open(&path) {
+            Ok(mut file) => {
+                if file
+                    .write_all(document.as_bytes())
+                    .and_then(|_| file.sync_all())
+                    .is_err()
+                {
+                    let _ = fs::remove_file(&path);
+                    return Err("accountStorageUnavailable".into());
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                if !fs::symlink_metadata(&path).is_ok_and(|m| m.is_file())
+                    || fs::read(&path).ok().as_deref() != Some(document.as_bytes())
+                {
+                    return Err("accountProfileConflict".into());
+                }
+            }
+            Err(_) => return Err("accountStorageUnavailable".into()),
+        }
+        Ok(format!("codex -p {name}"))
+    }
+}
+
+#[tauri::command]
+pub(crate) async fn prepare_codex_api_profile(
+    service: tauri::State<'_, std::sync::Arc<AccountService>>,
+    account_id: String,
+    context: String,
+) -> Result<String, String> {
+    let service = service.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || service.prepare_profile(&account_id, &context))
+        .await
+        .map_err(|_| "accountTaskFailed")?
+}

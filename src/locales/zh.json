@@ -1010,6 +1010,9 @@
     "api_url_hint": "留空使用 OpenAI 官方接口。兼容服务请填写完整的 API 根地址（如 https://gateway.example.com/v1），接口须支持 Responses API。",
     "api_storage_hint": "密钥以明文保存在本机，使用与已保存账号相同的文件权限。保存不会切换 Codex。",
     "api_quota_hint": "API Key 账号不提供 ChatGPT 套餐额度和订阅信息，请到 API 服务商查看账单。本地会话统计仍然可用。",
+    "api_copy": "复制启动命令",
+    "api_copied": "已复制。在新终端运行即可使用此 API，默认登录保持不变。",
+    "api_manual_copy": "请手动复制上方命令，在新终端运行。默认登录保持不变。",
     "api_saved": "已保存在本机",
     "view_accounts": "查看账号额度",
     "switch_notice": "登录配置已切换。请重启相关 Codex 客户端以加载新账号。",
@@ -1094,6 +1097,8 @@
     "part_resetCredits": "重置额度",
     "part_credentials": "凭据",
     "errors": {
+      "accountProfileConflict": "同名 Profile 文件已存在且内容不同，请检查 Codex 目录。",
+      "accountApiProfileRequired": "请在 API Key 卡片上复制启动命令。",
       "accountApiKeyInvalid": "请输入名称和非空的 API Key，密钥中不能包含空格。",
       "accountBaseUrlInvalid": "请输入 HTTP(S) Base URL，不能包含用户名、密码、查询参数或片段。",
       "accountApiKeyQuotaUnsupported": "API Key 账号不支持查询 ChatGPT 套餐额度。",

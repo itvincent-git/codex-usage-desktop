@@ -1361,6 +1361,7 @@ fn setup_app_menu(app: &mut tauri::App) -> tauri::Result<()> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    codex_accounts::profile::handle_command();
     let builder = tauri::Builder::default()
         .register_asynchronous_uri_scheme_protocol("session-image", |_, request, responder| {
             tauri::async_runtime::spawn_blocking(move || {
@@ -1612,6 +1613,7 @@ pub fn run() {
             codex_accounts::list_codex_accounts,
             codex_accounts::import_current_codex_account,
             codex_accounts::add_codex_api_key,
+            codex_accounts::profile::prepare_codex_api_profile,
             codex_accounts::fetch_codex_account_status,
             codex_accounts::switch_codex_account,
             codex_accounts::remove_codex_account,
