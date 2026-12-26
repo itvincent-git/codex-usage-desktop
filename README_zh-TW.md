@@ -53,13 +53,11 @@ https://github.com/user-attachments/assets/1c7f6194-c525-4bf1-be83-aadbe11e7083
 
 **貼邊浮窗（Screen Edge）** 支援 macOS 和 Windows。在 **設定 → 貼邊浮窗** 開啟後，將滑鼠游標移到螢幕邊緣的指示條旁即可展開面板，移開游標就會自動收合。
 
-![英文動圖示範將游標移至螢幕邊緣，展開貼邊浮窗查看 Codex 剩餘額度、重設時間與今日用量](docs/screen-edge-demo.gif)
-
 在 **macOS 選單列與 Windows 系統匣**，對圖示按右鍵即可開啟面板。在 Mac 上，額度摘要可直接顯示在選單列，並可自訂顯示內容和倒數計時單位。在 Windows 上，將游標停在系統匣圖示上即可查看額度摘要。
 
-![英文動圖示範在 macOS 選單列查看 Codex 剩餘額度和重設倒數，以及按右鍵開啟用量面板](docs/menu-bar-demo.gif)
+![將游標移至貼邊浮窗或右鍵點選 macOS 選單列圖示，查看 Codex 剩餘額度與重設時間](docs/screen-edge-menu-bar.webp)
 
-*動圖錄製於 macOS，使用範例帳號及用量資料。*
+*動畫示範 macOS 介面，使用範例帳號及用量資料。*
 
 ### 了解額度重設情況
 

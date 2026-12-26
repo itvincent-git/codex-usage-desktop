@@ -53,13 +53,11 @@ Das Kontextfenster der Menüleiste oder des Infobereichs und das Fenster am Bild
 
 Die Anzeige am **Bildschirmrand (Screen Edge)** ist für macOS und Windows verfügbar. Aktivieren Sie sie unter **Einstellungen → Bildschirmrand**. Bewegen Sie den Mauszeiger zur Markierung am Bildschirmrand, um das Fenster zu öffnen. Sobald Sie den Zeiger wegbewegen, klappt es wieder zu.
 
-![Englische Demo der Anzeige am Bildschirmrand mit Restkontingent, Reset-Zeiten und heutigem Verbrauch](docs/screen-edge-demo.gif)
-
 In der **macOS-Menüleiste und im Windows-Infobereich** öffnen Sie das Fenster per Rechtsklick auf das Symbol. Auf dem Mac können Sie die Kontingentübersicht direkt in der Menüleiste anzeigen und Inhalt sowie Zeiteinheit des Countdowns anpassen. Unter Windows erscheint die Übersicht, wenn Sie den Mauszeiger über das Symbol halten.
 
-![Englische Demo des Codex-Restkontingents und des Reset-Countdowns in der macOS-Menüleiste sowie des Fensters, das sich per Rechtsklick öffnet](docs/menu-bar-demo.gif)
+![Codex-Restkontingent und Reset-Zeiten am Bildschirmrand oder per Rechtsklick in der macOS-Menüleiste prüfen](docs/screen-edge-menu-bar.webp)
 
-*Die Demos wurden unter macOS mit Beispielkonten und Beispieldaten aufgenommen.*
+*Die Animation zeigt die macOS-Oberfläche mit einem Beispielkonto und Beispieldaten.*
 
 ### Zurücksetzungen des Kontingents nachvollziehen
 

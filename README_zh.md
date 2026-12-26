@@ -53,13 +53,11 @@ https://github.com/user-attachments/assets/1c7f6194-c525-4bf1-be83-aadbe11e7083
 
 **贴边浮窗（Screen Edge）** 在 macOS 和 Windows 上都可用。在 **设置 → 贴边浮窗** 中开启后，将鼠标移到屏幕边缘的指示条附近即可展开，移开后自动收起。
 
-![英文动图演示将鼠标移到屏幕边缘，展开贴边浮窗查看 Codex 剩余额度、重置时间和今日用量](docs/screen-edge-demo.gif)
-
 **macOS 菜单栏与 Windows 系统托盘** 都可以右键点击图标打开面板。在 Mac 上，额度摘要可直接显示在菜单栏，并可自定义显示内容和倒计时单位。在 Windows 上，鼠标悬停于托盘图标即可看到额度摘要。
 
-![英文动图演示 macOS 菜单栏显示 Codex 剩余额度和重置倒计时，以及右键打开用量面板](docs/menu-bar-demo.gif)
+![悬停在贴边浮窗上或右键点击 macOS 菜单栏图标，查看 Codex 剩余额度和重置时间](docs/screen-edge-menu-bar.webp)
 
-*动图录制于 macOS，使用示例账号和用量数据。*
+*动画演示的是 macOS 界面，使用示例账号和用量数据。*
 
 ### 了解额度重置情况
 

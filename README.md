@@ -54,13 +54,11 @@ The menu bar or system tray panel and Screen Edge share display settings. Both s
 
 On macOS and Windows, enable **Screen Edge** in **Settings → Screen Edge**. Hover near the indicator at the edge of your screen to see the quota panel. It folds back when you move away.
 
-![Screen Edge opens on hover to show remaining Codex quota, reset times, and today's usage](docs/screen-edge-demo.gif)
-
 Right-click the **macOS menu bar icon or Windows system tray icon** to open the panel. On macOS, you can display the quota summary directly in the menu bar and customize what it shows and which units the countdown uses. On Windows, hover over the system tray icon to see the quota summary.
 
-![English demo showing Codex quota in the macOS menu bar and opening the usage panel with a right-click](docs/menu-bar-demo.gif)
+![Hover over Screen Edge or right-click the macOS menu bar icon to check Codex quota and reset times](docs/screen-edge-menu-bar.webp)
 
-*Recorded on macOS with illustrative account and usage data.*
+*This animation shows the macOS interface with sample account and usage data.*
 
 ### Understand quota resets
 
