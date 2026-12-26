@@ -44,6 +44,7 @@ struct Account {
     id: String,
     identity: Identity,
     email: Option<String>,
+    profile_name: Option<String>,
     credential_version: u64,
     credentials: Value,
     status: Option<AccountStatus>,
@@ -69,6 +70,7 @@ pub(crate) struct AccountSummary {
     id: String,
     identity: Identity,
     email: Option<String>,
+    profile_name: Option<String>,
     credential_version: u64,
     current: bool,
     last_refresh: Option<String>,
@@ -240,6 +242,7 @@ impl AccountService {
                     id: a.id,
                     identity: a.identity,
                     email: a.email,
+                    profile_name: a.profile_name,
                     credential_version: a.credential_version,
                     status: a.status,
                 })
@@ -263,10 +266,18 @@ impl AccountService {
         let content = api_key::snapshot_content(&snapshot)?.ok_or("chatgptLoginRequired")?;
         self.upsert(&content, None)
     }
-    pub fn add_api_key(&self, name: &str, key: &str, base_url: &str) -> Result<String, String> {
-        self.upsert(
+    pub fn add_api_key(
+        &self,
+        name: &str,
+        key: &str,
+        base_url: &str,
+        profile_name: &str,
+    ) -> Result<String, String> {
+        self.upsert_account(
             &api_key::credentials(name, key, base_url)?.to_string(),
             None,
+            None,
+            Some(profile_name),
         )
     }
     fn upsert(&self, content: &str, expected: Option<(&str, u64)>) -> Result<String, String> {
@@ -278,6 +289,16 @@ impl AccountService {
         content: &str,
         expected: Option<(&str, u64)>,
         removal_revision: Option<u64>,
+    ) -> Result<String, String> {
+        self.upsert_account(content, expected, removal_revision, None)
+    }
+
+    fn upsert_account(
+        &self,
+        content: &str,
+        expected: Option<(&str, u64)>,
+        removal_revision: Option<u64>,
+        profile_name: Option<&str>,
     ) -> Result<String, String> {
         let identity = credential_identity(content)?;
         let credentials: Value = serde_json::from_str(content).map_err(|_| "codexAuthInvalid")?;
@@ -303,7 +324,12 @@ impl AccountService {
             // Apply the same generation checks used when adopting native rotations.
             if expected.is_none() && removal_revision.is_none() {
                 if account.credentials == credentials {
-                    return Ok(account.id.clone());
+                    let id = account.id.clone();
+                    if let Some(name) = profile_name {
+                        self.assign_profile(&mut store, &id, name)?;
+                        self.save(&store)?;
+                    }
+                    return Ok(id);
                 }
                 if !can_adopt(&credentials, &account.credentials) {
                     if refresh_time(&credentials).is_some()
@@ -336,12 +362,16 @@ impl AccountService {
                 id: id.clone(),
                 identity,
                 email: credential_email(content),
+                profile_name: None,
                 credentials,
                 credential_version: 1,
                 status: None,
             });
             id
         };
+        if let Some(name) = profile_name {
+            self.assign_profile(&mut store, &id, name)?;
+        }
         self.save(&store)?;
         Ok(id)
     }
@@ -645,6 +675,7 @@ impl AccountService {
                     id: uuid::Uuid::new_v4().to_string(),
                     identity,
                     email: credential_email(content),
+                    profile_name: None,
                     credential_version: 1,
                     credentials,
                     status: None,
@@ -1076,10 +1107,16 @@ pub(crate) async fn add_codex_api_key(
     name: String,
     api_key: String,
     base_url: String,
+    profile_name: Option<String>,
 ) -> Result<String, String> {
     let service = service.inner().clone();
     let id = tauri::async_runtime::spawn_blocking(move || {
-        service.add_api_key(&name, &api_key, &base_url)
+        service.add_api_key(
+            &name,
+            &api_key,
+            &base_url,
+            profile_name.as_deref().unwrap_or_default(),
+        )
     })
     .await
     .map_err(|_| "accountTaskFailed")??;

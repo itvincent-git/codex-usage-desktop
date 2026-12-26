@@ -1,5 +1,6 @@
 use super::{
-    api_key, native, selected_codex_environment, storage, AccountService, CodexRuntime, Store,
+    api_key, native, selected_codex_environment, storage, Account, AccountService, CodexRuntime,
+    Store,
 };
 use std::{
     fs::{self, OpenOptions},
@@ -69,7 +70,98 @@ fn executable(runtime: &CodexRuntime) -> Result<PathBuf, String> {
     }
 }
 
+fn provider_id(id: &str) -> String {
+    format!("api-{}", &storage::fingerprint(id.as_bytes())[..12])
+}
+
+fn profile_name(account: &Account) -> String {
+    account
+        .profile_name
+        .clone()
+        .unwrap_or_else(|| provider_id(&account.id))
+}
+
+fn validate_name(name: &str) -> Result<(), String> {
+    if name.is_empty()
+        || name.starts_with('-')
+        || name.len() > 243
+        || !name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+    {
+        return Err("accountProfileInvalid".into());
+    }
+    Ok(())
+}
+
+fn check_file(path: &Path, document: &str) -> Result<(), String> {
+    if !fs::symlink_metadata(path).is_ok_and(|m| m.is_file())
+        || fs::read(path).ok().as_deref() != Some(document.as_bytes())
+    {
+        return Err("accountProfileConflict".into());
+    }
+    Ok(())
+}
+
 impl AccountService {
+    fn document(&self, account: &Account, command: &Path) -> Result<String, String> {
+        let url = api_key::base_url(&account.credentials).ok_or("accountApiKeyInvalid")?;
+        let id = &account.id;
+        let name = provider_id(id);
+        toml::to_string(&serde_json::json!({
+            "model_provider": name,
+            "model_providers": { (name.clone()): {
+                "name": name, "base_url": url, "wire_api": "responses",
+                "requires_openai_auth": false,
+                "auth": { "command": command.to_str().ok_or("accountStorageUnavailable")?,
+                    "args": [FLAG, self.root.to_str().ok_or("accountStorageUnavailable")?, id] }
+            }}
+        }))
+        .map_err(|_| "accountStorageInvalid".into())
+    }
+
+    pub(super) fn assign_profile(
+        &self,
+        store: &mut Store,
+        id: &str,
+        input: &str,
+    ) -> Result<(), String> {
+        let name = input.trim();
+        let custom = (!name.is_empty()).then(|| name.to_owned());
+        let effective = custom.clone().unwrap_or_else(|| provider_id(id));
+        validate_name(&effective)?;
+        if store.accounts.iter().any(|a| {
+            a.id != id
+                && api_key::is_api_key(&a.credentials)
+                && profile_name(a).eq_ignore_ascii_case(&effective)
+        }) {
+            return Err("accountProfileTaken".into());
+        }
+        let account = store
+            .accounts
+            .iter_mut()
+            .find(|a| a.id == id && api_key::is_api_key(&a.credentials))
+            .ok_or("accountRemoved")?;
+        let environment = selected_codex_environment();
+        let path = environment.home.join(format!("{effective}.config.toml"));
+        match fs::symlink_metadata(&path) {
+            Ok(_) => check_file(
+                &path,
+                &self.document(account, &executable(&environment.runtime)?)?,
+            )?,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
+            Err(_) => return Err("accountStorageUnavailable".into()),
+        }
+        account.profile_name = custom;
+        Ok(())
+    }
+
+    pub(super) fn rename_profile(&self, id: &str, name: &str) -> Result<(), String> {
+        let (_lock, mut store) = self.store()?;
+        self.assign_profile(&mut store, id, name)?;
+        self.save(&store)
+    }
+
     pub(super) fn prepare_profile(&self, id: &str, context: &str) -> Result<String, String> {
         let environment = selected_codex_environment();
         let snapshot = native::snapshot(&environment)?;
@@ -84,18 +176,9 @@ impl AccountService {
             .iter()
             .find(|a| a.id == id)
             .ok_or("accountRemoved")?;
-        let url = api_key::base_url(&account.credentials).ok_or("accountApiKeyInvalid")?;
-        let name = format!("api-{}", &storage::fingerprint(id.as_bytes())[..12]);
-        let document = toml::to_string(&serde_json::json!({
-            "model_provider": name,
-            "model_providers": { (name.clone()): {
-                "name": name, "base_url": url, "wire_api": "responses",
-                "requires_openai_auth": false,
-                "auth": { "command": command.to_str().ok_or("accountStorageUnavailable")?,
-                    "args": [FLAG, self.root.to_str().ok_or("accountStorageUnavailable")?, id] }
-            }}
-        }))
-        .map_err(|_| "accountStorageInvalid")?;
+        let name = profile_name(account);
+        validate_name(&name)?;
+        let document = self.document(account, &command)?;
         let path = environment.home.join(format!("{name}.config.toml"));
         fs::create_dir_all(&environment.home).map_err(|_| "accountStorageUnavailable")?;
         match OpenOptions::new().write(true).create_new(true).open(&path) {
@@ -110,11 +193,7 @@ impl AccountService {
                 }
             }
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-                if !fs::symlink_metadata(&path).is_ok_and(|m| m.is_file())
-                    || fs::read(&path).ok().as_deref() != Some(document.as_bytes())
-                {
-                    return Err("accountProfileConflict".into());
-                }
+                check_file(&path, &document)?;
             }
             Err(_) => return Err("accountStorageUnavailable".into()),
         }
@@ -132,4 +211,21 @@ pub(crate) async fn prepare_codex_api_profile(
     tauri::async_runtime::spawn_blocking(move || service.prepare_profile(&account_id, &context))
         .await
         .map_err(|_| "accountTaskFailed")?
+}
+
+#[tauri::command]
+pub(crate) async fn rename_codex_api_profile(
+    app: tauri::AppHandle,
+    service: tauri::State<'_, std::sync::Arc<AccountService>>,
+    account_id: String,
+    profile_name: String,
+) -> Result<(), String> {
+    let service = service.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        service.rename_profile(&account_id, &profile_name)
+    })
+    .await
+    .map_err(|_| "accountTaskFailed")??;
+    super::changed(&app);
+    Ok(())
 }

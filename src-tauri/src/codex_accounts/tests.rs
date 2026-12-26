@@ -316,7 +316,10 @@ fn restricted_accounts_cannot_query_import_or_switch_and_leave_files_intact() {
         );
     }
     fs::write(&path, "forced_login_method='chatgpt'").unwrap();
-    let key = f.service.add_api_key("test", "private-key", "").unwrap();
+    let key = f
+        .service
+        .add_api_key("test", "private-key", "", "")
+        .unwrap();
     let context = native::snapshot(&f.environment).unwrap().context();
     assert_eq!(
         f.service.switch(&key, &context).err().as_deref(),
@@ -999,11 +1002,14 @@ fn api_keys_validate_normalize_and_never_expose_secrets_in_summaries() {
             "accountBaseUrlInvalid",
         ),
     ] {
-        assert_eq!(f.service.add_api_key(name, key, url).unwrap_err(), error);
+        assert_eq!(
+            f.service.add_api_key(name, key, url, "").unwrap_err(),
+            error
+        );
     }
     let id = f
         .service
-        .add_api_key("Official", " private-api-key ", "")
+        .add_api_key("Official", " private-api-key ", "", "")
         .unwrap();
     let other = f
         .service
@@ -1011,6 +1017,7 @@ fn api_keys_validate_normalize_and_never_expose_secrets_in_summaries() {
             "Gateway",
             "private-api-key",
             "https://gateway.example.test/v1/",
+            "",
         )
         .unwrap();
     assert_ne!(id, other);
@@ -1019,7 +1026,8 @@ fn api_keys_validate_normalize_and_never_expose_secrets_in_summaries() {
             .add_api_key(
                 "Renamed",
                 "private-api-key",
-                "https://gateway.example.test/v1"
+                "https://gateway.example.test/v1",
+                ""
             )
             .unwrap(),
         other
@@ -1038,6 +1046,60 @@ fn api_keys_validate_normalize_and_never_expose_secrets_in_summaries() {
 }
 
 #[test]
+fn profile_names_are_unique_and_renames_preserve_existing_files() {
+    let _guard = ENVIRONMENT_TEST.lock().unwrap();
+    let previous = selected_codex_environment();
+    let f = Fixture::new();
+    crate::codex_environment::select_codex_home(Some(f.environment.home.clone()));
+    f.live(&credentials("a", "shared", 1));
+    let service = &f.service;
+    let context = native::snapshot(&f.environment).unwrap().context();
+    let id = service
+        .add_api_key("A", "secret-one", "", " work ")
+        .unwrap();
+    assert_eq!(
+        service
+            .add_api_key("B", "secret-two", "", "WORK")
+            .unwrap_err(),
+        "accountProfileTaken"
+    );
+    assert_eq!(service.list().unwrap().accounts.len(), 1);
+    for name in ["../bad", "-flag", "a b", "work;exit", "a.b"] {
+        assert_eq!(
+            service.rename_profile(&id, name).unwrap_err(),
+            "accountProfileInvalid"
+        );
+    }
+    let path = f.environment.home.join("mine.config.toml");
+    fs::write(&path, "custom").unwrap();
+    assert_eq!(
+        service.rename_profile(&id, "mine").unwrap_err(),
+        "accountProfileConflict"
+    );
+    assert_eq!(fs::read_to_string(path).unwrap(), "custom");
+    assert_eq!(
+        service.prepare_profile(&id, &context).unwrap(),
+        "codex -p work"
+    );
+    service.rename_profile(&id, "API_2-test").unwrap();
+    assert_eq!(
+        service.prepare_profile(&id, &context).unwrap(),
+        "codex -p API_2-test"
+    );
+    let read =
+        |name: &str| fs::read(f.environment.home.join(format!("{name}.config.toml"))).unwrap();
+    assert_eq!(read("work"), read("API_2-test"));
+    service.rename_profile(&id, "work").unwrap();
+    service.rename_profile(&id, "").unwrap();
+    assert!(service
+        .prepare_profile(&id, &context)
+        .unwrap()
+        .starts_with("codex -p api-"));
+    assert_eq!(service.account(&id).unwrap().credential_version, 1);
+    crate::codex_environment::select_codex_home(Some(previous.home));
+}
+
+#[test]
 fn profiles_keep_chatgpt_and_global_config_intact() {
     let _environment_guard = ENVIRONMENT_TEST.lock().unwrap();
     let previous = selected_codex_environment();
@@ -1051,11 +1113,16 @@ fn profiles_keep_chatgpt_and_global_config_intact() {
     let chatgpt = f.service.import_current().unwrap();
     let official = f
         .service
-        .add_api_key("Official", "private-official-key", "")
+        .add_api_key("Official", "private-official-key", "", "")
         .unwrap();
     let gateway = f
         .service
-        .add_api_key("Gateway", "private-gateway-key", "http://localhost:1234/v1")
+        .add_api_key(
+            "Gateway",
+            "private-gateway-key",
+            "http://localhost:1234/v1",
+            "",
+        )
         .unwrap();
     let context = native::snapshot(&f.environment).unwrap().context();
     let mut names = std::collections::HashSet::new();
@@ -1106,7 +1173,7 @@ fn profiles_keep_chatgpt_and_global_config_intact() {
         chatgpt
     );
     fs::write(&config_path, "forced_login_method='chatgpt'").unwrap();
-    let id = f.service.add_api_key("API", "private-key", "").unwrap();
+    let id = f.service.add_api_key("API", "private-key", "", "").unwrap();
     let context = native::snapshot(&f.environment).unwrap().context();
     assert_eq!(
         f.service.prepare_profile(&id, &context).unwrap_err(),
@@ -1201,7 +1268,12 @@ fn chatgpt_switch_accepts_already_removed_api_fields() {
     let chatgpt = f.service.upsert(&auth.to_string(), None).unwrap();
     let key = f
         .service
-        .add_api_key("Gateway", "private-key", "https://gateway.example.test/v1")
+        .add_api_key(
+            "Gateway",
+            "private-key",
+            "https://gateway.example.test/v1",
+            "",
+        )
         .unwrap();
     let path = f.environment.home.join("config.toml");
     for config in [
@@ -1255,7 +1327,8 @@ fn chatgpt_switch_clears_api_configuration_without_backup() {
         assert_eq!(fs::read_to_string(&path).unwrap(), "# keep\nmodel='keep'\n");
         let restored: Value = serde_json::from_str(
             &fs::read_to_string(f.environment.home.join("auth.json")).unwrap(),
-        ).unwrap();
+        )
+        .unwrap();
         assert_eq!(restored, chatgpt_auth);
     }
     crate::codex_environment::select_codex_home(Some(previous.home));

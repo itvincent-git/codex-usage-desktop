@@ -8,9 +8,11 @@ On first use, an existing local Codex sign-in is offered as **Add current Codex 
 
 ## Run an API profile alongside ChatGPT
 
-Choose **Copy CLI command** on the API Key card. Run the copied command (for example, `codex -p api-0123456789ab`) in a new terminal using the same Codex directory as the app. The card shows the command for manual copying if clipboard access fails. Plain `codex` keeps using the default sign-in. Existing ChatGPT terminals can use `/new` without picking up the API endpoint. You can append your usual CLI flags.
+Enter an optional **Profile name** such as `work` when adding a key, or choose **More → Edit profile name** on its card. Use ASCII letters, digits, underscores and hyphens (up to 243 characters, no leading hyphen). Leave it blank for an automatic name. Names must be unique across API accounts, ignoring case. Renaming keeps existing profile files usable for open terminals. Copy the command again to create the new file.
 
-This requires a Codex CLI with named `<name>.config.toml` profiles and provider `auth.command` support (tested with 0.180.0). The first copy creates a dedicated provider in `$CODEX_HOME/api-<id>.config.toml`. It leaves `auth.json` and `config.toml` untouched. Profiles share the base configuration and session directory. Use a model supported by the endpoint. Check any project or command-line overrides before sending requests.
+Choose **Copy CLI command** on the API Key card. Run the copied command (for example, `codex -p work`) in a new terminal using the same Codex directory as the app. The card shows the command for manual copying if clipboard access fails. Plain `codex` keeps using the default sign-in. Existing ChatGPT terminals can use `/new` without picking up the API endpoint. You can append your usual CLI flags.
+
+This requires a Codex CLI with named `<name>.config.toml` profiles and provider `auth.command` support (tested with 0.180.0). The first copy creates a dedicated provider in `$CODEX_HOME/<name>.config.toml`. It leaves `auth.json` and `config.toml` untouched. Profiles share the base configuration and session directory. Use a model supported by the endpoint. Check any project or command-line overrides before sending requests.
 
 The profile contains the endpoint, app path, local account directory and account ID. Codex calls the installed executable to read the key via a pipe. The app can be closed. WSL requires Windows executable interop. Removing an account stops future key lookups. The profile file remains and can be deleted manually. Running clients may retain cached keys. If the app moves or a profile is edited, check and move aside the old profile before copying the command again. The app never overwrites a different profile.
 

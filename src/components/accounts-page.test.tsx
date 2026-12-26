@@ -76,9 +76,10 @@ describe("saved Codex accounts", () => {
     await userEvent.type(dialog.getByLabelText("API Key"), "private-key");
     expect(dialog.getByLabelText("API Key")).toHaveAttribute("type", "password");
     await userEvent.type(dialog.getByLabelText("Base URL"), "https://gateway.example.test/v1");
+    await userEvent.type(dialog.getByLabelText("Profile name"), "work");
     await userEvent.click(dialog.getByRole("button", { name: "Save API Key" }));
     const saved = within((await screen.findByRole("heading", { name: "Gateway" })).closest("article")!);
-    expect(api.addCodexApiKey).toHaveBeenCalledExactlyOnceWith("Gateway", "private-key", "https://gateway.example.test/v1");
+    expect(api.addCodexApiKey).toHaveBeenCalledExactlyOnceWith("Gateway", "private-key", "https://gateway.example.test/v1", "work");
     expect(api.switchCodexAccount).not.toHaveBeenCalled();
     expect(api.fetchCodexAccountStatus).not.toHaveBeenCalled();
     expect(saved.queryByRole("meter")).not.toBeInTheDocument();

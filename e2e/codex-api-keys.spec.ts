@@ -40,7 +40,10 @@ describe("API Key accounts in the native app", () => {
       await fields[0].setValue(name);
       await fields[1].setValue(key);
       await expect(fields[1]).toHaveAttribute("type", "password");
-      if (url) await fields[2].setValue(url);
+      if (url) {
+        await fields[2].setValue(url);
+        await fields[3].setValue("work");
+      }
       await expect(dialog.$("button=Save API Key")).toBeEnabled();
       if (url) await browser.saveScreenshot("/tmp/codex-api-key-form.png");
       await dialog.$("button=Save API Key").click();
@@ -62,7 +65,8 @@ describe("API Key accounts in the native app", () => {
       await card.$("button=Copy CLI command").click();
       await expect(card.$("code")).toBeDisplayed();
       const command = await card.$("code").getText();
-      expect(command).toMatch(/^codex -p api-[a-f0-9]{12}$/);
+      if (url) expect(command).toBe("codex -p work");
+      else expect(command).toMatch(/^codex -p api-[a-f0-9]{12}$/);
       expect(await browser.execute(() => document.body.dataset.copied)).toBe(command);
       const profile = readFileSync(join(home, command.slice(9) + ".config.toml"), "utf8");
       expect(profile).toContain(url || "https://api.openai.com/v1");
@@ -73,6 +77,23 @@ describe("API Key accounts in the native app", () => {
       expect(execFileSync(join("src-tauri", "target", "debug", binary),
         ["--codex-api-key", join(process.env.CODEX_USAGE_TEST_DATA_DIR!, "codex-accounts"), saved.id],
         { encoding: "utf8", timeout: 5000 })).toBe(key);
+      if (url) {
+        // The embedded driver does not send the pointerdown event Radix needs.
+        const more = card.$('button[aria-label="More"]');
+        await more.execute((element) => element.focus());
+        await browser.keys("Enter");
+        await expect(more).toHaveAttribute("aria-expanded", "true");
+        await $('//*[@role="menuitem" and normalize-space(.)="Edit profile name"]').click();
+        await expect(dialog.$("input")).toHaveValue("work");
+        await dialog.$("input").setValue("relay");
+        await dialog.$("button=Save profile name").click();
+        await expect(dialog).not.toExist();
+        await expect(card.$("code")).not.toExist();
+        await card.$("button=Copy CLI command").click();
+        await expect(card.$("code")).toHaveText("codex -p relay");
+        expect(readFileSync(join(home, "relay.config.toml"), "utf8")).toBe(profile);
+        expect(readFileSync(join(home, "work.config.toml"), "utf8")).toBe(profile);
+      }
       await expect($('[data-account-id="alice"]')).toHaveAttribute("aria-current", "true");
       await expect($('dialog[aria-labelledby="account-restart-title"]')).not.toExist();
       expect(JSON.parse(readFileSync(authPath, "utf8"))).toEqual(originalAuth);
