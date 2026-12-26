@@ -68,10 +68,10 @@ describe("sidebar navigation", () => {
     expect(await browser.execute(() => document.activeElement?.getAttribute("aria-label"))).toBe("Settings");
     await $('[data-testid="sessions-nav-tab"]').click();
     await detail.waitForExist({ reverse: true });
-    const sessionTab = () => $('[data-session-tabs] [role="tab"]');
+    const sessionTab = () => $('[data-session-tabs] [role="tab"][title="Sidebar navigation task"]');
     await expect(sessionTab()).toHaveText("Sidebar navigation task");
     await expect(sessionTab()).toHaveAttribute("aria-selected", "false");
-    await project.waitForExist({ reverse: true });
+    await project.waitForDisplayed({ reverse: true });
     await expect($('[data-testid="sessions-nav-tab"]')).toHaveAttribute("aria-selected", "true");
 
     await $('button[aria-label="Settings"]').click();
@@ -87,13 +87,14 @@ describe("sidebar navigation", () => {
     await $('button[aria-label="Expand sidebar"]').click();
     expect(await sidebar.getSize("width")).toBe(expandedWidth);
 
-    // Switching pages also closes a project dialog without first opening a session.
+    // Switching pages leaves the project tab available.
     await $('[data-testid="projects-nav-tab"]').click();
     await projectRow.click();
     const reopenedProject = $('[aria-labelledby="modal-project-title"]');
     await reopenedProject.waitForDisplayed();
     await $('[data-testid="dashboard-nav-tab"]').click();
-    await reopenedProject.waitForExist({ reverse: true });
+    await reopenedProject.waitForDisplayed({ reverse: true });
+    await expect($('[data-session-tabs] [role="tab"][title="/sidebar-navigation"]')).toHaveAttribute("aria-selected", "false");
     await expect($('[data-testid="dashboard-nav-tab"]')).toHaveAttribute("aria-selected", "true");
     await browser.saveScreenshot("/tmp/codex-usage-sidebar-dashboard.png");
   }).timeout(180_000);

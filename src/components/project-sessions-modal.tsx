@@ -1,6 +1,6 @@
 import { useRefreshShortcut } from "@/hooks/use-refresh-shortcut";
 import { shortcutAria, shortcutLabel } from "@/lib/keyboard-shortcuts";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useId, useRef, useState } from "react";
 import dayjs from "dayjs";
 import { ArrowRight, Coins, Database, Folder, RefreshCcw, Search, Terminal, X } from "lucide-react";
 import { Area, Bar, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
@@ -74,6 +74,7 @@ export function ProjectSessionsModal({ project, range, onClose, onGoToSessions, 
   const [analyticsError, setAnalyticsError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
 
+  const gradientId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -205,13 +206,13 @@ export function ProjectSessionsModal({ project, range, onClose, onGoToSessions, 
   const tokenAxisWidth = getYAxisWidth(maxDailyTokens, formatCompactNumber, 64);
   const costAxisWidth = getYAxisWidth(maxDailyCost, formatCurrencyShort, 72);
 
-  return <div ref={dialogRef} className={`absolute inset-0 z-50 flex flex-col overflow-hidden overscroll-contain bg-background text-foreground ${isActive ? "" : "invisible"}`} role="dialog" aria-labelledby="modal-project-title" aria-hidden={!isActive} inert={!isActive}>
+  return <div ref={dialogRef} className={`absolute inset-0 z-50 flex flex-col overflow-hidden overscroll-contain bg-background text-foreground ${isActive ? "" : "invisible"}`} role="dialog" aria-labelledby={isActive ? "modal-project-title" : undefined} aria-hidden={!isActive} inert={!isActive}>
     <header className="shrink-0 border-b border-border/70 bg-surface px-4 py-1.5 shadow-sm" data-testid="project-modal-header">
       <div className="flex min-h-8 items-center gap-2">
         <Folder className="h-4 w-4 shrink-0 text-primary" />
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 items-center gap-1.5">
-            <h2 id="modal-project-title" className="truncate text-base font-bold tracking-tight">{projectLabel(analytics ?? project)}</h2>
+            <h2 id={isActive ? "modal-project-title" : undefined} className="truncate text-base font-bold tracking-tight">{projectLabel(analytics ?? project)}</h2>
             {(analytics?.codexProjectName ?? project.codexProjectName) ? <span className="shrink-0 rounded-full border border-indigo-500/20 bg-indigo-500/10 px-1.5 py-0.5 text-[9px] font-semibold text-indigo-500">{t("projects.codex_project")}</span> : null}
           </div>
           <p className="truncate font-mono text-[10px] text-muted-foreground" title={project.project}>{project.project}</p>
@@ -253,13 +254,13 @@ export function ProjectSessionsModal({ project, range, onClose, onGoToSessions, 
             </CardHeader>
             <CardContent className="p-3.5">
               {trendData.every((day) => day.totalTokens === 0 && day.costUSD === 0) ? <p className="py-16 text-center text-sm text-muted-foreground">{t("project_modal.no_trend_data")}</p> : <div className="h-64 min-w-0"><ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}><ComposedChart data={trendData} barGap={4} barCategoryGap="32%" margin={{ top: 18, right: 10, left: 4, bottom: 6 }}>
-                <defs><linearGradient id="projectCostGradient" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="rgb(var(--primary))" stopOpacity={0.1} /><stop offset="80%" stopColor="rgb(var(--primary))" stopOpacity={0} /></linearGradient></defs>
+                <defs><linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="rgb(var(--primary))" stopOpacity={0.1} /><stop offset="80%" stopColor="rgb(var(--primary))" stopOpacity={0} /></linearGradient></defs>
                 <CartesianGrid stroke="rgb(var(--border) / 0.45)" strokeDasharray="3 8" vertical={false} />
                 <XAxis dataKey="shortDate" dy={10} interval="preserveStartEnd" minTickGap={12} tickLine={false} axisLine={false} tick={{ fill: "rgb(var(--muted-foreground) / 0.72)", fontSize: 11 }} />
                 <YAxis yAxisId="tokens" width={tokenAxisWidth} tickLine={false} axisLine={false} tick={{ fill: "rgb(var(--muted-foreground) / 0.7)", fontSize: 11 }} tickFormatter={(value) => formatCompactNumber(Number(value))} />
                 <YAxis yAxisId="cost" orientation="right" width={costAxisWidth} tickLine={false} axisLine={false} tick={{ fill: "rgb(var(--primary) / 0.78)", fontSize: 11 }} tickFormatter={(value) => formatCurrencyShort(Number(value))} />
                 <Tooltip content={<TrendTooltip t={t} />} cursor={{ stroke: "rgb(var(--primary) / 0.22)", strokeDasharray: "4 4", strokeWidth: 1 }} />
-                <Area yAxisId="cost" type="monotone" dataKey="costUSD" fill="url(#projectCostGradient)" stroke="none" activeDot={false} isAnimationActive={false} />
+                <Area yAxisId="cost" type="monotone" dataKey="costUSD" fill={`url(#${gradientId})`} stroke="none" activeDot={false} isAnimationActive={false} />
                 <Bar yAxisId="tokens" dataKey="nonCachedInputTokens" stackId="tokens" fill="rgb(37 99 235 / 0.72)" maxBarSize={24} isAnimationActive={false} />
                 <Bar yAxisId="tokens" dataKey="cachedInputTokens" stackId="tokens" fill="rgb(var(--success) / 0.78)" maxBarSize={24} isAnimationActive={false} />
                 <Bar yAxisId="tokens" dataKey="outputTokens" stackId="tokens" fill="rgb(124 58 237 / 0.72)" maxBarSize={24} radius={[5, 5, 0, 0]} isAnimationActive={false} />
@@ -268,10 +269,10 @@ export function ProjectSessionsModal({ project, range, onClose, onGoToSessions, 
             </CardContent>
           </Card>
           ) : <div className="rounded-xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">{t("project_modal.no_analytics")}</div>}
-      <section aria-labelledby="project-sessions-title" className="space-y-3">
+      <section aria-labelledby={isActive ? "project-sessions-title" : undefined} className="space-y-3">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <h3 id="project-sessions-title" className="text-sm font-bold">{t("project_modal.sessions_list")}</h3>
+            <h3 id={isActive ? "project-sessions-title" : undefined} className="text-sm font-bold">{t("project_modal.sessions_list")}</h3>
             <p className="text-xs text-muted-foreground">{t("project_modal.subtitle_desc")}</p>
             {searchQuery ? <p className="text-xs text-muted-foreground">{t("project_modal.showing_filtered", { filtered: sessionDays?.matchingSessions ?? 0 })}</p> : null}
           </div>
@@ -284,7 +285,7 @@ export function ProjectSessionsModal({ project, range, onClose, onGoToSessions, 
           : sessionsError ? <div className="rounded-xl border border-error/20 bg-error/5 p-4 text-sm text-error-foreground">{sessionsError}</div>
             : !sessionDays?.days.length ? <div className="rounded-xl border border-dashed border-border p-8 text-center"><Terminal className="mx-auto h-6 w-6 text-muted-foreground" /><p className="mt-2 text-sm font-medium">{searchQuery ? t("project_modal.no_matching_sessions") : t("project_modal.no_sessions")}</p></div>
               : <div key={JSON.stringify([project.project, range, query])} className="space-y-3">
-                {sessionDays.days.map((day, index) => <ProjectSessionDayView key={day.date} day={day} project={project.project} range={sessionRange} query={query} initiallyExpanded={index === 0} showSessionCredits={showSessionCredits} creditsActive={isActive} revision={dayRevision} onSessionClick={onSessionClick} />)}
+                {sessionDays.days.map((day, index) => <ProjectSessionDayView key={day.date} day={day} isActive={isActive} project={project.project} range={sessionRange} query={query} initiallyExpanded={index === 0} showSessionCredits={showSessionCredits} creditsActive={isActive} revision={dayRevision} onSessionClick={onSessionClick} />)}
               </div>}
         {moreError ? <p role="alert" className="text-sm text-error-foreground">{moreError}</p> : null}
         {sessionDays ? <div className="flex justify-center py-3"><Button variant="secondary" onClick={() => void loadMoreDays()} disabled={loadingMore || analyticsLoading || refreshing}>{loadingMore ? t("common.loading") : t("project_modal.load_more_days")}</Button></div> : null}

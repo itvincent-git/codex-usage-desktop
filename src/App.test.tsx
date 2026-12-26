@@ -1245,7 +1245,9 @@ describe("App", () => {
     expect(background).toHaveAttribute("aria-hidden", "true");
     expect(projectDialog.closest("[inert]")).toBeNull();
     const close = within(projectDialog).getByRole("button", { name: "Close project details" });
-    expect(close).toHaveFocus();
+    const projectTab = screen.getByRole("tab", { name: "app" });
+    expect(projectTab).toHaveFocus();
+    close.focus();
     await user.tab();
     expect(within(projectDialog).getByRole("application")).toHaveFocus();
     await user.tab();
@@ -1300,7 +1302,7 @@ describe("App", () => {
     await user.keyboard("{Escape}");
     expect(screen.queryByRole("dialog", { name: "Project task" })).not.toBeInTheDocument();
     expect(screen.getByRole("dialog", { name: "app" })).toBe(projectDialog);
-    expect(card).toHaveFocus();
+    expect(projectTab).toHaveFocus();
     expect(search).toHaveValue("Project task");
     expect(collapse).toHaveAttribute("aria-expanded", "false");
     expect(scroll.scrollTop).toBe(250);

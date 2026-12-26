@@ -561,7 +561,7 @@
   },
   "sessions": {
     "tabs": {
-      "label": "開いているセッション",
+      "label": "開いているタブ",
       "back": "一覧に戻る",
       "close": "タブを閉じる：{{title}}",
       "menu": {

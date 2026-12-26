@@ -49,7 +49,7 @@ describe("session detail tabs", () => {
     await browser.waitUntil(() => browser.execute(() => document.hasFocus()));
 
     const modifier = process.platform === "darwin" ? "Meta" : "Control";
-    const tabListSelector = '[role="tablist"][aria-label="Open sessions"]';
+    const tabListSelector = '[role="tablist"][aria-label="Open tabs"]';
     const tabs = () => $(tabListSelector);
     const tab = (name: string) => tabs().$(`[role="tab"]=Tabs fixture ${name}`);
     const menu = () => $('[role="menu"]');
@@ -165,6 +165,19 @@ describe("session detail tabs", () => {
     const projectRow = $('//tr[@role="button" and .//p[text()="/session-tabs-test"]]');
     await projectRow.waitForDisplayed();
     await projectRow.click();
+    const projectTab = () => tabs().$('[role="tab"]=session-tabs-test');
+    await expect(projectTab()).toHaveAttribute("aria-selected", "true");
+    const projectId = await projectTab().getAttribute("id");
+    await back.click();
+    await expect(projectRow).toBeDisplayed();
+    await $('//tr[@role="button" and .//p[text()="/tab-overflow-test"]]').click();
+    await expect(tabs().$('[role="tab"]=tab-overflow-test')).toHaveAttribute("aria-selected", "true");
+    await expect(projectTab()).toHaveAttribute("aria-selected", "false");
+    await browser.keys("Delete");
+    await expect(projectTab()).toBeFocused();
+    await back.click();
+    await projectRow.click();
+    expect(await projectTab().getAttribute("id")).toBe(projectId);
     const project = $('[aria-labelledby="modal-project-title"]');
     const projectSearch = project.$('input[aria-label="Search project sessions"]');
     const projectScroll = project.$('[data-testid="project-modal-scroll"]');
@@ -191,8 +204,8 @@ describe("session detail tabs", () => {
     const projectPosition = Number(await projectScroll.getAttribute("data-position-at-open"));
     expect(projectPosition).toBeGreaterThan(0);
     const betaId = await tab("Beta").getAttribute("id");
-    await expect(tabs().$$('[role="tab"]')).toBeElementsArrayOfSize(2);
-    await expect($$('[id^="session-panel-"]')).toBeElementsArrayOfSize(2);
+    await expect(tabs().$$('[role="tab"]')).toBeElementsArrayOfSize(3);
+    await expect($$('[id^="session-panel-"]')).toBeElementsArrayOfSize(3);
     await detail().$("button=Raw JSONL").click();
     await browser.keys([modifier, "f"]);
     await searchInput().setValue("Beta needle");
@@ -206,6 +219,8 @@ describe("session detail tabs", () => {
     await expect(searchStatus()).toHaveText("2 / 2");
     await expect(introTurn()).toHaveAttribute("aria-expanded", "false");
     expect(await detailScroll().execute((element) => element.scrollTop)).toBe(alphaScroll);
+    await browser.keys("ArrowRight");
+    await expect(projectTab()).toBeFocused();
     await browser.keys("ArrowRight");
     await expectSelected("Beta");
     await expect(detail().$("div=Raw JSONL preview")).toBeDisplayed();
@@ -223,6 +238,8 @@ describe("session detail tabs", () => {
     await expectSelected("Alpha");
     await browser.keys("End");
     await expectSelected("Beta");
+    await browser.keys("ArrowLeft");
+    await expect(projectTab()).toBeFocused();
     await browser.keys("ArrowLeft");
     await expectSelected("Alpha");
     await browser.keys("End");
@@ -242,7 +259,7 @@ describe("session detail tabs", () => {
     await expect(introTurn()).toHaveAttribute("aria-expanded", "false");
     expect(await detailScroll().execute((element) => element.scrollTop)).toBe(alphaScroll);
 
-    await back.click();
+    await projectTab().click();
     await expect(projectSearch).toHaveValue("Tabs fixture");
     await expect(days()[0]).toHaveAttribute("aria-expanded", "false");
     await expect(days()[1]).toHaveAttribute("aria-expanded", "true");
@@ -256,20 +273,21 @@ describe("session detail tabs", () => {
     await betaCard().click();
     await expectSelected("Beta");
     expect(await tab("Beta").getAttribute("id")).toBe(betaId);
-    await expect(tabs().$$('[role="tab"]')).toBeElementsArrayOfSize(2);
+    await expect(tabs().$$('[role="tab"]')).toBeElementsArrayOfSize(3);
 
     await $('button[aria-label="Close tab: Tabs fixture Beta"]').click();
-    await expectSelected("Alpha");
+    await expect(projectTab()).toBeFocused();
     await expect(tab("Beta")).not.toBeExisting();
-    await back.click();
     await betaCard().click();
     await expectSelected("Beta");
     expect(await tab("Beta").getAttribute("id")).not.toBe(betaId);
     await browser.keys("Home");
     await expectSelected("Alpha");
     await browser.keys("Delete");
+    await expect(projectTab()).toBeFocused();
+    await browser.keys("End");
     await expectSelected("Beta");
-    await expect(tabs().$$('[role="tab"]')).toBeElementsArrayOfSize(1);
+    await expect(tabs().$$('[role="tab"]')).toBeElementsArrayOfSize(2);
     await expect(introTurn()).toHaveAttribute("aria-expanded", "true");
 
     await browser.keys([modifier, "f"]);
@@ -281,11 +299,14 @@ describe("session detail tabs", () => {
     await expect(searchInput()).not.toBeExisting();
     await expect(tab("Beta")).toHaveAttribute("aria-selected", "true");
     await browser.keys("Escape");
-    await expect(tabs()).not.toBeExisting();
+    await expect(projectTab()).toBeFocused();
     await expect(project).toBeDisplayed();
     await expect(projectSearch).toHaveValue("Tabs fixture");
     await expect(days()[1]).toHaveAttribute("aria-expanded", "true");
-    await expect(betaCard()).toBeFocused();
+    await browser.keys("Delete");
+    await expect(tabs()).not.toBeExisting();
+    await expect($('[data-testid="projects-nav-tab"]')).toHaveAttribute("aria-selected", "true");
+    await expect($('[data-testid="project-comparison"]')).toBeDisplayed();
 
     await sessionsNav.click();
     for (const name of overflowNames) {
@@ -373,7 +394,7 @@ describe("session detail tabs", () => {
     await $(card(overflowNames[0])).click();
     await expectSelected(overflowNames[0]);
     await browser.refresh();
-    await sessionsNav.waitForDisplayed();
+    await $('[data-testid="sessions-nav-tab"]').waitForDisplayed();
     await expect(tabs()).not.toBeExisting();
   }).timeout(180_000);
 
@@ -397,7 +418,7 @@ describe("session detail tabs", () => {
     await browser.setWindowSize(1200, 780);
     await $('[data-testid="sessions-nav-tab"]').click();
 
-    const list = () => $('[role="tablist"][aria-label="Open sessions"]');
+    const list = () => $('[role="tablist"][aria-label="Open tabs"]');
     const tab = (title: string) => list().$(`[role="tab"]=${title}`);
     const close = (title: string) => list().$(`button[aria-label="Close tab: ${title}"]`);
     const openTab = async (title: string) => {
@@ -442,6 +463,8 @@ describe("session detail tabs", () => {
         closeVisible: getComputedStyle(button.nextElementSibling!).opacity === "1",
       };
     });
+    // Measure the tab border without the keyboard focus ring over it.
+    await tab(selected).execute((button) => button.blur());
     try {
       for (const theme of ["light", "dark"]) {
         await browser.tauri.execute(({ core }, value) => core.invoke("plugin:window|set_theme", { label: "main", value }), theme);
@@ -482,6 +505,7 @@ describe("session detail tabs", () => {
       await browser.tauri.execute(({ core }) => core.invoke("plugin:window|set_theme", { label: "main", value: null }));
     }
 
+    await tab(selected).execute((button) => button.focus({ preventScroll: true }));
     expect(await list().execute((element) => element.scrollLeft)).toBeGreaterThan(0);
     await browser.keys("Home");
     await expect(tab(titles[0])).toBeFocused();

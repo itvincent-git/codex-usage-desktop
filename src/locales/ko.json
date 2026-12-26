@@ -518,7 +518,7 @@
   },
   "sessions": {
     "tabs": {
-      "label": "열린 세션",
+      "label": "열린 탭",
       "back": "목록으로 돌아가기",
       "close": "탭 닫기: {{title}}",
       "menu": {

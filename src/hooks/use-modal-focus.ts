@@ -9,7 +9,7 @@ export function useModalFocus(
 ) {
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const { isolateBackground = false, restoreFocusRef, allowSessionTabs = false } = options;
-  const manageFocus = !isolateBackground || isActive;
+  const manageFocus = !allowSessionTabs && (!isolateBackground || isActive);
 
   useEffect(() => {
     if (!manageFocus) return;

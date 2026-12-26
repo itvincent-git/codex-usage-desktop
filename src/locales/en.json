@@ -518,7 +518,7 @@
   },
   "sessions": {
     "tabs": {
-      "label": "Open sessions",
+      "label": "Open tabs",
       "back": "Back to list",
       "close": "Close tab: {{title}}",
       "menu": {

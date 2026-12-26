@@ -518,7 +518,7 @@
   },
   "sessions": {
     "tabs": {
-      "label": "已打开的会话",
+      "label": "已打开的标签页",
       "back": "返回列表",
       "close": "关闭标签：{{title}}",
       "menu": {

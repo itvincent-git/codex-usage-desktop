@@ -561,7 +561,7 @@
   },
   "sessions": {
     "tabs": {
-      "label": "Geöffnete Sitzungen",
+      "label": "Geöffnete Tabs",
       "back": "Zurück zur Liste",
       "close": "Tab schließen: {{title}}",
       "menu": {

@@ -18,7 +18,7 @@ import { ProjectUsageCard } from "@/components/project-usage-card";
 import { SettingsPage } from "@/components/settings-page";
 import { SessionUsageTable } from "@/components/session-usage-table";
 import { SessionDetailModal } from "@/components/session-detail-modal";
-import { SessionTabs, type SessionTab, type SessionTabCloseAction } from "@/components/session-tabs";
+import { SessionTabs, type ProjectRow, type SessionTab, type SessionTabCloseAction } from "@/components/session-tabs";
 import { ProjectSessionsModal } from "@/components/project-sessions-modal";
 import { RangeSwitcher } from "@/components/range-switcher";
 import { useRefreshShortcut } from "@/hooks/use-refresh-shortcut";
@@ -67,15 +67,6 @@ export default function App() {
   });
   const [settingsReturnView, setSettingsReturnView] = useState<DashboardView>("dashboard");
   const [selectedSessionDate, setSelectedSessionDate] = useState<string | null>(null);
-  const [selectedProjectForModal, setSelectedProjectForModal] = useState<{
-    project: string;
-    displayName: string;
-    codexProjectId?: string;
-    codexProjectName?: string;
-    codexProjectRoot?: string;
-    totalTokens: number;
-    costUSD: number;
-  } | null>(null);
   const [selectedProjectFilter, setSelectedProjectFilter] = useState<string | null>(null);
   const clearProjectFilter = useCallback(() => setSelectedProjectFilter(null), []);
   const [projectDataRevision, setProjectDataRevision] = useState(0);
@@ -83,6 +74,7 @@ export default function App() {
   const nextTabId = useRef(0);
   const sessionListFocus = useRef<HTMLElement | null>(null);
   const [isResetHistoryOpen, setIsResetHistoryOpen] = useState(false);
+  const sessionSelected = sessionTabs.tabs.some((tab) => tab.id === sessionTabs.selectedId && "session" in tab);
   const {
     view,
     range,
@@ -154,9 +146,10 @@ export default function App() {
     handleTrayMenuShowChange,
     trayCountdownUnits,
     handleTrayCountdownUnitChange,
-  } = useUsageDashboard(accounts.list, sessionTabs.tabs.length > 0, sessionTabs.selectedId !== null);
+  } = useUsageDashboard(accounts.list, sessionTabs.tabs.some((tab) => "session" in tab), sessionSelected);
 
-  const activeSessionId = view === "settings" ? null : sessionTabs.selectedId;
+  const activeTabId = view === "settings" ? null : sessionTabs.selectedId;
+  const activeSessionId = sessionSelected ? activeTabId : null;
   // Keep the two most recently viewed replays hot. Older tabs retain navigation state only.
   const [recentTabs, setRecentTabs] = useState<number[]>([]);
   useLayoutEffect(() => {
@@ -179,7 +172,6 @@ export default function App() {
     };
   }, [activeSessionId]);
   const showSessionTabs = view !== "settings" && sessionTabs.tabs.length > 0;
-  const projectActive = !!selectedProjectForModal && view !== "settings" && activeSessionId === null && !isResetHistoryOpen;
 
   useEffect(() => {
     setSessionTabs((current) => {
@@ -187,6 +179,7 @@ export default function App() {
       const byPath = new Map(sessions.map((session) => [session.path, session]));
       const byThread = new Map(sessions.map((session) => [session.threadId, session]));
       const tabs = current.tabs.map((tab) => {
+        if ("project" in tab) return tab;
         const session = (tab.session.threadId ? byThread.get(tab.session.threadId) : undefined) ?? byPath.get(tab.session.path);
         return session && session !== tab.session && isSameSession(tab.session, session) ? { ...tab, session } : tab;
       });
@@ -194,9 +187,9 @@ export default function App() {
     });
   }, [sessions]);
 
-  useLayoutEffect(() => {
+  useEffect(() => {
     const opener = sessionListFocus.current;
-    if (activeSessionId !== null || view === "settings" || !opener?.isConnected) return;
+    if (activeTabId !== null || view === "settings" || !opener?.isConnected) return;
     opener.focus({ preventScroll: true });
     if (document.activeElement === opener) return;
     // Let WebKit lay out the project list after the tab strip changes height.
@@ -204,18 +197,23 @@ export default function App() {
       frame = requestAnimationFrame(() => opener.focus({ preventScroll: true }));
     });
     return () => cancelAnimationFrame(frame);
-  }, [activeSessionId, view]);
+  }, [activeTabId, view]);
 
-  const openSession = useCallback((session: SessionDetailRow) => {
-    if (document.activeElement instanceof HTMLElement) sessionListFocus.current = document.activeElement;
+  const openTab = useCallback((item: SessionDetailRow | ProjectRow) => {
+    if (activeTabId === null && document.activeElement instanceof HTMLElement) {
+      sessionListFocus.current = document.activeElement;
+    }
     const id = ++nextTabId.current;
     setSessionTabs((current) => {
-      const existing = current.tabs.find((tab) => isSameSession(tab.session, session));
+      const next: SessionTab = "path" in item ? { id, session: item } : { id, project: item };
+      const existing = current.tabs.find((tab) => "session" in next
+        ? "session" in tab && isSameSession(tab.session, next.session)
+        : "project" in tab && tab.project.project === next.project.project);
       return existing
         ? { ...current, selectedId: existing.id }
-        : { tabs: [...current.tabs, { id, session }], selectedId: id };
+        : { tabs: [...current.tabs, next], selectedId: id };
     });
-  }, []);
+  }, [activeTabId]);
 
   const selectSessionTab = (selectedId: number | null) => {
     setSessionTabs((current) => ({ ...current, selectedId }));
@@ -241,7 +239,7 @@ export default function App() {
   const handleSessionScanComplete = useCallback(async (session: SessionDetailRow, previousPath: string, scan: ScanResponse) => {
     setSessionTabs((current) => ({
       ...current,
-      tabs: current.tabs.map((tab) => tab.session.path === previousPath || isSameSession(tab.session, session) ? { ...tab, session } : tab),
+      tabs: current.tabs.map((tab) => "session" in tab && (tab.session.path === previousPath || isSameSession(tab.session, session)) ? { ...tab, session } : tab),
     }));
     setProjectDataRevision((value) => value + 1);
     await handleLocalScanComplete(scan, session, previousPath);
@@ -308,14 +306,13 @@ export default function App() {
         setSelectedProjectFilter(null);
       }
       sessionListFocus.current = null;
-      setSelectedProjectForModal(null);
       selectSessionTab(null);
     }
     setIsResetHistoryOpen(false);
     void handleViewChange(nextView);
   };
 
-  const hasModal = projectActive || activeSessionId !== null || isResetHistoryOpen;
+  const hasModal = activeTabId !== null || isResetHistoryOpen;
   const hasOpenDialog = () => document.querySelector('[role="dialog"]:not([aria-hidden="true"]), [role="menu"], [role="listbox"]');
   useRefreshShortcut(() => {
     if (!hasModal && !hasOpenDialog() && view !== "settings" && view !== "accounts" && !isLoading && !isScanning && !isRefreshing && !isResetting && isExporting === null) {
@@ -375,7 +372,7 @@ export default function App() {
       {showSessionTabs ? (
         <SessionTabs
           tabs={sessionTabs.tabs}
-          selectedId={activeSessionId}
+          selectedId={activeTabId}
           onSelect={selectSessionTab}
           onClose={closeSessionTab}
           onBack={() => selectSessionTab(null)}
@@ -610,7 +607,7 @@ export default function App() {
               <ProjectUsageCard
                 projects={projects}
                 projectDaily={overview.projectDaily}
-                onProjectClick={(proj) => setSelectedProjectForModal(proj)}
+                onProjectClick={openTab}
               />
             </div>
           ) : null}
@@ -657,7 +654,7 @@ export default function App() {
               initialExpandedDate={selectedSessionDate}
               selectedProject={selectedProjectFilter}
               onClearProjectFilter={clearProjectFilter}
-              onSessionClick={openSession}
+              onSessionClick={openTab}
             />
           ) : null}
 
@@ -703,37 +700,41 @@ export default function App() {
         </main>
       </div>
       </div>
-      {selectedProjectForModal && (
-        <ProjectSessionsModal
-          project={selectedProjectForModal}
-          showSessionCredits={showSessionCredits}
-          range={range}
-          onSessionClick={openSession}
-          isActive={projectActive}
-          dataRevision={projectDataRevision}
-          onScanComplete={handleLocalScanComplete}
-          onClose={() => setSelectedProjectForModal(null)}
-          onGoToSessions={(projectPath) => {
-            setSelectedProjectForModal(null);
-            setSelectedProjectFilter(projectPath);
-            setSelectedSessionDate(null);
-            void handleViewChange("sessions");
-          }}
-        />
-      )}
-      {sessionTabs.tabs.map(({ id, session }) => (
-        <div key={id} id={`session-panel-${id}`} role="tabpanel" aria-labelledby={`session-tab-${id}`} aria-hidden={id !== activeSessionId} inert={id !== activeSessionId} className={`absolute inset-0 z-50 ${id === activeSessionId ? "" : "hidden"}`}>
-          <SessionPanel
-            session={session}
-            sessions={id === activeSessionId ? sessions : undefined}
-            isActive={id === activeSessionId}
-            retainReplay={id === activeSessionId || recentTabs.includes(id)}
-            showSessionCredits={showSessionCredits}
-            onScanComplete={handleSessionScanComplete}
-            onClose={closeSessionTab}
-          />
-        </div>
-      ))}
+      {sessionTabs.tabs.map((tab) => {
+        const { id } = tab;
+        const active = id === activeTabId;
+        return (
+          <div key={id} id={`session-panel-${id}`} role="tabpanel" aria-labelledby={`session-tab-${id}`} aria-hidden={!active} inert={!active} className={`absolute inset-0 z-50 ${active ? "" : "hidden"}`}>
+            {"project" in tab ? (
+              <ProjectSessionsModal
+                project={tab.project}
+                showSessionCredits={showSessionCredits}
+                range={range}
+                onSessionClick={openTab}
+                isActive={active && !isResetHistoryOpen}
+                dataRevision={projectDataRevision}
+                onScanComplete={handleLocalScanComplete}
+                onClose={closeSessionTab}
+                onGoToSessions={(projectPath) => {
+                  setSelectedProjectFilter(projectPath);
+                  setSelectedSessionDate(null);
+                  navigate("sessions");
+                }}
+              />
+            ) : (
+              <SessionPanel
+                session={tab.session}
+                sessions={active ? sessions : undefined}
+                isActive={active}
+                retainReplay={active || recentTabs.includes(id)}
+                showSessionCredits={showSessionCredits}
+                onScanComplete={handleSessionScanComplete}
+                onClose={closeSessionTab}
+              />
+            )}
+          </div>
+        );
+      })}
       {isResetHistoryOpen ? (
         <CodexResetHistoryModal onClose={() => setIsResetHistoryOpen(false)} />
       ) : null}

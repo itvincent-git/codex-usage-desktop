@@ -1,11 +1,13 @@
 import * as ContextMenu from "@radix-ui/react-context-menu";
 import { useEffect, useLayoutEffect, useRef, type KeyboardEvent } from "react";
-import { ArrowLeft, X } from "lucide-react";
+import { ArrowLeft, Folder, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
-import type { SessionDetailRow } from "@/lib/api";
+import { projectLabel } from "@/lib/project-reference";
+import type { OverviewResponse, SessionDetailRow } from "@/lib/api";
 
-export type SessionTab = { id: number; session: SessionDetailRow };
+export type ProjectRow = OverviewResponse["projects"][number];
+export type SessionTab = { id: number; session: SessionDetailRow } | { id: number; project: ProjectRow };
 export type SessionTabCloseAction = "close" | "others" | "after" | "all";
 
 export function SessionTabs({ tabs, selectedId, onSelect, onClose, onBack }: {
@@ -80,8 +82,9 @@ export function SessionTabs({ tabs, selectedId, onSelect, onClose, onBack }: {
         </Button>
       ) : null}
       <div ref={listRef} role="tablist" aria-label={t("sessions.tabs.label")} className="pointer-events-auto flex h-full min-w-0 overflow-x-auto overflow-y-hidden px-2.5 pt-px [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        {tabs.map(({ id, session }, index) => {
-          const title = session.threadName || session.sessionId.replace(/\.jsonl(?:\.zst)?$/, "");
+        {tabs.map((tab, index) => {
+          const { id } = tab;
+          const title = "project" in tab ? projectLabel(tab.project) : tab.session.threadName || tab.session.sessionId.replace(/\.jsonl(?:\.zst)?$/, "");
           const selected = id === selectedId;
           const tabbable = selected || (selectedId === null && index === 0);
           const closeActions = [
@@ -103,11 +106,12 @@ export function SessionTabs({ tabs, selectedId, onSelect, onClose, onBack }: {
                   aria-haspopup="menu"
                   aria-keyshortcuts="Delete"
                   tabIndex={tabbable ? 0 : -1}
-                  title={title}
+                  title={"project" in tab ? tab.project.project : title}
                   className="h-full min-w-0 flex-auto select-none truncate rounded-[inherit] pl-2 pr-7 text-left text-[13px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                   onClick={() => onSelect(id)}
                   onKeyDown={(event) => handleKey(event, index)}
                 >
+                  {"project" in tab && <Folder aria-hidden="true" className="mr-1 inline-block size-3.5 align-text-bottom" />}
                   {title}
                 </button>
                 <button
