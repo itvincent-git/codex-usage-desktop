@@ -75,7 +75,7 @@ Das Dashboard zeigt außerdem die folgenden Informationen.
 
 Sinkt Ihr Wochenkontingent schneller als erwartet? Prüfen Sie, wie viel des **5-Stunden- und Wochenkontingents** jedes Modell, jedes Projekt und jede Sitzung verbraucht hat. Die App zeigt den Verbrauch als Prozentsatz des jeweiligen Kontingents.
 
-![Englische Demo mit vergrößerten Verbrauchswerten für das 5-Stunden- und Wochenkontingent eines Modells, eines Projekts an einem Tag und einer einzelnen Sitzung](docs/quota-usage-demo.gif)
+![Englische Demo mit vergrößerten Verbrauchswerten für das 5-Stunden- und Wochenkontingent eines Modells, eines Projekts an einem Tag und einer einzelnen Sitzung](docs/quota-usage-demo.webp)
 
 - Unter **Modell (Model)** vergleichen Sie den gesamten Kontingentverbrauch der Modelle im ausgewählten Zeitraum sowie den Verbrauch pro Million Tokens.
 - Unter **Projekt (Project)** öffnen Sie ein Projekt und klappen einen Tag auf, um zu sehen, wie viel Kontingent das Projekt an diesem Tag verbraucht hat. Von dort aus können Sie auch die Sitzungen des Tages öffnen.

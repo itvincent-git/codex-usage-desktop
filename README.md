@@ -76,7 +76,7 @@ The quota dashboard also shows the following.
 
 If your weekly quota drops faster than expected, check how much of your **5-hour and weekly quotas** each model, project, or session used. Usage is shown as a percentage of the corresponding quota.
 
-![Demo zooming in on 5-hour and weekly quota percentages used by a model, a project on one day, and a single session](docs/quota-usage-demo.gif)
+![Demo zooming in on 5-hour and weekly quota percentages used by a model, a project on one day, and a single session](docs/quota-usage-demo.webp)
 
 - In **Model**, compare total quota used over the selected period and quota used per million tokens.
 - In **Project**, open a project and expand a day to see how much quota the project used that day. You can open the day’s sessions from there.
