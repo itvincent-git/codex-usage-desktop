@@ -66,6 +66,7 @@ export default function App() {
     }
   });
   const [settingsReturnView, setSettingsReturnView] = useState<DashboardView>("dashboard");
+  const [selectedModel, setSelectedModel] = useState<string | null>(null);
   const [selectedSessionDate, setSelectedSessionDate] = useState<string | null>(null);
   const [selectedProjectFilter, setSelectedProjectFilter] = useState<string | null>(null);
   const clearProjectFilter = useCallback(() => setSelectedProjectFilter(null), []);
@@ -301,6 +302,7 @@ export default function App() {
     if (nextView === "settings") {
       if (view !== "settings") setSettingsReturnView(view);
     } else if (view !== "settings" || nextView !== settingsReturnView) {
+      setSelectedModel(null);
       if (nextView !== "sessions") {
         setSelectedSessionDate(null);
         setSelectedProjectFilter(null);
@@ -310,6 +312,11 @@ export default function App() {
     }
     setIsResetHistoryOpen(false);
     void handleViewChange(nextView);
+  };
+
+  const openSessionDate = (date: string) => {
+    setSelectedSessionDate(date);
+    void handleViewChange("sessions");
   };
 
   const hasModal = activeTabId !== null || isResetHistoryOpen;
@@ -569,6 +576,11 @@ export default function App() {
                 onRangeChange={handleRangeChange}
                 onExport={(format) => void handleExport(format)}
                 onProjectClick={openTab}
+                onModelClick={(model) => {
+                  setSelectedModel(model);
+                  void handleViewChange("models");
+                }}
+                onDateClick={openSessionDate}
                 metrics={metrics}
                 codexLimits={codexLimits}
               />
@@ -591,7 +603,7 @@ export default function App() {
           ) : null}
 
           {!isLoading && view === "models" && overview ? (
-            <ModelsPage models={overview.models} range={range} onRangeChange={handleRangeChange} onPricingRefreshed={handlePricingRefreshed} />
+            <ModelsPage models={overview.models} selectedModel={selectedModel} range={range} onRangeChange={handleRangeChange} onPricingRefreshed={handlePricingRefreshed} />
           ) : null}
 
           {!isLoading && view === "projects" && overview ? (
@@ -627,10 +639,7 @@ export default function App() {
               <DailyUsageTable
                 range={range}
                 daily={overview.daily}
-                onRowClick={(date) => {
-                  setSelectedSessionDate(date);
-                  void handleViewChange("sessions");
-                }}
+                onRowClick={openSessionDate}
               />
             </div>
           ) : null}

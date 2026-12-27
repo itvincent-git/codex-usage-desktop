@@ -222,6 +222,34 @@ describe("dashboard layout", () => {
     await expect($('[data-testid="limit-row-5-hour"] [data-quota-outline]')).toHaveAttribute("stroke-dasharray", "100 0");
   });
 
+  run("opens the matching model from dashboard cost drivers", async () => {
+    const tab = $('//*[@data-testid="dashboard-hero"]//button[@aria-pressed and normalize-space()="Model"]');
+    await tab.click();
+    await expect(tab).toHaveAttribute("aria-pressed", "true");
+    const model = $('button[aria-label="gpt-5"]');
+    await model.waitForDisplayed();
+    await expect($("#models-usage-panel")).not.toExist();
+    await model.click();
+    const row = $('[data-model-row="gpt-5"]');
+    await expect(row).toHaveAttribute("aria-current", "true");
+    await expect(row).toBeDisplayedInViewport();
+    await $('[data-testid="dashboard-nav-tab"]').click();
+  });
+
+  run("opens the matching date from dashboard cost drivers", async () => {
+    const tab = $('//*[@data-testid="dashboard-hero"]//button[@aria-pressed and normalize-space()="Date"]');
+    await tab.click();
+    await expect(tab).toHaveAttribute("aria-pressed", "true");
+    const day = $('button[aria-label^="20"][aria-label*="-"]');
+    await day.waitForDisplayed();
+    const date = await day.getAttribute("aria-label");
+    const group = $(`#date-group-${date} > button`);
+    await expect(group).not.toExist();
+    await day.click();
+    await expect(group).toHaveAttribute("aria-expanded", "true");
+    await $('[data-testid="dashboard-nav-tab"]').click();
+  });
+
   run("shows Chinese quota labels and the monthly limit for a free account", async () => {
     await browser.execute(() => {
       localStorage.setItem("language", "zh");

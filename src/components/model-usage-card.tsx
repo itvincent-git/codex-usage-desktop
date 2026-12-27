@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -18,7 +18,7 @@ import { formatCompactNumber, formatCurrency, formatNumber, formatPercent } from
 import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
 
-type ModelUsageCardProps = { models: OverviewResponse["models"] };
+type ModelUsageCardProps = { models: OverviewResponse["models"]; selectedModel?: string | null };
 
 const priceToneClasses: Record<PriceTone, string> = {
   low: "text-sky-600 dark:text-sky-400",
@@ -74,7 +74,12 @@ function QuotaBar({ value, maxPercent, color, label, metric }: { value: ModelQuo
   </div>;
 }
 
-export function ModelUsageCard({ models }: ModelUsageCardProps) {
+export function ModelUsageCard({ models, selectedModel }: ModelUsageCardProps) {
+  const selectedRow = useRef<HTMLTableRowElement>(null);
+  useEffect(() => {
+    selectedRow.current?.scrollIntoView({ block: "center" });
+  }, [selectedModel]);
+
   const { t } = useTranslation();
   const [sort, setSort] = useState<ModelSort>("tokens");
   const totals = useMemo(() => models.reduce((result, model) => ({
@@ -225,7 +230,10 @@ export function ModelUsageCard({ models }: ModelUsageCardProps) {
                 const modelCacheHitRate = model.inputTokens > 0 ? model.cachedInputTokens / model.inputTokens : 0;
                 const usageShare = model.totalTokens / Math.max(totals.totalTokens, 1);
                 const costShare = totals.costUSD > 0 ? model.costUSD / totals.costUSD : 0;
-                return <tr key={model.model} data-model-row={model.model} data-model-color={modelColor} className="align-top">
+                return <tr key={model.model} data-model-row={model.model} data-model-color={modelColor}
+                  ref={model.model === selectedModel ? selectedRow : undefined}
+                  aria-current={model.model === selectedModel || undefined}
+                  className="align-top aria-[current=true]:bg-primary/10">
                   <td className="border-b border-border/70 py-4 pr-4"><div className="flex items-center gap-2"><span data-model-swatch className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: modelColor }} /><span data-model-badge className="min-w-0 rounded-full border px-2 py-0.5 font-semibold text-foreground" style={{ borderColor: `${modelColor}66`, backgroundColor: `${modelColor}1a` }}>{model.model}</span></div><p className="mt-2 text-xs tabular-nums text-muted-foreground">{formatPercent(usageShare)} {t("models.of_usage")}</p></td>
                   <td className="border-b border-border/70 px-4 py-4">
                     <div className="mb-2 flex flex-col gap-1">

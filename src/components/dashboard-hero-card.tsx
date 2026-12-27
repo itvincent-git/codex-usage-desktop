@@ -25,6 +25,8 @@ type DashboardHeroCardProps = {
   onRangeChange: (range: RangeKey) => void;
   onExport: (format: ExportFormat) => void;
   onProjectClick: (project: Project) => void;
+  onModelClick: (model: string) => void;
+  onDateClick: (date: string) => void;
   metrics: MetricCardData[];
   codexLimits: CodexLimitsResponse | null;
 };
@@ -37,6 +39,8 @@ export function DashboardHeroCard({
   onRangeChange,
   onExport,
   onProjectClick,
+  onModelClick,
+  onDateClick,
   metrics,
   codexLimits,
 }: DashboardHeroCardProps) {
@@ -54,7 +58,7 @@ export function DashboardHeroCard({
   const models = overview.models ?? [];
   const projects = overview.projects ?? [];
 
-  const buildCostDrivers = (items: Array<{ label: string; costUSD: number; project?: Project }>) =>
+  const buildCostDrivers = (items: Array<{ label: string; costUSD: number; title?: string; onClick: () => void }>) =>
     [...items]
       .sort((left, right) => right.costUSD - left.costUSD)
       .slice(0, 3)
@@ -63,9 +67,9 @@ export function DashboardHeroCard({
         share: totalCost > 0 ? item.costUSD / totalCost : 0,
       }));
 
-  const topModels = buildCostDrivers(models.map((model) => ({ label: model.model, costUSD: model.costUSD })));
-  const topProjects = buildCostDrivers(projects.map((project) => ({ project, label: projectLabel(project), costUSD: project.costUSD })));
-  const topDates = buildCostDrivers(overview.daily.map((day) => ({ label: day.date, costUSD: day.costUSD })));
+  const topModels = buildCostDrivers(models.map((model) => ({ label: model.model, costUSD: model.costUSD, onClick: () => onModelClick(model.model) })));
+  const topProjects = buildCostDrivers(projects.map((project) => ({ label: projectLabel(project), title: project.project, costUSD: project.costUSD, onClick: () => onProjectClick(project) })));
+  const topDates = buildCostDrivers(overview.daily.map((day) => ({ label: day.date, costUSD: day.costUSD, onClick: () => onDateClick(day.date) })));
   const subscriptionExpiryLabel = formatSubscriptionExpiry(codexLimits?.subscriptionExpiresAt ?? null, t);
   const membershipLevel = codexLimits?.membershipLevel?.toLowerCase();
   const membershipLabel = membershipLevel === "team" || membershipLevel === "business"
@@ -237,39 +241,37 @@ export function DashboardHeroCard({
               {/* Tab Contents */}
               <div className="space-y-2">
                 {activeTabDrivers.length > 0 ? (
-                  activeTabDrivers.map(({ project, ...item }, index) => (
-                    <div key={`${item.label}-${index}`} className="relative flex items-center gap-2">
-                      {project && (
-                        <button
-                          type="button"
-                          aria-label={item.label}
-                          title={project.project}
-                          onClick={() => onProjectClick(project)}
-                          className="absolute -inset-1 cursor-pointer rounded-md hover:bg-primary/5 focus-visible:ring-2 focus-visible:ring-primary"
-                        />
-                      )}
+                  activeTabDrivers.map((item, index) => (
+                    <button
+                      key={`${item.label}-${index}`}
+                      type="button"
+                      aria-label={item.label}
+                      title={item.title ?? item.label}
+                      onClick={item.onClick}
+                      className="flex w-full cursor-pointer items-center gap-2 rounded-md text-left hover:bg-primary/5 focus-visible:ring-2 focus-visible:ring-primary"
+                    >
                       <span className="flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full bg-muted/50 border border-border/40 text-xs font-bold text-muted-foreground">
                         {index + 1}
                       </span>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <p className="truncate text-xs font-semibold text-foreground" title={item.label}>
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-center justify-between gap-2">
+                          <span className="truncate text-xs font-semibold text-foreground">
                             {item.label}
-                          </p>
-                          <p className="shrink-0 font-mono text-xs font-bold text-foreground">
+                          </span>
+                          <span className="shrink-0 font-mono text-xs font-bold text-foreground">
                             {formatCurrencyShort(item.costUSD)}
-                          </p>
-                        </div>
-                        <div className="mt-1 flex items-center gap-1.5">
-                          <div className="h-1 flex-1 overflow-hidden rounded-full bg-muted/60">
-                            <div className="h-full rounded-full bg-gradient-to-r from-primary to-indigo-500 transition-all duration-500" style={{ width: `${Math.min(Math.max(item.share, 0), 1) * 100}%` }} />
-                          </div>
+                          </span>
+                        </span>
+                        <span className="mt-1 flex items-center gap-1.5">
+                          <span className="h-1 flex-1 overflow-hidden rounded-full bg-muted/60">
+                            <span className="block h-full rounded-full bg-gradient-to-r from-primary to-indigo-500 transition-all duration-500" style={{ width: `${Math.min(Math.max(item.share, 0), 1) * 100}%` }} />
+                          </span>
                           <span className="w-8 shrink-0 text-right text-xs font-semibold text-muted-foreground">
                             {formatPercent(item.share)}
                           </span>
-                        </div>
-                      </div>
-                    </div>
+                        </span>
+                      </span>
+                    </button>
                   ))
                 ) : (
                   <p className="py-2 text-center text-xs text-muted-foreground">{t("project_modal.no_sessions")}</p>

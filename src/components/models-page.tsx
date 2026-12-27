@@ -16,12 +16,13 @@ const DIRECT_PROVIDERS = new Set(["ai21", "anthropic", "cohere", "dashscope", "d
 
 type ModelsPageProps = {
   models: OverviewResponse["models"];
+  selectedModel?: string | null;
   range: RangeKey;
   onRangeChange: (range: RangeKey) => void;
   onPricingRefreshed?: () => void | Promise<void>;
 };
 
-export function ModelsPage({ models, range, onRangeChange, onPricingRefreshed }: ModelsPageProps) {
+export function ModelsPage({ models, selectedModel, range, onRangeChange, onPricingRefreshed }: ModelsPageProps) {
   const { t } = useTranslation();
   const [view, setView] = useState<"usage" | "catalog">("usage");
   const [catalog, setCatalog] = useState<ModelPricingCatalogResponse | null>(null);
@@ -106,7 +107,7 @@ export function ModelsPage({ models, range, onRangeChange, onPricingRefreshed }:
       {(["usage", "catalog"] as const).map((item) => <button key={item} id={`models-${item}-tab`} data-testid={`models-${item}-tab`} type="button" role="tab" aria-selected={view === item} aria-controls={`models-${item}-panel`} onClick={() => selectView(item)} className={cn("rounded-md px-3 py-1.5 text-sm font-medium", view === item ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>{t(`models.views.${item}`)}</button>)}
     </div>
 
-    {view === "usage" ? <div id="models-usage-panel" role="tabpanel" aria-labelledby="models-usage-tab"><ModelUsageCard models={models} /></div> : <div id="models-catalog-panel" role="tabpanel" aria-labelledby="models-catalog-tab" className="space-y-4" data-testid="pricing-catalog">
+    {view === "usage" ? <div id="models-usage-panel" role="tabpanel" aria-labelledby="models-usage-tab"><ModelUsageCard models={models} selectedModel={selectedModel} /></div> : <div id="models-catalog-panel" role="tabpanel" aria-labelledby="models-catalog-tab" className="space-y-4" data-testid="pricing-catalog">
       {catalog?.isLimited ? <div role="status" className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-700 dark:text-amber-300"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />{t("models.catalog.limited")}</div> : null}
       {catalog ? <div className="flex flex-col gap-3 sm:flex-row">
         <label className="relative flex-1"><span className="sr-only">{t("models.catalog.search")}</span><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><input data-testid="pricing-search" value={query} onChange={(event) => { setQuery(event.target.value); resetPage(); }} placeholder={t("models.catalog.search")} className="h-10 w-full rounded-md border border-input bg-background pl-9 pr-3 text-sm outline-none focus:ring-2 focus:ring-ring" /></label>
