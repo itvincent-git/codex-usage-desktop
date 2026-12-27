@@ -1121,8 +1121,18 @@ fn removed_api_profile_names_can_be_reused_without_reactivating_the_old_id() {
     assert_eq!(fs::read_to_string(&path).unwrap(), edited);
 
     fs::write(&path, &original).unwrap();
-    let new_id = add().unwrap();
+    let config = f.environment.home.join("config.toml");
+    fs::write(&config, "forced_login_method='chatgpt'").unwrap();
+    assert_eq!(add().unwrap_err(), "accountLoginRestricted");
     assert_eq!(fs::read_to_string(&path).unwrap(), original);
+    fs::remove_file(config).unwrap();
+    let new_id = add().unwrap();
+    // A saved shell command must work without copying it from the card again.
+    let updated = fs::read_to_string(&path).unwrap();
+    assert!(updated.contains(&new_id));
+    assert!(updated.contains("https://new.example.test/v1"));
+    assert!(!updated.contains(&id));
+    assert!(!updated.contains("second-key"));
     let foreign = original.replace("private", "another-store");
     fs::write(&path, &foreign).unwrap();
     assert_eq!(
@@ -1135,11 +1145,7 @@ fn removed_api_profile_names_can_be_reused_without_reactivating_the_old_id() {
         service.prepare_profile(&new_id, &context).unwrap(),
         "codex -p dev"
     );
-    let updated = fs::read_to_string(&path).unwrap();
-    assert!(updated.contains(&new_id));
-    assert!(updated.contains("https://new.example.test/v1"));
-    assert!(!updated.contains(&id));
-    assert!(!updated.contains("second-key"));
+    assert_eq!(fs::read_to_string(&path).unwrap(), updated);
     assert!(profile::read_key(&service.root, &id).is_none());
     assert_eq!(
         profile::read_key(&service.root, &new_id).as_deref(),

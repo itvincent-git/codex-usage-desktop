@@ -110,7 +110,7 @@ describe("API Key accounts in the native app", () => {
     }
   });
 
-  it("reuses dev after removing and re-adding the same API key", async () => {
+  it("authenticates dev after re-adding the key without copying the command again", async () => {
     await browser.execute(() => { localStorage.setItem("language", "en"); });
     await browser.refresh();
     await $('[data-testid="accounts-nav-tab"]').waitForDisplayed({ timeout: 90_000 });
@@ -128,14 +128,13 @@ describe("API Key accounts in the native app", () => {
       await dialog.$("button=Save API Key").click();
       await expect(dialog).not.toExist();
       const { id } = (await accounts()).accounts.find((account) => account.email === "Dev")!;
-      const card = $(`[data-account-id="${id}"]`);
-      await card.$("button=Copy CLI command").click();
-      await expect(card.$("code")).toHaveText("codex -p dev");
-      expect(readFileSync(path, "utf8")).toContain(id);
       return id;
     };
     const oldId = await addDev();
     const card = $(`[data-account-id="${oldId}"]`);
+    await card.$("button=Copy CLI command").click();
+    await expect(card.$("code")).toHaveText("codex -p dev");
+    expect(readFileSync(path, "utf8")).toContain(oldId);
     const more = card.$('button[aria-label="More"]');
     await more.execute((element) => element.focus());
     await browser.keys("Enter");
@@ -143,8 +142,14 @@ describe("API Key accounts in the native app", () => {
     await $('//*[@role="menuitem" and normalize-space(.)="Remove"]').click();
     await $('[role="alertdialog"]').$("button=Remove").click();
     await expect(card).not.toExist();
-    expect(await addDev()).not.toBe(oldId);
-    expect(readFileSync(path, "utf8")).not.toContain(oldId);
+    const newId = await addDev();
+    expect(newId).not.toBe(oldId);
+    const profile = readFileSync(path, "utf8");
+    expect(profile).not.toContain(oldId);
+    expect(profile).toContain(newId);
+    const command = JSON.parse(profile.match(/^command = (.*)$/m)![1]);
+    const args = JSON.parse(profile.match(/^args = (.*)$/m)![1]);
+    expect(execFileSync(command, args, { encoding: "utf8", timeout: 5000 })).toBe("fixture-dev-key");
   });
 
   it("clears an imported API endpoint without a configuration backup", async () => {

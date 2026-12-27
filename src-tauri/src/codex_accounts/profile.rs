@@ -115,7 +115,7 @@ impl AccountService {
         store: &Store,
         id: &str,
         command: &Path,
-    ) -> Result<String, String> {
+    ) -> Result<(String, String), String> {
         const CONFLICT: &str = "accountProfileConflict";
         if !fs::symlink_metadata(path).is_ok_and(|m| m.is_file()) {
             return Err(CONFLICT.into());
@@ -143,7 +143,7 @@ impl AccountService {
         {
             return Err(CONFLICT.into());
         }
-        Ok(text)
+        Ok((owner_id.to_owned(), text))
     }
 
     pub(super) fn assign_profile(
@@ -163,21 +163,30 @@ impl AccountService {
         }) {
             return Err("accountProfileTaken".into());
         }
+        let index = store
+            .accounts
+            .iter()
+            .position(|a| a.id == id && api_key::is_api_key(&a.credentials))
+            .ok_or("accountRemoved")?;
         let environment = selected_codex_environment();
         let path = environment.home.join(format!("{effective}.config.toml"));
         match fs::symlink_metadata(&path) {
             Ok(_) => {
-                self.checked_profile(&path, store, id, &executable(&environment.runtime)?)?;
+                let command = executable(&environment.runtime)?;
+                let (owner_id, _) = self.checked_profile(&path, store, id, &command)?;
+                // A saved CLI command may be run again without another copy from the card.
+                if owner_id != id {
+                    native::check_login(&native::snapshot(&environment)?, true)?;
+                    let url = api_key::base_url(&store.accounts[index].credentials)
+                        .ok_or("accountApiKeyInvalid")?;
+                    let document = self.document(id, url, &command)?;
+                    storage::atomic_write(&path, document.as_bytes())?;
+                }
             }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
             Err(_) => return Err("accountStorageUnavailable".into()),
         }
-        let account = store
-            .accounts
-            .iter_mut()
-            .find(|a| a.id == id && api_key::is_api_key(&a.credentials))
-            .ok_or("accountRemoved")?;
-        account.profile_name = custom;
+        store.accounts[index].profile_name = custom;
         Ok(())
     }
 
@@ -219,7 +228,8 @@ impl AccountService {
                 }
             }
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-                if self.checked_profile(&path, &store, id, &command)? != document {
+                let (_, existing) = self.checked_profile(&path, &store, id, &command)?;
+                if existing != document {
                     storage::atomic_write(&path, document.as_bytes())?;
                 }
             }
