@@ -8,7 +8,7 @@ import type { CodexLimitsResponse, ExportFormat, OverviewResponse, RangeKey } fr
 import { formatCompactNumber, formatCurrencyShort, formatPercent } from "@/lib/formatters";
 import { formatDuration, getRangeLabel } from "@/lib/usage-dashboard";
 import type { MetricCardData } from "@/lib/usage-dashboard";
-import { UsageTrendsCard } from "@/components/usage-trends-card";
+import { UsageTrendsCard, type TrendView } from "@/components/usage-trends-card";
 import { useState } from "react";
 import { cn } from "@/lib/utils";
 import dayjs from "dayjs";
@@ -39,6 +39,12 @@ export function DashboardHeroCard({
   const { t } = useTranslation();
 
   const [activeTab, setActiveTab] = useState<"projects" | "models" | "dates">("projects");
+
+  const [trendView, setTrendView] = useState<TrendView>("cost");
+  const quotaTotal = (key: "fiveHourPercent" | "weeklyPercent") => {
+    const values = overview.daily.map((day) => day[key]).filter((value) => value != null);
+    return values.length ? `≈${formatPercent(values.reduce((sum, value) => sum + value, 0) / 100)}` : "—";
+  };
 
   const totalCost = overview.totals.costUSD;
   const models = overview.models ?? [];
@@ -129,9 +135,18 @@ export function DashboardHeroCard({
                   <p className="font-display text-4xl font-bold tracking-display text-foreground sm:text-5xl">
                     {formatCurrencyShort(overview.totals.costUSD)}
                   </p>
-                  <p className="pb-1 text-sm font-medium text-success-foreground">
-                    {formatCompactNumber(overview.totals.totalTokens)} tokens
-                  </p>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pb-1 text-sm font-medium">
+                    <span className="text-success-foreground">{formatCompactNumber(overview.totals.totalTokens)} tokens</span>
+                    <button
+                      type="button"
+                      data-testid="quota-totals"
+                      className="flex flex-1 flex-wrap gap-x-3 gap-y-1 text-xs tabular-nums text-muted-foreground hover:text-foreground hover:underline"
+                      onClick={() => setTrendView("quota")}
+                    >
+                      <span className="whitespace-nowrap">{t("trends.five_hour_usage")} {quotaTotal("fiveHourPercent")}</span>
+                      <span className="whitespace-nowrap">{t("trends.weekly_monthly_usage")} {quotaTotal("weeklyPercent")}</span>
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -253,6 +268,7 @@ export function DashboardHeroCard({
 
           <div className="min-w-0 lg:h-full flex flex-col">
             <UsageTrendsCard
+              viewState={[trendView, setTrendView]}
               daily={overview.daily}
               metrics={metrics}
               cacheHitRate={overview.totals.cacheHitRate}

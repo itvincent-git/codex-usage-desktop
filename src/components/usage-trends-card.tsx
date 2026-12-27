@@ -19,6 +19,7 @@ type UsageTrendsCardProps = {
   className?: string;
   title?: string;
   compact?: boolean;
+  viewState?: [TrendView, (view: TrendView) => void];
 };
 
 const summaryStyles: Record<MetricCardKind, { accent: string; dot: string }> = {
@@ -41,7 +42,7 @@ const quotaLegend = [
 ] as const;
 
 type ChartSeriesKey = (typeof chartLegend)[number]["dataKey"] | (typeof quotaLegend)[number]["dataKey"];
-type TrendView = "cost" | "quota";
+export type TrendView = "cost" | "quota";
 
 export const UsageTrendTooltip = ({ active, payload, label, t, compact = false, view = "cost" }: any) => {
   if (active && payload && payload.length) {
@@ -118,7 +119,7 @@ export const UsageTrendTooltip = ({ active, payload, label, t, compact = false, 
   return null;
 };
 
-export function UsageTrendsCard({ daily, metrics, cacheHitRate, chartHeight = 300, className, title, compact = false }: UsageTrendsCardProps) {
+export function UsageTrendsCard({ daily, metrics, cacheHitRate, chartHeight = 300, className, title, compact = false, viewState }: UsageTrendsCardProps) {
   const { t } = useTranslation();
   const gradientId = useId().replace(/:/g, "");
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -129,7 +130,8 @@ export function UsageTrendsCard({ daily, metrics, cacheHitRate, chartHeight = 30
     isolateBackground: true,
     restoreFocusRef: expandButtonRef,
   });
-  const [view, setView] = useState<TrendView>("cost");
+  const localView = useState<TrendView>("cost");
+  const [view, setView] = viewState ?? localView;
   const isQuotaView = !compact && view === "quota";
   const [hiddenSeries, setHiddenSeries] = useState<Set<ChartSeriesKey>>(() => new Set());
   const trendData = daily.map((day) => ({
@@ -251,7 +253,8 @@ export function UsageTrendsCard({ daily, metrics, cacheHitRate, chartHeight = 30
               ? { height: chartHeight, minHeight: chartHeight }
               : { height: chartHeight }
           }
-          className={cn("relative min-w-0", typeof chartHeight === "string" && "flex-1 min-h-[145px]")}
+          onClick={!compact && !isQuotaView ? () => setView("quota") : undefined}
+          className={cn("relative min-w-0", !compact && !isQuotaView && "cursor-pointer", typeof chartHeight === "string" && "flex-1 min-h-[145px]")}
         >
           <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
             <ComposedChart data={trendData} barGap={4} barCategoryGap={compact ? "10%" : "32%"} margin={compact ? { top: 8, right: 4, left: 4, bottom: 0 } : { top: 18, right: 10, left: 4, bottom: 6 }}>

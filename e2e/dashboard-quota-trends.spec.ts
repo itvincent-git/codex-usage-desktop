@@ -79,7 +79,10 @@ describe("dashboard quota trends", () => {
 
     const barCount = await $(`${card} .recharts-bar-rectangles`).$$('.recharts-bar-rectangle').length;
     const height = (await $(card).getSize()).height;
-    await $(views).$('button=Quota').click();
+    const totals = $('[data-testid="quota-totals"]');
+    await expect(totals).toHaveText(expect.stringContaining("150.0%"));
+    await expect(totals).toHaveText(expect.stringContaining("10.0%"));
+    await totals.click();
     await expect($(views).$('button=Quota')).toHaveAttribute("aria-pressed", "true");
     await expect($(card).$('button=5h usage')).toBeDisplayed();
     await expect($(card).$('button=Weekly/monthly usage')).toBeDisplayed();
@@ -116,9 +119,10 @@ describe("dashboard quota trends", () => {
     await browser.keys("Enter");
     await $('[role="menu"]').waitForDisplayed();
     await $('[role="menu"]').$('div=Last 14 Days').click();
-    // Range changes remount the dashboard; view choice is local to the chart's lifetime.
+    // Range changes remount the dashboard; the trend view resets to cost.
     await expect($(views).$('button=Cost')).toHaveAttribute("aria-pressed", "true");
-    await $(views).$('button=Quota').click();
+    await expect(totals).toHaveText(expect.stringContaining("300.0%"));
+    await $(`${card} .recharts-wrapper`).click();
     await browser.waitUntil(async () => await $(card).$$('.recharts-line-dot[stroke="#f97316"]').length === 3);
     await expect($(views).$('button=Quota')).toHaveAttribute("aria-pressed", "true");
     await browser.saveScreenshot("/tmp/codex-dashboard-quota-trends.png");
