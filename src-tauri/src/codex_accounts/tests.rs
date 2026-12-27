@@ -1100,6 +1100,55 @@ fn profile_names_are_unique_and_renames_preserve_existing_files() {
 }
 
 #[test]
+fn removed_api_profile_names_can_be_reused_without_reactivating_the_old_id() {
+    let _guard = ENVIRONMENT_TEST.lock().unwrap();
+    let previous = selected_codex_environment();
+    let f = Fixture::new();
+    crate::codex_environment::select_codex_home(Some(f.environment.home.clone()));
+    let service = &f.service;
+    let context = native::snapshot(&f.environment).unwrap().context();
+    let path = f.environment.home.join("dev.config.toml");
+    let id = service.add_api_key("Dev", "first-key", "", "dev").unwrap();
+    service.prepare_profile(&id, &context).unwrap();
+    let original = fs::read_to_string(&path).unwrap();
+    service.rename_profile(&id, "other").unwrap();
+    let add = || service.add_api_key("Dev", "second-key", "https://new.example.test/v1", "dev");
+    assert_eq!(add().unwrap_err(), "accountProfileConflict");
+    service.remove(&id).unwrap();
+    let edited = format!("# keep\n{original}");
+    fs::write(&path, &edited).unwrap();
+    assert_eq!(add().unwrap_err(), "accountProfileConflict");
+    assert_eq!(fs::read_to_string(&path).unwrap(), edited);
+
+    fs::write(&path, &original).unwrap();
+    let new_id = add().unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), original);
+    let foreign = original.replace("private", "another-store");
+    fs::write(&path, &foreign).unwrap();
+    assert_eq!(
+        service.prepare_profile(&new_id, &context).unwrap_err(),
+        "accountProfileConflict"
+    );
+    assert_eq!(fs::read_to_string(&path).unwrap(), foreign);
+    fs::write(&path, &original).unwrap();
+    assert_eq!(
+        service.prepare_profile(&new_id, &context).unwrap(),
+        "codex -p dev"
+    );
+    let updated = fs::read_to_string(&path).unwrap();
+    assert!(updated.contains(&new_id));
+    assert!(updated.contains("https://new.example.test/v1"));
+    assert!(!updated.contains(&id));
+    assert!(!updated.contains("second-key"));
+    assert!(profile::read_key(&service.root, &id).is_none());
+    assert_eq!(
+        profile::read_key(&service.root, &new_id).as_deref(),
+        Some("second-key")
+    );
+    crate::codex_environment::select_codex_home(Some(previous.home));
+}
+
+#[test]
 fn copying_a_profile_repairs_only_a_moved_app_path() {
     let _guard = ENVIRONMENT_TEST.lock().unwrap();
     let previous = selected_codex_environment();

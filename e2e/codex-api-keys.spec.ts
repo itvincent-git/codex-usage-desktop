@@ -110,6 +110,43 @@ describe("API Key accounts in the native app", () => {
     }
   });
 
+  it("reuses dev after removing and re-adding the same API key", async () => {
+    await browser.execute(() => { localStorage.setItem("language", "en"); });
+    await browser.refresh();
+    await $('[data-testid="accounts-nav-tab"]').waitForDisplayed({ timeout: 90_000 });
+    await $('[data-testid="accounts-nav-tab"]').click();
+    await $('[data-account-id="alice"]').waitForDisplayed();
+    const path = join(process.env.CODEX_HOME!, "dev.config.toml");
+    const addDev = async () => {
+      await $("button=Add account").click();
+      const dialog = $('[role="dialog"]');
+      await dialog.$("button=Add API Key").click();
+      const fields = dialog.$$("input");
+      await fields[0].setValue("Dev");
+      await fields[1].setValue("fixture-dev-key");
+      await fields[3].setValue("dev");
+      await dialog.$("button=Save API Key").click();
+      await expect(dialog).not.toExist();
+      const { id } = (await accounts()).accounts.find((account) => account.email === "Dev")!;
+      const card = $(`[data-account-id="${id}"]`);
+      await card.$("button=Copy CLI command").click();
+      await expect(card.$("code")).toHaveText("codex -p dev");
+      expect(readFileSync(path, "utf8")).toContain(id);
+      return id;
+    };
+    const oldId = await addDev();
+    const card = $(`[data-account-id="${oldId}"]`);
+    const more = card.$('button[aria-label="More"]');
+    await more.execute((element) => element.focus());
+    await browser.keys("Enter");
+    await expect(more).toHaveAttribute("aria-expanded", "true");
+    await $('//*[@role="menuitem" and normalize-space(.)="Remove"]').click();
+    await $('[role="alertdialog"]').$("button=Remove").click();
+    await expect(card).not.toExist();
+    expect(await addDev()).not.toBe(oldId);
+    expect(readFileSync(path, "utf8")).not.toContain(oldId);
+  });
+
   it("clears an imported API endpoint without a configuration backup", async () => {
     const home = process.env.CODEX_HOME!;
     const authPath = join(home, "auth.json");

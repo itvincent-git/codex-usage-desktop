@@ -95,9 +95,7 @@ fn validate_name(name: &str) -> Result<(), String> {
 }
 
 impl AccountService {
-    fn document(&self, account: &Account, command: &Path) -> Result<String, String> {
-        let url = api_key::base_url(&account.credentials).ok_or("accountApiKeyInvalid")?;
-        let id = &account.id;
+    fn document(&self, id: &str, url: &str, command: &Path) -> Result<String, String> {
         let name = provider_id(id);
         toml::to_string(&serde_json::json!({
             "model_provider": name,
@@ -114,7 +112,8 @@ impl AccountService {
     fn checked_profile(
         &self,
         path: &Path,
-        account: &Account,
+        store: &Store,
+        id: &str,
         command: &Path,
     ) -> Result<String, String> {
         const CONFLICT: &str = "accountProfileConflict";
@@ -122,19 +121,25 @@ impl AccountService {
             return Err(CONFLICT.into());
         }
         let text = fs::read_to_string(path).map_err(|_| CONFLICT)?;
-        let config: toml::Value = toml::from_str(&text).map_err(|_| CONFLICT)?;
-        let previous = config
-            .get("model_providers")
-            .and_then(|providers| providers.get(provider_id(&account.id)))
-            .and_then(|provider| provider.get("auth"))
-            .and_then(|auth| auth.get("command"))
-            .and_then(toml::Value::as_str)
-            .map(Path::new)
-            .ok_or(CONFLICT)?;
-        // Only the app location may change. Reproduce the entire old file, including formatting.
+        let config: serde_json::Value = toml::from_str(&text).map_err(|_| CONFLICT)?;
+        let name = config["model_provider"].as_str().ok_or(CONFLICT)?;
+        let provider = &config["model_providers"][name];
+        let url = provider["base_url"].as_str().ok_or(CONFLICT)?;
+        let auth = &provider["auth"];
+        let owner_id = auth["args"][2].as_str().ok_or(CONFLICT)?;
+        let previous = Path::new(auth["command"].as_str().ok_or(CONFLICT)?);
+        // Renaming an account leaves its old profiles usable until that account is removed.
+        if let Some(owner) = store.accounts.iter().find(|a| a.id == owner_id) {
+            if owner_id != id || api_key::base_url(&owner.credentials) != Some(url) {
+                return Err(CONFLICT.into());
+            }
+        } else if uuid::Uuid::parse_str(owner_id).is_err() {
+            return Err(CONFLICT.into());
+        }
+        // Reproduce the full file with this store's path, even for a removed account.
         if !previous.has_root()
             || previous.file_name() != command.file_name()
-            || self.document(account, previous)? != text
+            || self.document(owner_id, url, previous)? != text
         {
             return Err(CONFLICT.into());
         }
@@ -158,20 +163,20 @@ impl AccountService {
         }) {
             return Err("accountProfileTaken".into());
         }
+        let environment = selected_codex_environment();
+        let path = environment.home.join(format!("{effective}.config.toml"));
+        match fs::symlink_metadata(&path) {
+            Ok(_) => {
+                self.checked_profile(&path, store, id, &executable(&environment.runtime)?)?;
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
+            Err(_) => return Err("accountStorageUnavailable".into()),
+        }
         let account = store
             .accounts
             .iter_mut()
             .find(|a| a.id == id && api_key::is_api_key(&a.credentials))
             .ok_or("accountRemoved")?;
-        let environment = selected_codex_environment();
-        let path = environment.home.join(format!("{effective}.config.toml"));
-        match fs::symlink_metadata(&path) {
-            Ok(_) => {
-                self.checked_profile(&path, account, &executable(&environment.runtime)?)?;
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
-            Err(_) => return Err("accountStorageUnavailable".into()),
-        }
         account.profile_name = custom;
         Ok(())
     }
@@ -198,7 +203,8 @@ impl AccountService {
             .ok_or("accountRemoved")?;
         let name = profile_name(account);
         validate_name(&name)?;
-        let document = self.document(account, &command)?;
+        let url = api_key::base_url(&account.credentials).ok_or("accountApiKeyInvalid")?;
+        let document = self.document(id, url, &command)?;
         let path = environment.home.join(format!("{name}.config.toml"));
         fs::create_dir_all(&environment.home).map_err(|_| "accountStorageUnavailable")?;
         match OpenOptions::new().write(true).create_new(true).open(&path) {
@@ -213,7 +219,7 @@ impl AccountService {
                 }
             }
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-                if self.checked_profile(&path, account, &command)? != document {
+                if self.checked_profile(&path, &store, id, &command)? != document {
                     storage::atomic_write(&path, document.as_bytes())?;
                 }
             }
