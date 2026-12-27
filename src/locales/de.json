@@ -148,6 +148,8 @@
   "limits": {
     "sidebar_title": "Kontingentübersicht",
     "current_account": "Aktiv",
+    "select_account": "Kontingent eines Kontos anzeigen",
+    "switch_account": "Wechseln",
     "previous_account": "Kontingent des vorherigen Kontos",
     "next_account": "Kontingent des nächsten Kontos",
     "sidebar_updated": "Aktualisiert",

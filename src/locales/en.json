@@ -148,6 +148,8 @@
   "limits": {
     "sidebar_title": "Quota overview",
     "current_account": "Current",
+    "select_account": "View account quota",
+    "switch_account": "Switch",
     "previous_account": "Previous quota account",
     "next_account": "Next quota account",
     "sidebar_updated": "Updated",

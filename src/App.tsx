@@ -1,4 +1,4 @@
-import { AccountsPage } from "@/components/accounts-page";
+import { AccountRestartReminder, AccountsPage } from "@/components/accounts-page";
 import { UsageRecoveryCard } from "@/components/usage-recovery-card";
 import { ScanWaitNotice } from "@/components/scan-wait-notice";
 import { ScreenEdgeIntro } from "@/components/screen-edge-intro";
@@ -347,6 +347,7 @@ export default function App() {
   return (
     <div className="relative flex h-screen overflow-hidden bg-background text-foreground">
       <div data-tauri-drag-region data-session-tabs-open={showSessionTabs || undefined} aria-hidden="true" className="absolute inset-x-0 top-0 z-10 h-[var(--window-controls-height)] select-none" />
+      {accounts.showRestartReminder ? <AccountRestartReminder onDismiss={accounts.dismissRestartReminder} /> : null}
       {view !== "settings" ? (
         <AppSidebar
           view={view}

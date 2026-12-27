@@ -2,7 +2,7 @@
 import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { AccountsPage as AccountCards } from "./accounts-page";
+import { AccountRestartReminder, AccountsPage as AccountCards } from "./accounts-page";
 import { useCodexAccounts } from "@/hooks/use-codex-accounts";
 import * as api from "@/lib/codex-accounts";
 import type { CodexLimitsResponse } from "@/lib/api";
@@ -23,7 +23,11 @@ function account(id: string, plan: string, remaining: number): api.CodexAccount 
 }
 let list: api.AccountList;
 function AccountsPage() {
-  return <AccountCards {...useCodexAccounts()} />;
+  const accounts = useCodexAccounts();
+  return <>
+    <AccountCards {...accounts} />
+    {accounts.showRestartReminder ? <AccountRestartReminder onDismiss={accounts.dismissRestartReminder} /> : null}
+  </>;
 }
 
 function commitStatus(status: api.AccountStatus) {

@@ -208,6 +208,7 @@
       letter-spacing: -0.025em;
     }
 
+    .quota-account-actions button:not([aria-busy="true"]) svg,
     .quota-reset-row svg {
       display: none;
     }

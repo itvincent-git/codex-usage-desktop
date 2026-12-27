@@ -148,6 +148,8 @@
   "limits": {
     "sidebar_title": "한도 개요",
     "current_account": "현재",
+    "select_account": "계정 할당량 보기",
+    "switch_account": "전환",
     "previous_account": "이전 계정 한도",
     "next_account": "다음 계정 한도",
     "sidebar_updated": "업데이트됨",

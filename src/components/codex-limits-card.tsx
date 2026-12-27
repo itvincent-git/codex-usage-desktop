@@ -7,7 +7,7 @@ import type { CodexLimitWindow, CodexLimitsResponse, CodexResetAnnouncement, Cod
 import { formatQuotaResetTime } from "@/lib/quota-reset-time";
 import { cn } from "@/lib/utils";
 import dayjs from "dayjs";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 type CodexLimitsCardProps = {
@@ -24,7 +24,14 @@ type CodexLimitsCardProps = {
 
 export type CodexSidebarLimitsProps = {
   compact?: boolean;
-  account?: { name: string; current: boolean; canSwitch: boolean; onPageChange: (step: number) => void };
+  account?: {
+    selector: ReactNode;
+    current: boolean;
+    switching: boolean;
+    onPageChange?: (step: number) => void;
+    action?: ReactNode;
+    switchError?: string | null;
+  };
   limits: CodexLimitsResponse | null;
   error: string | null;
   isLimitsRefreshing?: boolean;
@@ -155,16 +162,16 @@ export function CodexSidebarLimits({ compact = false, account, limits, error, is
       </div> : null}
       {account ? <div className={cn("relative flex min-w-0", compact ? "items-start gap-0.5" : "items-center gap-1", compact && account.current && "pb-4")}>
         <div aria-live="polite" aria-atomic="true" className={cn("min-w-0 flex-1 text-xs", compact ? "text-center" : "flex items-center gap-1")}>
-          <span className={cn("block min-w-0 truncate font-medium", compact && "text-[10px] leading-6")} title={account.name}>{account.name}</span>
+          {account.selector}
           {account.current ? <span className={cn("shrink-0 rounded bg-primary/10 px-1 text-primary", compact && "absolute inset-x-0 bottom-0 mx-auto w-fit")} title={t("limits.current_account")}>{t("limits.current_account")}</span> : null}
         </div>
-        {account.canSwitch ? <div className={cn("flex shrink-0", compact ? "gap-0.5" : "gap-1")} onKeyDown={(event) => {
+        {account.onPageChange ? <div className={cn("flex shrink-0", compact ? "gap-0.5" : "gap-1")} onKeyDown={(event) => {
           if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
           event.preventDefault();
-          account.onPageChange(event.key === "ArrowLeft" ? -1 : 1);
+          account.onPageChange?.(event.key === "ArrowLeft" ? -1 : 1);
         }}>
-          <Button type="button" size="icon" variant="secondary" className={cn("h-6 hover:translate-y-0", compact ? "w-4" : "w-6")} aria-label={t("limits.previous_account")} title={t("limits.previous_account")} onClick={() => account.onPageChange(-1)}><ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" /></Button>
-          <Button type="button" size="icon" variant="secondary" className={cn("h-6 hover:translate-y-0", compact ? "w-4" : "w-6")} aria-label={t("limits.next_account")} title={t("limits.next_account")} onClick={() => account.onPageChange(1)}><ChevronRight className="h-3.5 w-3.5" aria-hidden="true" /></Button>
+          <Button type="button" size="icon" variant="secondary" className={cn("h-6 hover:translate-y-0", compact ? "w-4" : "w-6")} aria-label={t("limits.previous_account")} title={t("limits.previous_account")} disabled={account.switching} onClick={() => account.onPageChange?.(-1)}><ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" /></Button>
+          <Button type="button" size="icon" variant="secondary" className={cn("h-6 hover:translate-y-0", compact ? "w-4" : "w-6")} aria-label={t("limits.next_account")} title={t("limits.next_account")} disabled={account.switching} onClick={() => account.onPageChange?.(1)}><ChevronRight className="h-3.5 w-3.5" aria-hidden="true" /></Button>
         </div> : null}
       </div> : null}
       {!compact && onRefreshLimits ? (
@@ -177,8 +184,11 @@ export function CodexSidebarLimits({ compact = false, account, limits, error, is
           activationError={windowActivationError}
           onRefresh={onRefreshLimits}
           onActivate={onActivateWindow}
+          accountAction={account?.action}
+          switching={account?.switching}
         />
       ) : null}
+      {account?.switchError ? <p role="alert" className="text-xs text-error-foreground">{account.switchError}</p> : null}
       {error && !limits ? (
         compact ? <p className="break-words text-center text-xs text-warning-foreground" title={errorLabel ?? t(quotaErrorKey(error))}>{t("limits.unavailable")}</p> : !savedAccount && isOAuthLoginError(error) ? (
           <div className="rounded-xl border border-warning/20 bg-warning/5 p-3 text-sm">
@@ -232,6 +242,8 @@ function LimitActions({
   activationError,
   onRefresh,
   onActivate,
+  accountAction,
+  switching,
 }: {
   window: CodexLimitWindow | null;
   showActivation: boolean;
@@ -241,10 +253,12 @@ function LimitActions({
   activationError?: string | null;
   onRefresh: () => void;
   onActivate?: () => void;
+  accountAction?: ReactNode;
+  switching?: boolean;
 }) {
   const { t } = useTranslation();
   const canActivate = window !== null && window.usedPercent <= 0;
-  const busy = isRefreshing || isActivating;
+  const busy = isRefreshing || isActivating || switching;
   const activationAlreadyRequested = activationStatus === "started" || activationStatus === "recentlyRequested";
   const statusText = activationError
     ? activationError
@@ -254,11 +268,12 @@ function LimitActions({
 
   return (
     <div className="space-y-2">
-      <div className="flex gap-1.5">
-        <Button type="button" size="sm" variant="secondary" className="h-8 min-w-0 flex-1 gap-1 px-1.5 text-xs" aria-label={t("limits.query_action")} title={t("limits.query_desc")} disabled={busy} onClick={onRefresh}>
+      <div className={cn("flex gap-1.5", accountAction && "quota-account-actions")}>
+        <Button type="button" size="sm" variant="secondary" className="h-8 min-w-0 flex-1 gap-1 px-1.5 text-xs" aria-label={t("limits.query_action")} title={t("limits.query_desc")} aria-busy={isRefreshing} disabled={busy} onClick={onRefresh}>
           {isRefreshing ? <LoaderCircle className="h-3 w-3 shrink-0 animate-spin" /> : <RefreshCw className="h-3 w-3 shrink-0" />}
           <span className="truncate">{t("limits.query_action")}</span>
         </Button>
+        {accountAction}
         {showActivation && onActivate ? (
           <Button type="button" size="sm" className="h-8 min-w-0 flex-1 gap-1 px-1.5 text-xs" aria-label={t(isActivating ? "limits.activating_action" : "limits.activate_action")} title={statusText} disabled={busy || !canActivate || activationAlreadyRequested} onClick={onActivate}>
             {isActivating ? <LoaderCircle className="h-3 w-3 shrink-0 animate-spin" /> : <Play className="h-3 w-3 shrink-0" />}

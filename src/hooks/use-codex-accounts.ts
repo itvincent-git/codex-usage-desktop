@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { fetchCodexAccountStatus, listCodexAccounts, type AccountList, type CodexAccount } from "@/lib/codex-accounts";
+import { fetchCodexAccountStatus, listCodexAccounts, switchCodexAccount, type AccountList, type CodexAccount } from "@/lib/codex-accounts";
+
+const restartReminderKey = "accounts_hide_restart_reminder:v1";
 
 export function accountVersionKey(account: CodexAccount) {
   return JSON.stringify([account.id, account.identity.userId, account.identity.workspaceId, account.credentialVersion]);
@@ -20,6 +22,9 @@ export function useCodexAccounts() {
   const [listError, setListError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState<Set<string>>(new Set());
   const [refreshErrors, setRefreshErrors] = useState<Record<string, { message: string; updatedAt?: string }>>({});
+  const [switching, setSwitching] = useState(false);
+  const [showRestartReminder, setShowRestartReminder] = useState(false);
+  const [reloginId, setReloginId] = useState<string | null>(null);
   const generation = useRef(0);
   const latestQuota = useRef<LocalQuota>(undefined);
   const inFlight = useRef(new Map<string, Promise<void>>());
@@ -96,12 +101,35 @@ export function useCodexAccounts() {
     return request;
   }, [reload]);
 
+  const switchAccount = async (id: string) => {
+    if (switching || !list?.authContext || list.switchError) return;
+    setSwitching(true);
+    try {
+      const result = await switchCodexAccount(id, list.authContext);
+      if (result.verified && result.restartRequired) {
+        let hidden = false;
+        try { hidden = localStorage.getItem(restartReminderKey) === "true"; } catch { /* Show the reminder when storage is unavailable. */ }
+        if (!hidden) setShowRestartReminder(true);
+      }
+      return result;
+    } finally {
+      setSwitching(false);
+    }
+  };
+
+  const dismissRestartReminder = (hide: boolean) => {
+    if (hide) {
+      try { localStorage.setItem(restartReminderKey, "true"); } catch { /* Keep reminders enabled when storage is unavailable. */ }
+    }
+    setShowRestartReminder(false);
+  };
+
   const refreshError = (account: CodexAccount) => {
     const failure = refreshErrors[accountVersionKey(account)];
     return failure?.updatedAt === account.status?.updatedAt.limits ? failure?.message : undefined;
   };
 
-  return { list, listError, reload, refresh, refreshing, refreshError };
+  return { list, listError, reload, refresh, refreshing, refreshError, switching, switchAccount, showRestartReminder, dismissRestartReminder, reloginId, setReloginId };
 }
 
 export type CodexAccounts = ReturnType<typeof useCodexAccounts>;

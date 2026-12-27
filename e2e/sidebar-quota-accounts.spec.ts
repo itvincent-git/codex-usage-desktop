@@ -73,6 +73,8 @@ describe("sidebar quota accounts", () => {
     const previous = sidebar.$('button[aria-label="Previous quota account"]');
     const next = sidebar.$('button[aria-label="Next quota account"]');
     const refresh = sidebar.$('button[aria-label="Check limits"]');
+    const picker = sidebar.$('button[aria-label^="View account quota"]');
+    const switchButton = sidebar.$('button[aria-label="Switch Codex sign-in"]');
     const activate = sidebar.$('button[aria-label="Start limit window"]');
     const fiveHour = sidebar.$('[data-testid="limit-row-5-hour"]');
     const weekly = sidebar.$('[data-testid="limit-row-weekly"]');
@@ -91,7 +93,7 @@ describe("sidebar quota accounts", () => {
       const name = `${user}@example.test`;
       const row = await browser.execute((element, name) => {
         const header = element.parentElement!;
-        const controls = header.querySelectorAll(`span[title="${name}"], button`);
+        const controls = header.querySelectorAll(`span[title="${name}"], button:not([aria-haspopup])`);
         const centers = Array.from(controls, (control) => {
           const rect = control.getBoundingClientRect();
           return rect.top + rect.height / 2;
@@ -111,6 +113,7 @@ describe("sidebar quota accounts", () => {
       await next.waitForDisplayed({ timeout: 90_000 });
       await assertAccount("alice");
       await assertSwitchRow("alice", true);
+      await expect(switchButton).not.toExist();
       await expect(identity).toHaveText(expect.stringContaining("Current"));
       await expect(fiveHour).toHaveText(expect.stringContaining("80%"));
       await assertTrayQuota("alice", 80);
@@ -147,11 +150,35 @@ describe("sidebar quota accounts", () => {
 
       await previous.click();
       await assertAccount("archive");
+      await expect(sidebar.$('button[aria-label="Sign in again"]')).toBeDisplayed();
+      await expect(switchButton).not.toExist();
+      await sidebar.$('button[aria-label="Sign in again"]').click();
+      const loginDialog = $('[role="dialog"][aria-labelledby="account-add-title"]');
+      await expect(loginDialog).toHaveText(expect.stringContaining("Sign in again"));
+      await loginDialog.$('button[aria-label="Close"]').click();
+      await $('[data-testid="dashboard-nav-tab"]').click();
       await expect(fiveHour).toHaveText(expect.stringContaining("62%"));
       await next.click();
       await assertAccount("alice");
-      await next.click();
+      // The embedded driver omits the pointerdown event used by Radix.
+      await picker.execute((button) => button.focus());
+      await browser.keys("Enter");
+      const menu = $('[role="menu"]');
+      await menu.waitForDisplayed();
+      await expect(menu).toHaveText(expect.stringContaining("Monthly quota 85%"));
+      const bobOption = $('//*[@role="menuitem" and contains(., "bob@example.test")]');
+      await expect(bobOption).toHaveText(expect.stringContaining("5-hour quota 25%"));
+      await expect(bobOption).toHaveText(expect.stringContaining("Weekly quota 60%"));
+      await bobOption.click();
       await assertAccount("bob");
+      await expect(switchButton).toBeEnabled();
+      const row = await browser.execute((query, change) => {
+        const a = query.getBoundingClientRect();
+        const b = change.getBoundingClientRect();
+        return a.top === b.top && a.right <= b.left && b.right <= change.closest("section")!.getBoundingClientRect().right;
+      }, await refresh, await switchButton);
+      expect(row).toBe(true);
+      expect(readFileSync(authPath, "utf8")).toBe(auth);
       await expect(fiveHour).toHaveText(expect.stringContaining("25%"));
       await expect(weekly).toHaveText(expect.stringContaining("60%"));
       await assertTrayQuota("alice", 80);
@@ -225,6 +252,7 @@ describe("sidebar quota accounts", () => {
       await invoke("remove_codex_account", { accountId: charlie.id });
       await assertAccount("alice");
       for (const id of ["alice", "bob", "free", "archive"]) await invoke("remove_codex_account", { accountId: id });
+      await expect(picker).not.toExist();
       await expect(previous).not.toExist();
       await expect(next).not.toExist();
       await expect(identity).toHaveText(expect.stringContaining("alice@example.test"));
@@ -237,4 +265,37 @@ describe("sidebar quota accounts", () => {
       await releaseStatus();
     }
   }).timeout(120_000);
+
+  run("switches the previewed account from the sidebar and updates the tray", async () => {
+    await browser.execute(() => {
+      localStorage.setItem("language", "zh");
+      localStorage.setItem("sidebar_width", "160");
+      localStorage.setItem("sidebar_collapsed", "false");
+      localStorage.removeItem("accounts_hide_restart_reminder:v1");
+    });
+    await browser.refresh();
+    const sidebar = $(".sidebar-limits");
+    await sidebar.$('span[title="alice@example.test"]').waitForDisplayed();
+    writeFileSync(process.env.CODEX_USAGE_ACCOUNTS_LOGIN_AUTH!, JSON.stringify(accountCredentials("dave")));
+    await login(null);
+    const picker = sidebar.$('button[aria-label^="查看账号额度"]');
+    await picker.waitForDisplayed();
+    await picker.execute((button) => button.focus());
+    await browser.keys("Enter");
+    await $('[role="menu"]').waitForDisplayed();
+    await $('//*[@role="menuitem" and contains(., "dave@example.test")]').click();
+    const change = sidebar.$('button[aria-label="切换到此账号"]');
+    await change.waitForEnabled();
+    await expect(change).toHaveText("切换");
+    await expect(sidebar.$('button[aria-label="查询限额"]')).toBeDisplayed();
+    const authPath = join(process.env.CODEX_HOME!, "auth.json");
+    expect(JSON.parse(readFileSync(authPath, "utf8"))).toEqual(accountCredentials("alice"));
+    await change.click();
+    await $('dialog[aria-labelledby="account-restart-title"]').$("button=我知道了").click();
+    await expect(change).not.toExist();
+    await expect(sidebar.$('[title="当前"]')).toBeDisplayed();
+    await expect(sidebar.$('span[title="dave@example.test"]')).toBeDisplayed();
+    expect(JSON.parse(readFileSync(authPath, "utf8"))).toEqual(accountCredentials("dave"));
+    await browser.waitUntil(async () => (await invoke<TrayPopoverData | null>("get_tray_popover"))?.account === "dave@example.test");
+  }).timeout(90_000);
 });

@@ -8,10 +8,31 @@ import { Button } from "@/components/ui/button";
 import { accountVersionKey, type CodexAccounts } from "@/hooks/use-codex-accounts";
 import { useModalFocus } from "@/hooks/use-modal-focus";
 import { openUrl } from "@/lib/api";
-import { addCodexApiKey, cancelCodexAccountLogin, getCodexAccountLogin, importCurrentCodexAccount, prepareCodexApiProfile, renameCodexApiProfile, removeCodexAccount, startCodexAccountLogin, switchCodexAccount, type CodexAccount, type LoginTask } from "@/lib/codex-accounts";
+import { addCodexApiKey, cancelCodexAccountLogin, getCodexAccountLogin, importCurrentCodexAccount, prepareCodexApiProfile, renameCodexApiProfile, removeCodexAccount, startCodexAccountLogin, type CodexAccount, type LoginTask } from "@/lib/codex-accounts";
 import { formatQuotaResetTime } from "@/lib/quota-reset-time";
 
-const restartReminderKey = "accounts_hide_restart_reminder:v1";
+export function AccountRestartReminder({ onDismiss }: { onDismiss: (hide: boolean) => void }) {
+  const { t } = useTranslation();
+  const [dontRemindAgain, setDontRemindAgain] = useState(false);
+  const restartDialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    restartDialog.current?.showModal();
+    restartDialog.current?.querySelector<HTMLButtonElement>("button")?.focus();
+  }, []);
+  const dismissRestartReminder = () => onDismiss(dontRemindAgain);
+  return <dialog ref={restartDialog} aria-modal="true" aria-labelledby="account-restart-title" aria-describedby="account-restart-description account-restart-cli" className="!m-auto w-[min(28rem,calc(100%-2rem))] space-y-4 rounded-xl border border-border bg-surface p-6 text-foreground shadow-xl backdrop:bg-black/40" onCancel={(event) => { event.preventDefault(); dismissRestartReminder(); }}>
+    <h2 id="account-restart-title" className="text-lg font-semibold">{t("accounts.switched")}</h2>
+    <p id="account-restart-description" className="text-sm text-muted-foreground">{t("accounts.restart_required")}</p>
+    <div id="account-restart-cli" className="space-y-2 text-sm text-muted-foreground">
+      <p>{t("accounts.restart_cli")}</p>
+      <code className="block select-text rounded-lg bg-muted p-3 font-mono text-foreground">codex --no-daemon</code>
+      <p>{t("accounts.restart_cli_stop")}</p>
+      <code className="block select-text rounded-lg bg-muted p-3 font-mono text-foreground">codex app-server daemon stop</code>
+    </div>
+    <label className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground"><input type="checkbox" checked={dontRemindAgain} onChange={(event) => setDontRemindAgain(event.target.checked)} />{t("accounts.dont_remind_again")}</label>
+    <div className="flex justify-end"><Button onClick={dismissRestartReminder}>{t("accounts.got_it")}</Button></div>
+  </dialog>;
+}
 
 function AddAccountDialog({ children, title, onClose }: { children: ReactNode; title: string; onClose: () => void }) {
   const { t } = useTranslation();
@@ -58,7 +79,7 @@ function ApiKeyForm({ busy, account, onSave }: { busy: boolean; account: CodexAc
   </form>;
 }
 
-export function AccountsPage({ list, listError, reload, refresh, refreshing, refreshError }: CodexAccounts) {
+export function AccountsPage({ list, listError, reload, refresh, refreshing, refreshError, switchAccount, switching, reloginId, setReloginId }: CodexAccounts) {
   const { t, i18n } = useTranslation();
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -72,9 +93,6 @@ export function AccountsPage({ list, listError, reload, refresh, refreshing, ref
   const continueLoginButton = useRef<HTMLButtonElement>(null);
   const [pendingRemoval, setPendingRemoval] = useState<CodexAccount | null>(null);
   const removalDialog = useRef<HTMLDialogElement>(null);
-  const [showRestartReminder, setShowRestartReminder] = useState(false);
-  const [dontRemindAgain, setDontRemindAgain] = useState(false);
-  const restartDialog = useRef<HTMLDialogElement>(null);
   const [codeCopyState, setCodeCopyState] = useState<"idle" | "copied" | "failed">("idle");
   const [urlCopyState, setUrlCopyState] = useState<"idle" | "copied" | "failed">("idle");
   const message = (code: string) => t(`accounts.errors.${code.split(":")[0]}`, { defaultValue: t("accounts.errors.generic") });
@@ -86,21 +104,6 @@ export function AccountsPage({ list, listError, reload, refresh, refreshing, ref
     if (activeLogin) setTask((previous) => previous?.id === activeLogin.id && previous.state !== "running" ? previous : activeLogin);
   }, [activeLogin]);
   useEffect(() => { if (pendingRemoval) removalDialog.current?.showModal(); }, [pendingRemoval]);
-  useEffect(() => {
-    if (showRestartReminder) {
-      restartDialog.current?.showModal();
-      restartDialog.current?.querySelector<HTMLButtonElement>("button")?.focus();
-    }
-  }, [showRestartReminder]);
-
-  const dismissRestartReminder = () => {
-    if (dontRemindAgain) {
-      try { localStorage.setItem(restartReminderKey, "true"); } catch { /* Keep reminders enabled when storage is unavailable. */ }
-    }
-    setShowRestartReminder(false);
-    setDontRemindAgain(false);
-  };
-
   const run = async (key: string, action: () => Promise<unknown>) => {
     if (busy) return;
     setBusy(key); setError(null); setNotice(null);
@@ -122,6 +125,15 @@ export function AccountsPage({ list, listError, reload, refresh, refreshing, ref
     setShowAddAccount(true);
     return run("login", async () => { setTask(null); setCodeCopyState("idle"); setUrlCopyState("idle"); setTask(await startCodexAccountLogin(device, id)); });
   };
+  const openRelogin = useEffectEvent((id: string) => {
+    setReloginId(null);
+    setLoginAccountId(id);
+    setTask(null);
+    setError(null);
+    setNotice(null);
+    setShowAddAccount(true);
+  });
+  useEffect(() => { if (reloginId) openRelogin(reloginId); }, [reloginId]);
   const openAddAccount = () => {
     if (task?.state !== "running") { setTask(null); setLoginAccountId(null); setError(null); setNotice(null); }
     setShowAddAccount(true);
@@ -335,17 +347,11 @@ export function AccountsPage({ list, listError, reload, refresh, refreshing, ref
         const updatedAt = Object.values(status?.updatedAt ?? {}).sort()[0];
         const partUpdates = Object.entries(status?.updatedAt ?? {}).map(([part, at]) => ({ part, time: new Date(at).toLocaleString(locale) }));
         const sharedUpdateTime = partUpdates.length === 3 && partUpdates.every(({ time }) => time === partUpdates[0].time) ? partUpdates[0].time : null;
-        const switchAccount = () => void run(account.id, async () => {
-          const result = await switchCodexAccount(account.id, list.authContext!);
-          if (!result.verified) return;
-          setNotice(t(result.restartRequired ? "accounts.switch_notice" : "accounts.switched"));
-          if (result.restartRequired) {
-            let hidden = false;
-            try { hidden = localStorage.getItem(restartReminderKey) === "true"; } catch { /* Show the reminder when storage is unavailable. */ }
-            if (!hidden) setShowRestartReminder(true);
-          }
+        const switchToAccount = () => void run(account.id, async () => {
+          const result = await switchAccount(account.id);
+          if (result?.verified) setNotice(t(result.restartRequired ? "accounts.switch_notice" : "accounts.switched"));
         });
-        const switchDisabled = !!busy || !!list.switchError || !list.authContext || account.current;
+        const switchDisabled = !!busy || switching || !!list.switchError || !list.authContext || account.current;
         if (account.authMode === "apikey") return <article key={account.id} data-account-id={account.id} aria-current={account.current ? "true" : undefined} className="account-card">
           <header>
             <div className="account-identity"><h2>{account.email ?? "API Key"}</h2>{account.current ? <span className="account-current" title={t("accounts.current_hint")}><Check aria-hidden="true" />{t("accounts.current")}</span> : null}</div>
@@ -427,11 +433,11 @@ export function AccountsPage({ list, listError, reload, refresh, refreshing, ref
             </details>
             <div className="account-actions">
               <Button size="sm" variant="ghost" className="account-icon-button" aria-label={t("accounts.refresh")} title={t("accounts.refresh")} aria-busy={isRefreshing} disabled={isRefreshing} onClick={() => void refresh(account)}><RefreshCw className={`h-3.5 w-3.5${isRefreshing ? " animate-spin motion-reduce:animate-none" : ""}`} aria-hidden="true" /></Button>
-              {status?.needsLogin ? <Button size="sm" variant="secondary" disabled={!!busy || loginRunning} onClick={() => void login(false, account.id)}>{t("accounts.relogin")}</Button> : <Button size="sm" variant={account.current ? "secondary" : "primary"} disabled={switchDisabled} onClick={switchAccount}>{t(account.current ? "accounts.current_account" : "accounts.switch")}</Button>}
+              {status?.needsLogin ? <Button size="sm" variant="secondary" disabled={!!busy || loginRunning} onClick={() => void login(false, account.id)}>{t("accounts.relogin")}</Button> : <Button size="sm" variant={account.current ? "secondary" : "primary"} disabled={switchDisabled} onClick={switchToAccount}>{t(account.current ? "accounts.current_account" : "accounts.switch")}</Button>}
               <DropdownMenu>
                 <DropdownMenuTrigger asChild><Button size="sm" variant="ghost" className="account-icon-button" aria-label={t("accounts.more")} title={t("accounts.more")}><Ellipsis className="h-3.5 w-3.5" aria-hidden="true" /></Button></DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
-                  {status?.needsLogin ? <DropdownMenuItem disabled={switchDisabled} onSelect={switchAccount}>{t("accounts.switch")}</DropdownMenuItem> : <DropdownMenuItem disabled={!!busy || loginRunning} onSelect={() => void login(false, account.id)}>{t("accounts.relogin")}</DropdownMenuItem>}
+                  {status?.needsLogin ? <DropdownMenuItem disabled={switchDisabled} onSelect={switchToAccount}>{t("accounts.switch")}</DropdownMenuItem> : <DropdownMenuItem disabled={!!busy || loginRunning} onSelect={() => void login(false, account.id)}>{t("accounts.relogin")}</DropdownMenuItem>}
                   <DropdownMenuItem className="text-error-foreground" disabled={!!busy} onSelect={() => setPendingRemoval(account)}>{t("accounts.remove")}</DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
@@ -441,18 +447,6 @@ export function AccountsPage({ list, listError, reload, refresh, refreshing, ref
       })}
     </div>
     <p className="accounts-context"><Info aria-hidden="true" /><span>{t("accounts.history_scope")}</span></p>
-    {showRestartReminder ? <dialog ref={restartDialog} aria-modal="true" aria-labelledby="account-restart-title" aria-describedby="account-restart-description account-restart-cli" className="!m-auto w-[min(28rem,calc(100%-2rem))] space-y-4 rounded-xl border border-border bg-surface p-6 text-foreground shadow-xl backdrop:bg-black/40" onCancel={(event) => { event.preventDefault(); dismissRestartReminder(); }}>
-      <h2 id="account-restart-title" className="text-lg font-semibold">{t("accounts.switched")}</h2>
-      <p id="account-restart-description" className="text-sm text-muted-foreground">{t("accounts.restart_required")}</p>
-      <div id="account-restart-cli" className="space-y-2 text-sm text-muted-foreground">
-        <p>{t("accounts.restart_cli")}</p>
-        <code className="block select-text rounded-lg bg-muted p-3 font-mono text-foreground">codex --no-daemon</code>
-        <p>{t("accounts.restart_cli_stop")}</p>
-        <code className="block select-text rounded-lg bg-muted p-3 font-mono text-foreground">codex app-server daemon stop</code>
-      </div>
-      <label className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground"><input type="checkbox" checked={dontRemindAgain} onChange={(event) => setDontRemindAgain(event.target.checked)} />{t("accounts.dont_remind_again")}</label>
-      <div className="flex justify-end"><Button onClick={dismissRestartReminder}>{t("accounts.got_it")}</Button></div>
-    </dialog> : null}
     {pendingRemoval ? <dialog ref={removalDialog} role="alertdialog" aria-modal="true" aria-labelledby="account-removal-title" aria-describedby="account-removal-description" className="!m-auto w-[min(28rem,calc(100%-2rem))] space-y-4 rounded-xl border border-border bg-surface p-6 text-foreground shadow-xl backdrop:bg-black/40" onCancel={(event) => { event.preventDefault(); setPendingRemoval(null); }}>
       <h2 id="account-removal-title" className="text-lg font-semibold">{t("accounts.remove")}</h2>
       <p className="break-words text-sm font-medium">{pendingRemoval.email ?? pendingRemoval.id}</p>

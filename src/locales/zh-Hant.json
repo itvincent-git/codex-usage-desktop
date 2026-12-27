@@ -148,6 +148,8 @@
   "limits": {
     "sidebar_title": "額度概覽",
     "current_account": "目前",
+    "select_account": "查看帳號額度",
+    "switch_account": "切換",
     "previous_account": "上一個額度帳號",
     "next_account": "下一個額度帳號",
     "sidebar_updated": "已更新",

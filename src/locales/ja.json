@@ -148,6 +148,8 @@
   "limits": {
     "sidebar_title": "上限の概要",
     "current_account": "現在",
+    "select_account": "アカウントの利用枠を表示",
+    "switch_account": "切り替え",
     "previous_account": "前のアカウントの上限",
     "next_account": "次のアカウントの上限",
     "sidebar_updated": "更新済み",
