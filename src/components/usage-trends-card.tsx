@@ -134,6 +134,8 @@ export function UsageTrendsCard({ daily, metrics, cacheHitRate, chartHeight = 30
   const [view, setView] = viewState ?? localView;
   const isQuotaView = !compact && view === "quota";
   const [hiddenSeries, setHiddenSeries] = useState<Set<ChartSeriesKey>>(() => new Set());
+  const hasFiveHour = daily.some((day) => day.fiveHourPercent != null);
+  const hasWeekly = daily.some((day) => day.weeklyPercent != null);
   const trendData = daily.map((day) => ({
     date: day.date,
     shortDate: formatTrendDateLabel(day.date),
@@ -142,8 +144,8 @@ export function UsageTrendsCard({ daily, metrics, cacheHitRate, chartHeight = 30
     outputTokens: day.outputTokens,
     totalTokens: day.totalTokens,
     costUSD: day.costUSD,
-    fiveHourPercent: day.fiveHourPercent ?? null,
-    weeklyPercent: day.weeklyPercent ?? null,
+    fiveHourPercent: day.fiveHourPercent ?? (hasFiveHour && day.totalTokens === 0 ? 0 : null),
+    weeklyPercent: day.weeklyPercent ?? (hasWeekly && day.totalTokens === 0 ? 0 : null),
   }));
 
   const maxDailyTokens = Math.max(...daily.map((day) => day.totalTokens), 1);
@@ -152,7 +154,7 @@ export function UsageTrendsCard({ daily, metrics, cacheHitRate, chartHeight = 30
   const costAxisWidth = getYAxisWidth(maxDailyCost, formatCurrencyShort, 72);
   const maxDailyQuota = Math.max(...daily.flatMap((day) => [day.fiveHourPercent ?? 0, day.weeklyPercent ?? 0]), 1);
   const quotaAxisWidth = getYAxisWidth(maxDailyQuota, (value) => `${formatNumber(value)}%`, 72);
-  const hasQuotaData = daily.some((day) => day.fiveHourPercent != null || day.weeklyPercent != null);
+  const hasQuotaData = hasFiveHour || hasWeekly;
 
   const toggleSeries = (dataKey: ChartSeriesKey) => {
     setHiddenSeries((current) => {
@@ -376,7 +378,7 @@ export function UsageTrendsCard({ daily, metrics, cacheHitRate, chartHeight = 30
                   strokeWidth={2.5}
                   dot={{ r: 2.8, strokeWidth: 1.5, fill: "rgb(var(--surface))" }}
                   activeDot={{ r: 5.5, strokeWidth: 2.25, fill: "rgb(var(--surface))" }}
-                  connectNulls={false}
+                  connectNulls
                   hide={hiddenSeries.has(item.dataKey)}
                   isAnimationActive={false}
                 />

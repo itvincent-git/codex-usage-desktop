@@ -99,7 +99,7 @@ describe("UsageTrendTooltip", () => {
     expect(costLegend).toHaveAttribute("aria-pressed", "false");
   });
 
-  it("switches lines while keeping tokens, gaps, and values over 100%", async () => {
+  it("switches lines while keeping tokens, zeroes, and values over 100%", async () => {
     const user = userEvent.setup();
     const { container } = render(<UsageTrendsCard daily={daily} metrics={[]} cacheHitRate={0} />);
     const views = within(screen.getByRole("group", { name: "Trend view" }));
@@ -121,9 +121,9 @@ describe("UsageTrendTooltip", () => {
     expect(container.querySelector('.recharts-line-curve[stroke="rgb(var(--primary))"]')).not.toBeInTheDocument();
     expect(container.querySelectorAll(".recharts-bar-rectangle")).toHaveLength(tokenBars);
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
-    // Missing day remains a gap; isolated observations still render as dots.
+    // Connect observations without drawing a dot for an unknown reading.
     expect(container.querySelectorAll('.recharts-line-dot[stroke="#f97316"]')).toHaveLength(2);
-    expect(container.querySelector('.recharts-line-curve[stroke="#f97316"]')?.getAttribute("d") ?? "").not.toMatch(/[LC]/);
+    expect(container.querySelector('.recharts-line-curve[stroke="#f97316"]')?.getAttribute("d") ?? "").toMatch(/[LC]/);
     expect(container.querySelector('.recharts-line-curve[stroke="#f43f5e"]')).toHaveAttribute("stroke-dasharray", "5 4");
 
     const fiveHour = screen.getByRole("button", { name: "5h usage" });
@@ -135,6 +135,18 @@ describe("UsageTrendTooltip", () => {
     expect(container.querySelector('.recharts-line-curve[stroke="rgb(var(--primary))"]')).toBeInTheDocument();
     await user.click(views.getByRole("button", { name: "Quota" }));
     expect(screen.getByRole("button", { name: "5h usage" })).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("plots idle days at zero for both quota lines", async () => {
+    const user = userEvent.setup();
+    const idle = { ...daily[1], totalTokens: 0, inputTokens: 0, cachedInputTokens: 0, outputTokens: 0, costUSD: 0, weeklyPercent: null };
+    const { container } = render(<UsageTrendsCard daily={[daily[0], idle, { ...daily[2], fiveHourPercent: 0, weeklyPercent: 0 }]} metrics={[]} cacheHitRate={0} />);
+    await user.click(screen.getByRole("button", { name: "Quota" }));
+    for (const stroke of ["#f97316", "#f43f5e"]) {
+      const dots = container.querySelectorAll(`.recharts-line-dot[stroke="${stroke}"]`);
+      expect(dots).toHaveLength(3);
+      expect(dots[1].getAttribute("cy")).toBe(dots[2].getAttribute("cy"));
+    }
   });
 
   it("distinguishes unavailable quota from zero and updates when the range changes", async () => {

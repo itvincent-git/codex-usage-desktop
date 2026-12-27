@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import type { CodexLimitsResponse, ExportFormat, OverviewResponse, RangeKey } from "@/lib/api";
 import { formatCompactNumber, formatCurrencyShort, formatPercent } from "@/lib/formatters";
-import { formatDuration, getRangeLabel } from "@/lib/usage-dashboard";
+import { formatDuration, formatQuotaUsage, getRangeLabel } from "@/lib/usage-dashboard";
 import type { MetricCardData } from "@/lib/usage-dashboard";
 import { UsageTrendsCard, type TrendView } from "@/components/usage-trends-card";
 import { useState } from "react";
@@ -49,10 +49,6 @@ export function DashboardHeroCard({
   const [activeTab, setActiveTab] = useState<"projects" | "models" | "dates">("projects");
 
   const [trendView, setTrendView] = useState<TrendView>("cost");
-  const quotaTotal = (key: "fiveHourPercent" | "weeklyPercent") => {
-    const values = overview.daily.map((day) => day[key]).filter((value) => value != null);
-    return values.length ? `≈${formatPercent(values.reduce((sum, value) => sum + value, 0) / 100)}` : "—";
-  };
 
   const totalCost = overview.totals.costUSD;
   const models = overview.models ?? [];
@@ -150,8 +146,8 @@ export function DashboardHeroCard({
                       className="flex flex-1 flex-wrap gap-x-3 gap-y-1 text-xs tabular-nums text-muted-foreground hover:text-foreground hover:underline"
                       onClick={() => setTrendView("quota")}
                     >
-                      <span className="whitespace-nowrap">{t("trends.five_hour_usage")} {quotaTotal("fiveHourPercent")}</span>
-                      <span className="whitespace-nowrap">{t("trends.weekly_monthly_usage")} {quotaTotal("weeklyPercent")}</span>
+                      <span className="whitespace-nowrap">{t("trends.five_hour_usage")} {formatQuotaUsage(overview, "fiveHourPercent")}</span>
+                      <span className="whitespace-nowrap">{t("trends.weekly_monthly_usage")} {formatQuotaUsage(overview, "weeklyPercent")}</span>
                     </button>
                   </div>
                 </div>

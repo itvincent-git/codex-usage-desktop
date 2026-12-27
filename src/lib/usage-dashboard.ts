@@ -89,12 +89,23 @@ export function getExportDialogOptions(
   };
 }
 
+export function formatQuotaUsage(
+  overview: OverviewResponse,
+  key: "fiveHourPercent" | "weeklyPercent",
+  days = 1,
+) {
+  const values = overview.daily.map((day) => day[key]).filter((value) => value != null);
+  return values.length ? `≈${formatPercent(values.reduce((sum, value) => sum + value, 0) / days / 100)}` : "—";
+}
+
 export function buildMetricCards(
   overview: OverviewResponse,
   range: RangeKey,
   t?: (key: string, options?: any) => string,
 ): MetricCardData[] {
   const formatDays = t ? t("metrics.tokens.detail", { days: overview.days }) : `${overview.days}-day total`;
+  const fiveHour = formatQuotaUsage(overview, "fiveHourPercent", overview.days);
+  const weekly = formatQuotaUsage(overview, "weeklyPercent", overview.days);
   const formatAvg = t ? t("metrics.average.detail") : "Tokens & cost per day";
   const formatCache = t ? t("metrics.cache.detail", { tokens: formatCompactNumber(overview.totals.cachedInputTokens) }) : `${formatCompactNumber(overview.totals.cachedInputTokens)} cached tokens`;
   const formatCostM = t ? t("metrics.costPerMillion.detail") : "Blended cost per million";
@@ -110,7 +121,9 @@ export function buildMetricCards(
       kind: "average",
       label: t ? t("metrics.average.label") : "Avg / Day",
       value: `${formatCompactNumber(overview.totals.avgTokensPerDay)} / ${formatCurrencyShort(overview.totals.avgCostPerDay)}`,
-      detail: formatAvg,
+      detail: fiveHour === "—" && weekly === "—"
+        ? formatAvg
+        : `${t?.("sessions.quota.five_hour") ?? "5h"} ${fiveHour} · ${t?.("sessions.quota.weekly") ?? "Weekly"} ${weekly}`,
     },
     {
       kind: "cache",

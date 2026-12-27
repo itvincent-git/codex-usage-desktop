@@ -82,6 +82,7 @@ describe("dashboard quota trends", () => {
     const totals = $('[data-testid="quota-totals"]');
     await expect(totals).toHaveText(expect.stringContaining("150.0%"));
     await expect(totals).toHaveText(expect.stringContaining("10.0%"));
+    await expect($(`${card} .trend-metrics`)).toHaveText(expect.stringContaining("5h ≈21.4% · Weekly ≈1.4%"));
     await totals.click();
     await expect($(views).$('button=Quota')).toHaveAttribute("aria-pressed", "true");
     await expect($(card).$('button=5h usage')).toBeDisplayed();
@@ -123,7 +124,7 @@ describe("dashboard quota trends", () => {
     await expect($(views).$('button=Cost')).toHaveAttribute("aria-pressed", "true");
     await expect(totals).toHaveText(expect.stringContaining("300.0%"));
     await $(`${card} .recharts-wrapper`).click();
-    await browser.waitUntil(async () => await $(card).$$('.recharts-line-dot[stroke="#f97316"]').length === 3);
+    await browser.waitUntil(async () => await $(card).$$('.recharts-line-dot[stroke="#f97316"]').length === 13);
     await expect($(views).$('button=Quota')).toHaveAttribute("aria-pressed", "true");
     await browser.saveScreenshot("/tmp/codex-dashboard-quota-trends.png");
 
