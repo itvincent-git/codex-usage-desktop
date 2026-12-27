@@ -396,7 +396,7 @@ export default function App() {
         aria-hidden={hasModal || undefined}
         inert={hasModal || undefined}
       >
-      <div className={`relative mx-auto flex min-h-full w-full max-w-layout flex-col px-6 pb-8 content-sm:px-8 content-lg:px-10 ${view === "settings" ? "pt-0" : "pt-4"}`}>
+      <div className={`relative flex min-h-full w-full flex-col pb-8 ${view === "settings" ? "mx-auto max-w-layout px-6 pt-0 content-sm:px-8 content-lg:px-10" : "px-3 pt-4"}`}>
         <div
           aria-hidden="true"
           className="pointer-events-none absolute right-10 top-3 h-40 w-40 rounded-full bg-[radial-gradient(circle,_rgba(10,10,10,0.08)_1px,_transparent_1px)] bg-[length:14px_14px] opacity-60"

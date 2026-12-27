@@ -45,6 +45,7 @@ describe("page layouts beside the sidebar", () => {
           return {
             width: window.innerWidth,
             contentWidth: bounds.width,
+            leftGap: content.querySelector("main")!.getBoundingClientRect().left - bounds.left,
             scrollWidth: scroller.scrollWidth,
             clientWidth: scroller.clientWidth,
             overflowing: Array.from(content.querySelectorAll("*"))
@@ -58,6 +59,7 @@ describe("page layouts beside the sidebar", () => {
         });
         expect(layout.width).toBe(1100);
         expect(layout.contentWidth).toBe(740);
+        expect(layout.leftGap).toBe(12);
         expect(layout.scrollWidth).toBeLessThanOrEqual(layout.clientWidth);
         expect(layout.overflowing).toEqual([]);
         if (page === "sessions") {
