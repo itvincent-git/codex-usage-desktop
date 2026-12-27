@@ -1100,6 +1100,45 @@ fn profile_names_are_unique_and_renames_preserve_existing_files() {
 }
 
 #[test]
+fn copying_a_profile_repairs_only_a_moved_app_path() {
+    let _guard = ENVIRONMENT_TEST.lock().unwrap();
+    let previous = selected_codex_environment();
+    let f = Fixture::new();
+    crate::codex_environment::select_codex_home(Some(f.environment.home.clone()));
+    let service = &f.service;
+    let id = service.add_api_key("A", "secret-one", "", "work").unwrap();
+    let context = native::snapshot(&f.environment).unwrap().context();
+    let command = service.prepare_profile(&id, &context).unwrap();
+    let path = f.environment.home.join("work.config.toml");
+    let original = fs::read_to_string(&path).unwrap();
+    let exe = std::env::current_exe().unwrap();
+    let binary = exe.file_name().unwrap().to_str().unwrap();
+    let moved = original.replace(binary, &format!("previous/{binary}"));
+    assert_ne!(original, moved);
+    fs::write(&path, &moved).unwrap();
+    service.rename_profile(&id, "other").unwrap();
+    service.rename_profile(&id, "work").unwrap();
+    assert_eq!(fs::read_to_string(&path).unwrap(), moved);
+    assert_eq!(service.prepare_profile(&id, &context).unwrap(), command);
+    assert_eq!(fs::read_to_string(&path).unwrap(), original);
+
+    for edited in [
+        moved.replace(binary, "custom-helper"),
+        moved.replace(api_key::DEFAULT_URL, "https://other.example.test/v1"),
+        moved.replace(&id, "other-account"),
+        format!("# user edit\n{moved}"),
+    ] {
+        fs::write(&path, &edited).unwrap();
+        assert_eq!(
+            service.prepare_profile(&id, &context).unwrap_err(),
+            "accountProfileConflict"
+        );
+        assert_eq!(fs::read_to_string(&path).unwrap(), edited);
+    }
+    crate::codex_environment::select_codex_home(Some(previous.home));
+}
+
+#[test]
 fn profiles_keep_chatgpt_and_global_config_intact() {
     let _environment_guard = ENVIRONMENT_TEST.lock().unwrap();
     let previous = selected_codex_environment();

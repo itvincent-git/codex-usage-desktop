@@ -68,7 +68,8 @@ describe("API Key accounts in the native app", () => {
       if (url) expect(command).toBe("codex -p work");
       else expect(command).toMatch(/^codex -p api-[a-f0-9]{12}$/);
       expect(await browser.execute(() => document.body.dataset.copied)).toBe(command);
-      const profile = readFileSync(join(home, command.slice(9) + ".config.toml"), "utf8");
+      const profilePath = join(home, command.slice(9) + ".config.toml");
+      const profile = readFileSync(profilePath, "utf8");
       expect(profile).toContain(url || "https://api.openai.com/v1");
       expect(profile).toContain("--codex-api-key");
       expect(profile).toContain(saved.id);
@@ -78,6 +79,14 @@ describe("API Key accounts in the native app", () => {
         ["--codex-api-key", join(process.env.CODEX_USAGE_TEST_DATA_DIR!, "codex-accounts"), saved.id],
         { encoding: "utf8", timeout: 5000 })).toBe(key);
       if (url) {
+        const moved = profile.replace(/^(command = .*)(codex-usage-desktop)/m, "$1previous/$2");
+        expect(moved).not.toBe(profile);
+        writeFileSync(profilePath, moved);
+        await browser.execute(() => { delete document.body.dataset.copied; });
+        await card.$("button=Copy CLI command").click();
+        await expect($("body")).toHaveAttribute("data-copied", command);
+        expect(readFileSync(profilePath, "utf8")).toBe(profile);
+
         // The embedded driver does not send the pointerdown event Radix needs.
         const more = card.$('button[aria-label="More"]');
         await more.execute((element) => element.focus());

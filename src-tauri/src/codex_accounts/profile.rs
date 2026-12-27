@@ -94,15 +94,6 @@ fn validate_name(name: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn check_file(path: &Path, document: &str) -> Result<(), String> {
-    if !fs::symlink_metadata(path).is_ok_and(|m| m.is_file())
-        || fs::read(path).ok().as_deref() != Some(document.as_bytes())
-    {
-        return Err("accountProfileConflict".into());
-    }
-    Ok(())
-}
-
 impl AccountService {
     fn document(&self, account: &Account, command: &Path) -> Result<String, String> {
         let url = api_key::base_url(&account.credentials).ok_or("accountApiKeyInvalid")?;
@@ -118,6 +109,36 @@ impl AccountService {
             }}
         }))
         .map_err(|_| "accountStorageInvalid".into())
+    }
+
+    fn checked_profile(
+        &self,
+        path: &Path,
+        account: &Account,
+        command: &Path,
+    ) -> Result<String, String> {
+        const CONFLICT: &str = "accountProfileConflict";
+        if !fs::symlink_metadata(path).is_ok_and(|m| m.is_file()) {
+            return Err(CONFLICT.into());
+        }
+        let text = fs::read_to_string(path).map_err(|_| CONFLICT)?;
+        let config: toml::Value = toml::from_str(&text).map_err(|_| CONFLICT)?;
+        let previous = config
+            .get("model_providers")
+            .and_then(|providers| providers.get(provider_id(&account.id)))
+            .and_then(|provider| provider.get("auth"))
+            .and_then(|auth| auth.get("command"))
+            .and_then(toml::Value::as_str)
+            .map(Path::new)
+            .ok_or(CONFLICT)?;
+        // Only the app location may change. Reproduce the entire old file, including formatting.
+        if !previous.has_root()
+            || previous.file_name() != command.file_name()
+            || self.document(account, previous)? != text
+        {
+            return Err(CONFLICT.into());
+        }
+        Ok(text)
     }
 
     pub(super) fn assign_profile(
@@ -145,10 +166,9 @@ impl AccountService {
         let environment = selected_codex_environment();
         let path = environment.home.join(format!("{effective}.config.toml"));
         match fs::symlink_metadata(&path) {
-            Ok(_) => check_file(
-                &path,
-                &self.document(account, &executable(&environment.runtime)?)?,
-            )?,
+            Ok(_) => {
+                self.checked_profile(&path, account, &executable(&environment.runtime)?)?;
+            }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
             Err(_) => return Err("accountStorageUnavailable".into()),
         }
@@ -193,7 +213,9 @@ impl AccountService {
                 }
             }
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-                check_file(&path, &document)?;
+                if self.checked_profile(&path, account, &command)? != document {
+                    storage::atomic_write(&path, document.as_bytes())?;
+                }
             }
             Err(_) => return Err("accountStorageUnavailable".into()),
         }
