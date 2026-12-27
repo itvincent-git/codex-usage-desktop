@@ -90,7 +90,7 @@ export function getExportDialogOptions(
 }
 
 export function formatQuotaUsage(
-  overview: OverviewResponse,
+  overview: Pick<OverviewResponse, "daily">,
   key: "fiveHourPercent" | "weeklyPercent",
   days = 1,
 ) {

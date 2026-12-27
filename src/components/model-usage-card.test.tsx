@@ -24,6 +24,10 @@ const model = (name: string, totalTokens: number, overrides: Partial<Model> = {}
   ...overrides,
 });
 
+const overview = (models: Model[], daily: OverviewResponse["daily"] = []) => ({
+  models, daily, days: daily.length,
+});
+
 beforeAll(() => {
   window.HTMLElement.prototype.scrollIntoView = vi.fn();
 });
@@ -79,10 +83,10 @@ describe("model analytics", () => {
   });
 
   it("renders empty and single-model states with unavailable pricing", async () => {
-    const { rerender } = render(<ModelUsageCard models={[]} />);
+    const { rerender } = render(<ModelUsageCard overview={overview([])} />);
     expect(screen.getByText("No model activity in this window.")).toBeInTheDocument();
 
-    rerender(<ModelUsageCard models={[model("solo", 1_200, { pricingStatus: "unavailable", inputCostPerMillionTokens: null, cachedInputCostPerMillionTokens: null, outputCostPerMillionTokens: null, effectiveCostPerMillionTokens: null, costUSD: 0 })]} />);
+    rerender(<ModelUsageCard overview={overview([model("solo", 1_200, { pricingStatus: "unavailable", inputCostPerMillionTokens: null, cachedInputCostPerMillionTokens: null, outputCostPerMillionTokens: null, effectiveCostPerMillionTokens: null, costUSD: 0 })])} />);
     const row = document.querySelector("[data-model-row='solo']") as HTMLElement;
     expect(within(row).getAllByText("Pricing unavailable")).toHaveLength(4);
     expect(screen.getByText("Token composition")).toBeInTheDocument();
@@ -96,7 +100,7 @@ describe("model analytics", () => {
   it("uses one model color mapping across the chart and table while sorting", async () => {
     const rows = [model("alpha", 100, { costUSD: 9 }), model("beta", 300, { costUSD: 1 })];
     const colors = modelPageColors(rows);
-    render(<ModelUsageCard models={rows} />);
+    render(<ModelUsageCard overview={overview(rows)} />);
 
     for (const row of rows) {
       const tableRow = document.querySelector(`[data-model-row='${row.model}']`) as HTMLElement;
@@ -114,15 +118,34 @@ describe("model analytics", () => {
 
   it("renders the model page labels in Chinese", async () => {
     await i18n.changeLanguage("zh");
-    render(<ModelUsageCard models={[model("单模型", 100)]} />);
+    render(<ModelUsageCard overview={overview([model("单模型", 100)])} />);
     expect(screen.getByRole("heading", { name: "Token 构成" })).toBeInTheDocument();
     expect(screen.getByText("模型比较")).toBeInTheDocument();
+    expect(screen.getByText("缓存命中率")).toBeInTheDocument();
+    expect(screen.queryByText("Token 总量")).not.toBeInTheDocument();
+    expect(screen.getAllByText("日均消耗")).toHaveLength(2);
     await i18n.changeLanguage("en");
+  });
+
+  it("uses daily readings for range totals and includes idle days in both averages", () => {
+    const models = [model("gpt-a", 100)];
+    const day = { inputTokens: 0, cachedInputTokens: 0, outputTokens: 0, totalTokens: 0, costUSD: 0 };
+    const { rerender } = render(<ModelUsageCard overview={overview(models, [
+      { ...day, date: "2026-10-01", fiveHourPercent: 150, weeklyPercent: 12 },
+      { ...day, date: "2026-10-02", fiveHourPercent: null, weeklyPercent: null },
+      { ...day, date: "2026-10-03", fiveHourPercent: 30, weeklyPercent: 3 },
+    ])} />);
+    const values = () => within(screen.getByTestId("model-quota-summary")).getAllByRole("definition").map((item) => item.textContent);
+    expect(values()).toEqual(["≈180.0%", "≈60.0%", "≈15.0%", "≈5.0%"]);
+    rerender(<ModelUsageCard overview={overview(models, [
+      { ...day, date: "2026-10-04", fiveHourPercent: 0, weeklyPercent: null },
+    ])} />);
+    expect(values()).toEqual(["≈0.0%", "≈0.0%", "—", "—"]);
   });
 
   it("compares quota estimates on a shared scale and expands the existing details", async () => {
     const user = userEvent.setup();
-    render(<ModelUsageCard models={[model("gpt-a", 2_000_000, {
+    render(<ModelUsageCard overview={overview([model("gpt-a", 2_000_000, {
       fiveHourQuota: {
         percent: 125, lowerPercent: 120, upperPercent: 130,
         percentPerMillionTokens: 2, lowerPercentPerMillionTokens: 1, upperPercentPerMillionTokens: 3,
@@ -134,7 +157,7 @@ describe("model analytics", () => {
         percentPerMillionTokens: 25, lowerPercentPerMillionTokens: 20, upperPercentPerMillionTokens: 30,
         sampledTokens: 1_000_000, samples: 2,
       },
-    })]} />);
+    })])} />);
     const row = document.querySelector('[data-quota-model="gpt-a"]') as HTMLElement;
     expect(screen.getByText("Total scale: 0–125.0%")).toBeInTheDocument();
     expect(screen.getByText("Per 1M tokens scale: 0–100.0%")).toBeInTheDocument();
@@ -147,8 +170,11 @@ describe("model analytics", () => {
     expect(row).not.toHaveAttribute("open");
     await user.click(within(row).getByText("gpt-a"));
     expect(row).toHaveAttribute("open");
-    expect(within(row).getByText("Total ≈ 125.0%")).toBeVisible();
-    expect(within(row).getByText("Per 1M tokens ≈ 2.0%")).toBeInTheDocument();
+    const details = row.querySelector("[data-quota-details]")!;
+    expect(details).not.toHaveTextContent("125.0%");
+    expect(details).not.toHaveTextContent("2.0%");
+    expect(details).toHaveTextContent("Reading-precision range 120.0%–130.0%");
+    expect(details).toHaveTextContent("Reading-precision range 1.0%–3.0%");
     expect(within(row).getByText("Sample: 1,000,000 tokens · snapshot groups: 1")).toBeInTheDocument();
     expect(within(row).getByText("No attributable snapshots")).toBeInTheDocument();
     await user.click(within(row).getByText("gpt-a"));

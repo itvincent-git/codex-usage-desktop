@@ -377,8 +377,7 @@
       "per_million_scale": "Per 1M tokens scale: 0–{{max}}",
       "total_label": "Total",
       "per_million_label": "Per 1M tokens",
-      "total": "Total ≈ {{value}}",
-      "per_million": "Per 1M tokens ≈ {{value}}",
+      "total_usage": "Total used",
       "range": "Reading-precision range {{lower}}–{{upper}}",
       "sample": "Sample: {{tokens}} tokens · snapshot groups: {{count}}",
       "no_sample": "No attributable snapshots"
@@ -395,7 +394,6 @@
     "composition": {
       "title": "Token composition",
       "subtitle": "Input includes cached input; the bar uses non-cached input + cached input + output.",
-      "total": "Total tokens",
       "input_total": "Input (incl. cache)",
       "uncached": "Non-cached input",
       "cached": "Cached input",

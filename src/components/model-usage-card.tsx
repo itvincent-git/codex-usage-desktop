@@ -15,10 +15,14 @@ import {
   type PriceTone,
 } from "@/lib/model-analytics";
 import { formatCompactNumber, formatCurrency, formatNumber, formatPercent } from "@/lib/formatters";
+import { formatQuotaUsage } from "@/lib/usage-dashboard";
 import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
 
-type ModelUsageCardProps = { models: OverviewResponse["models"]; selectedModel?: string | null };
+type ModelUsageCardProps = {
+  overview: Pick<OverviewResponse, "models" | "daily" | "days">;
+  selectedModel?: string | null;
+};
 
 const priceToneClasses: Record<PriceTone, string> = {
   low: "text-sky-600 dark:text-sky-400",
@@ -53,10 +57,8 @@ function QuotaEstimate({ value }: { value: ModelQuotaEstimate | null | undefined
   if (!value) return <span className="text-muted-foreground">{t("models.quota.no_sample")}</span>;
   const percent = (amount: number) => formatPercent(amount / 100);
   return <div className="space-y-1 tabular-nums">
-    <p className="font-semibold">{t("models.quota.total", { value: percent(value.percent) })}</p>
-    <p className="text-xs text-muted-foreground">{t("models.quota.range", { lower: percent(value.lowerPercent), upper: percent(value.upperPercent) })}</p>
-    <p>{t("models.quota.per_million", { value: percent(value.percentPerMillionTokens) })}</p>
-    <p className="text-xs text-muted-foreground">{t("models.quota.range", { lower: percent(value.lowerPercentPerMillionTokens), upper: percent(value.upperPercentPerMillionTokens) })}</p>
+    <p>{t("models.quota.total_label")} · {t("models.quota.range", { lower: percent(value.lowerPercent), upper: percent(value.upperPercent) })}</p>
+    <p>{t("models.quota.per_million_label")} · {t("models.quota.range", { lower: percent(value.lowerPercentPerMillionTokens), upper: percent(value.upperPercentPerMillionTokens) })}</p>
     <p className="text-xs text-muted-foreground">{t("models.quota.sample", { tokens: formatNumber(value.sampledTokens), count: value.samples })}</p>
   </div>;
 }
@@ -74,7 +76,8 @@ function QuotaBar({ value, maxPercent, color, label, metric }: { value: ModelQuo
   </div>;
 }
 
-export function ModelUsageCard({ models, selectedModel }: ModelUsageCardProps) {
+export function ModelUsageCard({ overview, selectedModel }: ModelUsageCardProps) {
+  const { models } = overview;
   const selectedRow = useRef<HTMLTableRowElement>(null);
   useEffect(() => {
     selectedRow.current?.scrollIntoView({ block: "center" });
@@ -110,9 +113,10 @@ export function ModelUsageCard({ models, selectedModel }: ModelUsageCardProps) {
     return <Card><CardContent className="py-14 text-center text-sm text-muted-foreground">{t("models.no_data")}</CardContent></Card>;
   }
 
+  const parts = tokenBreakdown(totals);
   const summary = [
     [t("models.summary.active_models"), formatNumber(models.length)],
-    [t("models.summary.total_tokens"), formatCompactNumber(totals.totalTokens)],
+    [t("models.summary.total_tokens"), formatCompactNumber(totals.totalTokens), formatNumber(totals.totalTokens)],
     [t("models.summary.estimated_cost"), formatCurrency(totals.costUSD)],
     [t("models.summary.cache_hit"), formatPercent(cacheHitRate)],
     [t("models.summary.effective_price"), effectiveRate == null ? unavailable : formatCurrency(effectiveRate)],
@@ -121,21 +125,40 @@ export function ModelUsageCard({ models, selectedModel }: ModelUsageCardProps) {
   return (
     <div className="space-y-4" data-testid="model-analytics">
       <dl data-testid="model-summary" className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-border bg-border content-sm:grid-cols-5">
-        {summary.map(([label, value]) => (
+        {summary.map(([label, value, title]) => (
           <div key={label} className="grid min-w-0 grid-rows-[1fr_auto] gap-1 bg-surface px-4 py-3 last:col-span-2 content-sm:last:col-span-1">
             <dt className="text-xs leading-4 text-muted-foreground">{label}</dt>
-            <dd className="break-words text-lg font-bold tabular-nums leading-6 text-foreground">{value}</dd>
+            <dd title={title} className="break-words text-lg font-bold tabular-nums leading-6 text-foreground">{value}</dd>
           </div>
         ))}
       </dl>
+
+      <div data-testid="model-quota-summary" className="grid gap-px overflow-hidden rounded-lg border border-border bg-border content-sm:grid-cols-2">
+        {([
+          ["fiveHourPercent", t("models.quota.five_hour"), "bg-sky-500"],
+          ["weeklyPercent", t("models.quota.weekly"), "bg-violet-500"],
+        ] as const).map(([key, label, color]) => (
+          <div key={key} role="group" aria-label={label} className="flex flex-wrap items-center gap-x-4 gap-y-2 bg-surface px-4 py-3">
+            <span className="flex items-center gap-2 text-sm font-medium"><i className={cn("h-2.5 w-2.5 rounded-full", color)} />{label}</span>
+            <dl className="grid min-w-max flex-1 grid-cols-2 gap-3 text-right tabular-nums">
+              <div>
+                <dt className="text-xs text-muted-foreground">{t("models.quota.total_usage")}</dt>
+                <dd className="text-lg font-bold">{formatQuotaUsage(overview, key)}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted-foreground">{t("metrics.average.label")}</dt>
+                <dd className="text-lg font-bold">{formatQuotaUsage(overview, key, overview.days)}</dd>
+              </div>
+            </dl>
+          </div>
+        ))}
+      </div>
 
       <Card data-testid="model-quota-estimates">
         <CardHeader><CardTitle>{t("models.quota.title")}</CardTitle><CardDescription>{t("models.quota.subtitle")}</CardDescription></CardHeader>
         <CardContent className="space-y-3">
           <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-muted-foreground">
-            <span><i className="mr-1.5 inline-block h-2.5 w-2.5 rounded-full bg-sky-500" />{t("models.quota.five_hour")}</span>
-            <span><i className="mr-1.5 inline-block h-2.5 w-2.5 rounded-full bg-violet-500" />{t("models.quota.weekly")}</span>
-            <span className="sm:ml-auto">{t("models.quota.scale", { max: formatPercent(quotaMaxPercent / 100) })}</span>
+            <span>{t("models.quota.scale", { max: formatPercent(quotaMaxPercent / 100) })}</span>
             <span>{t("models.quota.per_million_scale", { max: formatPercent(quotaPerMillionMaxPercent / 100) })}</span>
           </div>
           <div className="divide-y divide-border/70">
@@ -168,19 +191,23 @@ export function ModelUsageCard({ models, selectedModel }: ModelUsageCardProps) {
         <Card>
           <CardHeader><CardTitle>{t("models.composition.title")}</CardTitle><CardDescription>{t("models.composition.subtitle")}</CardDescription></CardHeader>
           <CardContent className="space-y-5">
-            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
-              <div><p className="text-xs text-muted-foreground">{t("models.composition.total")}</p><p className="font-bold tabular-nums">{formatNumber(totals.totalTokens)}</p></div>
-              <div><p className="text-xs text-muted-foreground">{t("models.composition.input_total")}</p><p className="font-bold tabular-nums">{formatNumber(totals.inputTokens)}</p></div>
-              <div><p className="text-xs text-muted-foreground">{t("models.composition.cached")}</p><p className="font-bold tabular-nums">{formatNumber(totals.cachedInputTokens)}</p></div>
-              <div><p className="text-xs text-muted-foreground">{t("models.composition.output")}</p><p className="font-bold tabular-nums">{formatNumber(totals.outputTokens)}</p></div>
-              <div><p className="text-xs text-muted-foreground">{t("models.summary.cache_hit")}</p><p className="font-bold tabular-nums">{formatPercent(cacheHitRate)}</p></div>
+            <div className="flex items-center justify-between gap-2 text-sm">
+              <span className="text-muted-foreground">{t("models.composition.input_total")}</span>
+              <span className="font-bold tabular-nums">{formatNumber(totals.inputTokens)}</span>
             </div>
-            <TokenBar row={totals} label={t("models.composition.bar_label", { input: formatNumber(Math.max(totals.inputTokens - totals.cachedInputTokens, 0)), cached: formatNumber(totals.cachedInputTokens), output: formatNumber(totals.outputTokens), total: formatNumber(totals.totalTokens) })} />
-            <div className="flex flex-wrap gap-4 text-xs text-muted-foreground">
-              <span><i className="mr-1.5 inline-block h-2 w-2 rounded-full bg-sky-500" />{t("models.composition.uncached")}</span>
-              <span><i className="mr-1.5 inline-block h-2 w-2 rounded-full bg-emerald-500" />{t("models.composition.cached")}</span>
-              <span><i className="mr-1.5 inline-block h-2 w-2 rounded-full bg-violet-500" />{t("models.composition.output")}</span>
-            </div>
+            <TokenBar row={totals} label={t("models.composition.bar_label", { input: formatNumber(parts.nonCachedInput), cached: formatNumber(parts.cachedInput), output: formatNumber(parts.output), total: formatNumber(totals.totalTokens) })} />
+            <dl className="space-y-3 text-sm">
+              {([
+                [t("models.composition.uncached"), parts.nonCachedInput, "bg-sky-500"],
+                [t("models.composition.cached"), parts.cachedInput, "bg-emerald-500"],
+                [t("models.composition.output"), parts.output, "bg-violet-500"],
+              ] as const).map(([label, value, color]) => (
+                <div key={label} className="flex items-center justify-between gap-2">
+                  <dt className="flex items-center gap-2 text-muted-foreground"><i className={cn("h-2 w-2 rounded-full", color)} />{label}</dt>
+                  <dd className="font-bold tabular-nums">{formatNumber(value)}</dd>
+                </div>
+              ))}
+            </dl>
           </CardContent>
         </Card>
 

@@ -603,7 +603,7 @@ export default function App() {
           ) : null}
 
           {!isLoading && view === "models" && overview ? (
-            <ModelsPage models={overview.models} selectedModel={selectedModel} range={range} onRangeChange={handleRangeChange} onPricingRefreshed={handlePricingRefreshed} />
+            <ModelsPage overview={overview} selectedModel={selectedModel} range={range} onRangeChange={handleRangeChange} onPricingRefreshed={handlePricingRefreshed} />
           ) : null}
 
           {!isLoading && view === "projects" && overview ? (

@@ -381,8 +381,7 @@
       "per_million_scale": "100万トークンあたりの目盛り：0–{{max}}",
       "total_label": "合計",
       "per_million_label": "100万トークンあたり",
-      "total": "合計 約 {{value}}",
-      "per_million": "100万トークンあたり 約 {{value}}",
+      "total_usage": "合計使用量",
       "range": "表示精度による範囲 {{lower}}–{{upper}}",
       "sample": "標本 {{tokens}} トークン · {{count}} 組の記録",
       "no_sample": "帰属できる記録なし"
@@ -399,7 +398,6 @@
     "composition": {
       "title": "トークン構成",
       "subtitle": "入力にはキャッシュされた入力が含まれます。バーは非キャッシュ入力 + キャッシュ入力 + 出力を使用します。",
-      "total": "総トークン数",
       "input_total": "入力 (キャッシュを含む)",
       "uncached": "キャッシュされていない入力",
       "cached": "キャッシュされた入力",

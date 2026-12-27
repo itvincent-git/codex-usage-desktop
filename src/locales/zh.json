@@ -377,8 +377,7 @@
       "per_million_scale": "每百万 Token 刻度：0–{{max}}",
       "total_label": "总计",
       "per_million_label": "每百万 Token",
-      "total": "总计约 {{value}}",
-      "per_million": "每百万 Token 约 {{value}}",
+      "total_usage": "总消耗",
       "range": "读数误差范围 {{lower}}–{{upper}}",
       "sample": "样本 {{tokens}} Token · {{count}} 组快照",
       "no_sample": "暂无可归因快照"
@@ -395,7 +394,6 @@
     "composition": {
       "title": "Token 构成",
       "subtitle": "输入总量包含缓存输入；构成条由未缓存输入、缓存输入和输出相加。",
-      "total": "Token 总量",
       "input_total": "输入（含缓存）",
       "uncached": "未缓存输入",
       "cached": "缓存输入",

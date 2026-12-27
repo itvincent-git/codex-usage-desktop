@@ -377,8 +377,7 @@
       "per_million_scale": "每百萬 Token 刻度：0–{{max}}",
       "total_label": "總計",
       "per_million_label": "每百萬 Token",
-      "total": "總計約 {{value}}",
-      "per_million": "每百萬 Token 約 {{value}}",
+      "total_usage": "總消耗",
       "range": "讀數誤差範圍 {{lower}}–{{upper}}",
       "sample": "樣本 {{tokens}} Token · {{count}} 組快照",
       "no_sample": "暫無可歸因快照"
@@ -395,7 +394,6 @@
     "composition": {
       "title": "Token 構成",
       "subtitle": "輸入總量包含快取輸入；構成條由未快取輸入、快取輸入和輸出相加。",
-      "total": "Token 總量",
       "input_total": "輸入（含快取）",
       "uncached": "未快取輸入",
       "cached": "快取輸入",

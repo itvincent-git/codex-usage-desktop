@@ -381,8 +381,7 @@
       "per_million_scale": "Skala pro 1 Mio. Tokens: 0–{{max}}",
       "total_label": "Gesamt",
       "per_million_label": "Pro 1 Mio. Tokens",
-      "total": "Gesamt ≈ {{value}}",
-      "per_million": "Pro 1 Mio. Tokens ≈ {{value}}",
+      "total_usage": "Verbrauch gesamt",
       "range": "Bereich der Ablesegenauigkeit {{lower}}–{{upper}}",
       "sample": "Stichprobe: {{tokens}} Tokens · Aufnahmegruppen: {{count}}",
       "no_sample": "Keine zuordenbaren Aufnahmen"
@@ -399,7 +398,6 @@
     "composition": {
       "title": "Token-Zusammensetzung",
       "subtitle": "Eingabe enthält Cache-Eingaben; der Balken zeigt Eingabe ohne Cache + Eingabe aus dem Cache + Ausgabe.",
-      "total": "Tokens gesamt",
       "input_total": "Eingabe (inkl. Cache)",
       "uncached": "Eingabe ohne Cache",
       "cached": "Eingabe aus dem Cache",

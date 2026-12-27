@@ -10,6 +10,8 @@ const invokeMock = vi.hoisted(() => vi.fn());
 vi.mock("@tauri-apps/api/core", () => ({ invoke: invokeMock }));
 vi.mock("@/components/range-switcher", () => ({ RangeSwitcher: () => <div data-testid="range-switcher" /> }));
 
+const emptyOverview = { models: [], daily: [], days: 30 };
+
 const entry = (index: number, provider = index % 2 ? "openai" : "anthropic") => ({
   model: `model-${String(index).padStart(2, "0")}`,
   provider,
@@ -30,7 +32,7 @@ describe("ModelsPage pricing catalog", () => {
 
   it("defaults to usage and lazily loads the catalog only once", async () => {
     invokeMock.mockResolvedValue({ isLimited: false, models: [entry(1)] });
-    render(<ModelsPage models={[]} range="30d" onRangeChange={vi.fn()} />);
+    render(<ModelsPage overview={emptyOverview} range="30d" onRangeChange={vi.fn()} />);
 
     expect(screen.getByTestId("range-switcher")).toBeInTheDocument();
     expect(invokeMock).not.toHaveBeenCalled();
@@ -52,7 +54,7 @@ describe("ModelsPage pricing catalog", () => {
       ? refreshPromise
       : Promise.resolve({ isLimited: false, models: [entry(1)] }));
     const onPricingRefreshed = vi.fn().mockResolvedValue(undefined);
-    render(<ModelsPage models={[]} range="30d" onRangeChange={vi.fn()} onPricingRefreshed={onPricingRefreshed} />);
+    render(<ModelsPage overview={emptyOverview} range="30d" onRangeChange={vi.fn()} onPricingRefreshed={onPricingRefreshed} />);
     await userEvent.click(screen.getByRole("tab", { name: "Pricing Catalog" }));
     await screen.findByText("model-01");
 
@@ -71,7 +73,7 @@ describe("ModelsPage pricing catalog", () => {
   it("keeps the existing catalog and shows an error when refresh fails", async () => {
     invokeMock.mockResolvedValueOnce({ isLimited: false, models: [entry(1)] });
     invokeMock.mockRejectedValueOnce(new Error("offline"));
-    render(<ModelsPage models={[]} range="30d" onRangeChange={vi.fn()} />);
+    render(<ModelsPage overview={emptyOverview} range="30d" onRangeChange={vi.fn()} />);
     await userEvent.click(screen.getByRole("tab", { name: "Pricing Catalog" }));
     await screen.findByText("model-01");
 
@@ -83,7 +85,7 @@ describe("ModelsPage pricing catalog", () => {
 
   it("searches, filters providers, paginates, and resets pagination", async () => {
     invokeMock.mockResolvedValue({ isLimited: false, models: Array.from({ length: 55 }, (_, index) => entry(index + 1)) });
-    render(<ModelsPage models={[]} range="30d" onRangeChange={vi.fn()} />);
+    render(<ModelsPage overview={emptyOverview} range="30d" onRangeChange={vi.fn()} />);
     await userEvent.click(screen.getByRole("tab", { name: "Pricing Catalog" }));
     await screen.findByText("model-01");
 
@@ -103,7 +105,7 @@ describe("ModelsPage pricing catalog", () => {
 
   it("formats free and missing values and shows limited, empty, and error states", async () => {
     invokeMock.mockResolvedValueOnce({ isLimited: true, models: [{ ...entry(1), pricingStatus: "free", inputCostPerMillionTokens: 0, cachedInputCostPerMillionTokens: 0 }] });
-    const { unmount } = render(<ModelsPage models={[]} range="30d" onRangeChange={vi.fn()} />);
+    const { unmount } = render(<ModelsPage overview={emptyOverview} range="30d" onRangeChange={vi.fn()} />);
     await userEvent.click(screen.getByRole("tab", { name: "Pricing Catalog" }));
     const row = await screen.findByRole("row", { name: /model-01/ });
     expect(within(row).getAllByText("Free")).toHaveLength(2);
@@ -112,20 +114,20 @@ describe("ModelsPage pricing catalog", () => {
     unmount();
 
     invokeMock.mockResolvedValueOnce({ isLimited: false, models: [] });
-    const second = render(<ModelsPage models={[]} range="30d" onRangeChange={vi.fn()} />);
+    const second = render(<ModelsPage overview={emptyOverview} range="30d" onRangeChange={vi.fn()} />);
     await userEvent.click(screen.getByRole("tab", { name: "Pricing Catalog" }));
     await screen.findByText("No pricing entries match your filters.");
     second.unmount();
 
     invokeMock.mockRejectedValueOnce(new Error("offline"));
-    render(<ModelsPage models={[]} range="30d" onRangeChange={vi.fn()} />);
+    render(<ModelsPage overview={emptyOverview} range="30d" onRangeChange={vi.fn()} />);
     await userEvent.click(screen.getByRole("tab", { name: "Pricing Catalog" }));
     await waitFor(() => expect(screen.getByText("Failed to load the pricing catalog.")).toBeInTheDocument());
   });
 
   it("puts direct providers first and searches the provider picker without changing the filter", async () => {
     invokeMock.mockResolvedValue({ isLimited: false, models: ["azure", "openrouter", "openai", "anthropic", "gemini", "deepseek"].map((provider, index) => entry(index + 1, provider)) });
-    render(<ModelsPage models={[]} range="30d" onRangeChange={vi.fn()} />);
+    render(<ModelsPage overview={emptyOverview} range="30d" onRangeChange={vi.fn()} />);
     await userEvent.click(screen.getByRole("tab", { name: "Pricing Catalog" }));
     await screen.findByText("model-01");
     const picker = screen.getByRole("combobox", { name: "Provider" });

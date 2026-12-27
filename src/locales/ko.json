@@ -377,8 +377,7 @@
       "per_million_scale": "100만 토큰당 척도: 0~{{max}}",
       "total_label": "합계",
       "per_million_label": "100만 토큰당",
-      "total": "합계 ≈ {{value}}",
-      "per_million": "100만 토큰당 ≈ {{value}}",
+      "total_usage": "총 사용량",
       "range": "측정 정밀도 범위 {{lower}}~{{upper}}",
       "sample": "표본: {{tokens}} 토큰 · 스냅샷 그룹: {{count}}개",
       "no_sample": "모델을 특정할 수 있는 스냅샷 없음"
@@ -395,7 +394,6 @@
     "composition": {
       "title": "토큰 구성",
       "subtitle": "입력에는 캐시된 입력이 포함됩니다. 막대는 캐시되지 않은 입력 + 캐시된 입력 + 출력으로 구성됩니다.",
-      "total": "총 토큰",
       "input_total": "입력 (캐시 포함)",
       "uncached": "캐시되지 않은 입력",
       "cached": "캐시된 입력",

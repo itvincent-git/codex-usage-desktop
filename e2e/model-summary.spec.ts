@@ -17,13 +17,24 @@ describe("model summary layout", () => {
     if (process.env.CODEX_USAGE_REFRESH_E2E !== "1") return;
     const sessions = join(process.env.CODEX_HOME!, "sessions");
     mkdirSync(sessions, { recursive: true });
-    const timestamp = new Date().toISOString();
+    const today = new Date();
+    today.setHours(10, 0, 0, 0);
     const totalTokens = 193_700_000;
     for (const { model, input, cached } of modelSamples) {
+      const date = new Date(today);
+      if (model === "gpt-5.2") date.setDate(date.getDate() - 1);
+      const timestamp = date.toISOString();
+      const quota = (fiveHour: number, weekly: number) => ({
+        primary: { window_minutes: 300, used_percent: fiveHour },
+        secondary: { window_minutes: 10080, used_percent: weekly },
+      });
+      // Today's sessions observe the same quota window.
+      const readings = model === "gpt-5.2" ? quota(80, 8) : quota(60, 6);
       const entries = [
         { type: "session_meta", payload: { cwd: "/model-summary" } },
         { type: "turn_context", payload: { model } },
-        { type: "event_msg", payload: { type: "token_count", info: { last_token_usage: { input_tokens: input, cached_input_tokens: cached, output_tokens: totalTokens - input, total_tokens: totalTokens } } } },
+        { type: "event_msg", payload: { type: "token_count", rate_limits: quota(0, 0) } },
+        { timestamp: new Date(date.getTime() + 60_000).toISOString(), type: "event_msg", payload: { type: "token_count", rate_limits: readings, info: { last_token_usage: { input_tokens: input, cached_input_tokens: cached, output_tokens: totalTokens - input, total_tokens: totalTokens } } } },
       ];
       writeFileSync(join(sessions, `${model}.jsonl`), entries.map((entry) => JSON.stringify({ timestamp, ...entry })).join("\n"));
     }
@@ -55,6 +66,28 @@ describe("model summary layout", () => {
     await browser.refresh();
   });
 
+  run("counts overlapping readings once and updates both quota averages when the range changes", async () => {
+    const summary = $('[data-testid="model-quota-summary"]');
+    const expectQuota = async (values: string[]) => {
+      for (const [index, value] of values.entries()) {
+        await expect(summary.$$("dd")[index]).toHaveText(value);
+      }
+    };
+    const selectRange = async (label: string) => {
+      await $('button[aria-label="Select time range"]').execute((element) => element.focus());
+      await browser.keys("Enter");
+      await $('[role="menu"]').waitForDisplayed();
+      await $('[role="menu"]').$(`div=${label}`).click();
+    };
+    await expectQuota(["≈140.0%", "≈4.7%", "≈14.0%", "≈0.5%"]);
+    await selectRange("Last 1 Day");
+    await expectQuota(["≈60.0%", "≈60.0%", "≈6.0%", "≈6.0%"]);
+    await selectRange("Last 2 Days");
+    await expectQuota(["≈140.0%", "≈70.0%", "≈14.0%", "≈7.0%"]);
+    await selectRange("Last 30 Days");
+    await expectQuota(["≈140.0%", "≈4.7%", "≈14.0%", "≈0.5%"]);
+  });
+
   run("keeps all five metrics compact and readable with the widest sidebar", async () => {
     for (const language of ["en", "zh"]) {
       await browser.execute((language) => localStorage.setItem("language", language), language);
@@ -67,14 +100,17 @@ describe("model summary layout", () => {
         const layout = await browser.execute(() => {
           const element = document.querySelector('[data-testid="model-summary"]')!;
           const values = Array.from(element.querySelectorAll("dd"));
+          const quota = document.querySelector('[data-testid="model-quota-summary"]')!;
           return {
             count: values.length,
+            quotaOverflow: [quota, ...quota.querySelectorAll("dl, dt, dd")].some((item) => item.scrollWidth > item.clientWidth),
             height: element.getBoundingClientRect().height,
             rows: new Set(values.map((value) => Math.round(value.getBoundingClientRect().bottom))).size,
             overflow: Array.from(element.querySelectorAll("dt, dd")).some((item) => item.scrollWidth > item.clientWidth || item.scrollHeight > item.clientHeight),
           };
         });
         expect(layout.count).toBe(5);
+        expect(layout.quotaOverflow).toBe(false);
         expect(layout.height).toBeLessThanOrEqual(100);
         expect(layout.rows).toBe(1);
         expect(layout.overflow).toBe(false);
