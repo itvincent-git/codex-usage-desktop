@@ -1,4 +1,8 @@
 {
+  "9.0.1": {
+    "zh": "### Features\n\n- **accounts** Choose a short name for an API account and launch it with a command like codex -p work.\n\n### Bug Fixes\n\n- **accounts** Copy the CLI command again after moving the app to update its path without losing your API profile name.",
+    "en": "### Features\n\n- **accounts** Choose a short name for an API account and launch it with a command like codex -p work.\n\n### Bug Fixes\n\n- **accounts** Copy the CLI command again after moving the app to update its path without losing your API profile name."
+  },
   "9.0.0": {
     "zh": "### Features\n\n- **sessions** render Mermaid diagrams in session details\n- **projects** open project details in tabs alongside sessions\n\n### Bug Fixes\n\n- **accounts** Copy a launch command from an API Key card to use it in a new terminal while existing Codex sessions keep their ChatGPT sign-in.",
     "en": "### Features\n\n- **sessions** render Mermaid diagrams in session details\n- **projects** open project details in tabs alongside sessions\n\n### Bug Fixes\n\n- **accounts** Copy a launch command from an API Key card to use it in a new terminal while existing Codex sessions keep their ChatGPT sign-in."
