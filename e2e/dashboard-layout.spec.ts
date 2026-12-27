@@ -263,4 +263,12 @@ describe("dashboard layout", () => {
     await browser.saveScreenshot("/tmp/codex-sidebar-quota-monthly.png");
   });
 
+  run("opens the matching project from dashboard cost drivers", async () => {
+    const project = $('button[title="/dashboard-layout"]');
+    await project.waitForDisplayed();
+    await expect($("#modal-project-title")).not.toExist();
+    await project.click();
+    await expect($("#modal-project-title")).toHaveText("dashboard-layout");
+    await expect($('[data-testid="project-modal-header"] p')).toHaveText("/dashboard-layout");
+  });
 });

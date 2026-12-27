@@ -18,7 +18,7 @@ const limits: CodexLimitsResponse = {
 };
 
 function hero(codexLimits: CodexLimitsResponse | null) {
-  return <DashboardHeroCard overview={overview} range="30d" isBusy={false} isExporting={null} onRangeChange={vi.fn()} onExport={vi.fn()} metrics={[]} codexLimits={codexLimits} />;
+  return <DashboardHeroCard overview={overview} range="30d" isBusy={false} isExporting={null} onRangeChange={vi.fn()} onExport={vi.fn()} onProjectClick={vi.fn()} metrics={[]} codexLimits={codexLimits} />;
 }
 
 describe("Dashboard credits balance", () => {

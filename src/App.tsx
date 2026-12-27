@@ -568,6 +568,7 @@ export default function App() {
                 isExporting={isExporting}
                 onRangeChange={handleRangeChange}
                 onExport={(format) => void handleExport(format)}
+                onProjectClick={openTab}
                 metrics={metrics}
                 codexLimits={codexLimits}
               />

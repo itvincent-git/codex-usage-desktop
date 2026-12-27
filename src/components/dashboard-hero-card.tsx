@@ -15,6 +15,8 @@ import dayjs from "dayjs";
 import { useTranslation } from "react-i18next";
 import { projectLabel } from "@/lib/project-reference";
 
+type Project = OverviewResponse["projects"][number];
+
 type DashboardHeroCardProps = {
   overview: OverviewResponse;
   range: RangeKey;
@@ -22,6 +24,7 @@ type DashboardHeroCardProps = {
   isExporting: ExportFormat | null;
   onRangeChange: (range: RangeKey) => void;
   onExport: (format: ExportFormat) => void;
+  onProjectClick: (project: Project) => void;
   metrics: MetricCardData[];
   codexLimits: CodexLimitsResponse | null;
 };
@@ -33,6 +36,7 @@ export function DashboardHeroCard({
   isExporting,
   onRangeChange,
   onExport,
+  onProjectClick,
   metrics,
   codexLimits,
 }: DashboardHeroCardProps) {
@@ -50,18 +54,17 @@ export function DashboardHeroCard({
   const models = overview.models ?? [];
   const projects = overview.projects ?? [];
 
-  const buildCostDrivers = (items: Array<{ label: string; costUSD: number }>) =>
+  const buildCostDrivers = (items: Array<{ label: string; costUSD: number; project?: Project }>) =>
     [...items]
       .sort((left, right) => right.costUSD - left.costUSD)
       .slice(0, 3)
       .map((item) => ({
-        label: item.label,
-        costUSD: item.costUSD,
+        ...item,
         share: totalCost > 0 ? item.costUSD / totalCost : 0,
       }));
 
   const topModels = buildCostDrivers(models.map((model) => ({ label: model.model, costUSD: model.costUSD })));
-  const topProjects = buildCostDrivers(projects.map((project) => ({ label: projectLabel(project), costUSD: project.costUSD })));
+  const topProjects = buildCostDrivers(projects.map((project) => ({ project, label: projectLabel(project), costUSD: project.costUSD })));
   const topDates = buildCostDrivers(overview.daily.map((day) => ({ label: day.date, costUSD: day.costUSD })));
   const subscriptionExpiryLabel = formatSubscriptionExpiry(codexLimits?.subscriptionExpiresAt ?? null, t);
   const membershipLevel = codexLimits?.membershipLevel?.toLowerCase();
@@ -234,8 +237,17 @@ export function DashboardHeroCard({
               {/* Tab Contents */}
               <div className="space-y-2">
                 {activeTabDrivers.length > 0 ? (
-                  activeTabDrivers.map((item, index) => (
-                    <div key={`${item.label}-${index}`} className="flex items-center gap-2">
+                  activeTabDrivers.map(({ project, ...item }, index) => (
+                    <div key={`${item.label}-${index}`} className="relative flex items-center gap-2">
+                      {project && (
+                        <button
+                          type="button"
+                          aria-label={item.label}
+                          title={project.project}
+                          onClick={() => onProjectClick(project)}
+                          className="absolute -inset-1 cursor-pointer rounded-md hover:bg-primary/5 focus-visible:ring-2 focus-visible:ring-primary"
+                        />
+                      )}
                       <span className="flex h-4.5 w-4.5 shrink-0 items-center justify-center rounded-full bg-muted/50 border border-border/40 text-xs font-bold text-muted-foreground">
                         {index + 1}
                       </span>
