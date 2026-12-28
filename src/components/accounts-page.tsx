@@ -93,6 +93,8 @@ export function AccountsPage({ list, listError, reload, refresh, refreshing, ref
   const continueLoginButton = useRef<HTMLButtonElement>(null);
   const [pendingRemoval, setPendingRemoval] = useState<CodexAccount | null>(null);
   const removalDialog = useRef<HTMLDialogElement>(null);
+  const [pendingApiId, setPendingApiId] = useState<string | null>(null);
+  const apiSwitchDialog = useRef<HTMLDialogElement>(null);
   const [codeCopyState, setCodeCopyState] = useState<"idle" | "copied" | "failed">("idle");
   const [urlCopyState, setUrlCopyState] = useState<"idle" | "copied" | "failed">("idle");
   const message = (code: string) => t(`accounts.errors.${code.split(":")[0]}`, { defaultValue: t("accounts.errors.generic") });
@@ -104,6 +106,7 @@ export function AccountsPage({ list, listError, reload, refresh, refreshing, ref
     if (activeLogin) setTask((previous) => previous?.id === activeLogin.id && previous.state !== "running" ? previous : activeLogin);
   }, [activeLogin]);
   useEffect(() => { if (pendingRemoval) removalDialog.current?.showModal(); }, [pendingRemoval]);
+  useEffect(() => { if (pendingApiId) apiSwitchDialog.current?.showModal(); }, [pendingApiId]);
   const run = async (key: string, action: () => Promise<unknown>) => {
     if (busy) return;
     setBusy(key); setError(null); setNotice(null);
@@ -357,14 +360,17 @@ export function AccountsPage({ list, listError, reload, refresh, refreshing, ref
             <div className="account-identity"><h2>{account.email ?? "API Key"}</h2>{account.current ? <span className="account-current" title={t("accounts.current_hint")}><Check aria-hidden="true" />{t("accounts.current")}</span> : null}</div>
             <p className="account-workspace break-all">{account.baseUrl}</p>
           </header>
-          <div className="account-membership"><span className="account-plan">API Key</span></div>
+          <div className="account-membership">
+            <span className="account-plan">API Key</span>
+            <span className="min-w-0 truncate" title={account.profileName ?? undefined}>{account.profileName ? `-p ${account.profileName}` : t("accounts.api_saved")}</span>
+          </div>
           <p className="py-4 text-sm leading-relaxed text-muted-foreground">{t("accounts.api_quota_hint")}</p>
           {profile?.id === account.id ? <div role="status" className="mb-3 space-y-1 text-xs">
             <code className="block select-all break-all rounded bg-background p-2">{profile.command}</code>
             <p>{t(profile.copied ? "accounts.api_copied" : "accounts.api_manual_copy")}</p>
           </div> : null}
           <footer className="account-footer">
-            <span className="min-w-0 truncate text-xs text-muted-foreground" title={account.profileName ?? undefined}>{account.profileName ? `-p ${account.profileName}` : t("accounts.api_saved")}</span>
+            <Button size="sm" variant="secondary" disabled={switchDisabled} onClick={() => setPendingApiId(account.id)}>{t(account.current ? "accounts.current_account" : "accounts.api_default")}</Button>
             <div className="account-actions">
               <Button size="sm" disabled={!!busy || !list.authContext} onClick={() => void copyProfile(account.id)}><Copy className="h-3.5 w-3.5" aria-hidden="true" />{t("accounts.api_copy")}</Button>
               <DropdownMenu>
@@ -376,6 +382,18 @@ export function AccountsPage({ list, listError, reload, refresh, refreshing, ref
               </DropdownMenu>
             </div>
           </footer>
+          {pendingApiId === account.id ? <dialog ref={apiSwitchDialog} role="alertdialog" aria-modal="true" aria-labelledby="api-switch-title" aria-describedby="api-switch-target api-switch-description" className="!m-auto w-[min(28rem,calc(100%-2rem))] space-y-4 rounded-xl border border-border bg-surface p-6 text-foreground shadow-xl backdrop:bg-black/40" onCancel={(event) => { event.preventDefault(); setPendingApiId(null); }}>
+            <h2 id="api-switch-title" className="text-lg font-semibold">{t("accounts.api_default")}</h2>
+            <div id="api-switch-target" className="break-all text-sm">
+              <p className="font-medium">{account.email ?? "API Key"}</p>
+              <p className="select-text text-muted-foreground">{account.baseUrl}</p>
+            </div>
+            <p id="api-switch-description" className="text-sm leading-relaxed text-muted-foreground">{t("accounts.api_default_confirm")}</p>
+            <div className="flex justify-end gap-2">
+              <Button variant="secondary" autoFocus onClick={() => setPendingApiId(null)}>{t("common.cancel")}</Button>
+              <Button disabled={switchDisabled} onClick={() => { setPendingApiId(null); setProfile(null); switchToAccount(); }}>{t("accounts.api_default")}</Button>
+            </div>
+          </dialog> : null}
         </article>;
         return <article key={account.id} data-account-id={account.id} aria-current={account.current ? "true" : undefined} className="account-card">
           <header>

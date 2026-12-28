@@ -112,6 +112,27 @@ describe("saved Codex accounts", () => {
     writeText.mockRestore();
   });
 
+  it("only changes the default API login after confirming the endpoint and impact", async () => {
+    list.accounts.push({ ...account("api", "", 0), authMode: "apikey", baseUrl: "https://gateway.example.test/v1", status: null });
+    vi.mocked(api.switchCodexAccount).mockResolvedValue({ verified: true, restartRequired: true, authContext: "context-api" });
+    render(<AccountsPage />);
+    const button = await screen.findByRole("button", { name: "Set as default" });
+    await userEvent.click(button);
+    const dialog = within(screen.getByRole("alertdialog"));
+    expect(dialog.getByText("api@example.test")).toBeVisible();
+    expect(dialog.getByText("https://gateway.example.test/v1")).toBeVisible();
+    expect(dialog.getByText(/other terminals/)).toBeVisible();
+    expect(dialog.getByText(/\/resume/)).toBeVisible();
+    await userEvent.click(dialog.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(api.switchCodexAccount).not.toHaveBeenCalled();
+    await userEvent.click(button);
+    await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Set as default" }));
+    expect(api.switchCodexAccount).toHaveBeenCalledExactlyOnceWith("api", "context-a");
+    expect(api.prepareCodexApiProfile).not.toHaveBeenCalled();
+    expect(await screen.findByRole("dialog")).toBeVisible();
+  });
+
   it("offers API Key entry for the first account and clears secrets on close", async () => {
     list.accounts = []; list.currentIdentity = null;
     render(<AccountsPage />);

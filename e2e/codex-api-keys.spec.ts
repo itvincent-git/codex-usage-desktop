@@ -12,7 +12,7 @@ async function accounts(): Promise<AccountList> {
 }
 
 describe("API Key accounts in the native app", () => {
-  it("runs independent official and compatible profiles without changing ChatGPT", async () => {
+  it("keeps profiles independent and only changes the default login after confirmation", async () => {
     await browser.execute(() => { localStorage.clear(); localStorage.setItem("language", "en"); });
     await browser.refresh();
     await $('[data-testid="accounts-nav-tab"]').waitForDisplayed({ timeout: 90_000 });
@@ -61,7 +61,7 @@ describe("API Key accounts in the native app", () => {
       const card = $(`[data-account-id="${saved.id}"]`);
       await expect(card.$('[role="meter"]')).not.toExist();
       await expect(card.$('button[aria-label="Refresh"]')).not.toExist();
-      await expect(card.$("button=Switch Codex sign-in")).not.toExist();
+      await expect(card.$("button=Set as default")).toBeEnabled();
       await card.$("button=Copy CLI command").click();
       await expect(card.$("code")).toBeDisplayed();
       const command = await card.$("code").getText();
@@ -107,6 +107,36 @@ describe("API Key accounts in the native app", () => {
       await expect($('dialog[aria-labelledby="account-restart-title"]')).not.toExist();
       expect(JSON.parse(readFileSync(authPath, "utf8"))).toEqual(originalAuth);
       expect(readFileSync(configPath, "utf8")).toBe(originalConfig);
+
+      const confirm = $('[role="alertdialog"]');
+      const endpoint = url || "https://api.openai.com/v1";
+      await card.$("button=Set as default").click();
+      await expect(confirm).toHaveText(expect.stringContaining(endpoint));
+      await expect(confirm).toHaveText(expect.stringContaining("/resume"));
+      await confirm.$("button=Cancel").click();
+      await expect(confirm).not.toExist();
+      expect(JSON.parse(readFileSync(authPath, "utf8"))).toEqual(originalAuth);
+      expect(readFileSync(configPath, "utf8")).toBe(originalConfig);
+
+      await card.$("button=Set as default").click();
+      await confirm.$("button=Set as default").click();
+      await expect(card).toHaveAttribute("aria-current", "true");
+      const restart = $('dialog[aria-labelledby="account-restart-title"]');
+      await restart.$("button=Got it").click();
+      await expect(card.$("button=Configured account")).toBeDisabled();
+      await expect(card.$("button=Copy CLI command")).toBeEnabled();
+      expect(JSON.parse(readFileSync(authPath, "utf8")).OPENAI_API_KEY).toBe(key);
+      const config = readFileSync(configPath, "utf8");
+      expect(config).toContain('model_provider = "openai"');
+      expect(config).toContain(`openai_base_url = "${endpoint}"`);
+      expect(config).not.toContain(key);
+      const alice = $('[data-account-id="alice"]');
+      await alice.$("button=Switch Codex sign-in").click();
+      await expect(alice).toHaveAttribute("aria-current", "true");
+      await restart.$("button=Got it").click();
+      expect(JSON.parse(readFileSync(authPath, "utf8"))).toEqual(originalAuth);
+      expect(readFileSync(configPath, "utf8")).toBe(originalConfig);
+      expect(readFileSync(profilePath, "utf8")).toBe(profile);
     }
   });
 

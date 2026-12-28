@@ -1194,6 +1194,69 @@ fn copying_a_profile_repairs_only_a_moved_app_path() {
 }
 
 #[test]
+fn switches_chatgpt_and_api_endpoints_preserving_unrelated_configuration() {
+    let _environment_guard = ENVIRONMENT_TEST.lock().unwrap();
+    let previous = selected_codex_environment();
+    let f = Fixture::new();
+    crate::codex_environment::select_codex_home(Some(f.environment.home.clone()));
+    let original_auth = credentials("a", "shared", 1);
+    f.live(&original_auth);
+    let config_path = f.environment.home.join("config.toml");
+    let original_config = "# keep comment\nmodel='unchanged'\nmodel_reasoning_effort='xhigh'\n[mcp_servers.keep]\ncommand='keep'\n";
+    fs::write(&config_path, original_config).unwrap();
+    let chatgpt = f.service.import_current().unwrap();
+    let official = f
+        .service
+        .add_api_key("Official", "private-official-key", "", "")
+        .unwrap();
+    let gateway = f
+        .service
+        .add_api_key(
+            "Gateway",
+            "private-gateway-key",
+            "http://localhost:1234/v1",
+            "work",
+        )
+        .unwrap();
+    for (id, url) in [
+        (&gateway, "http://localhost:1234/v1"),
+        (&official, api_key::DEFAULT_URL),
+    ] {
+        let context = native::snapshot(&f.environment).unwrap().context();
+        f.service.switch(id, &context).unwrap();
+        let config: toml::Value =
+            toml::from_str(&fs::read_to_string(&config_path).unwrap()).unwrap();
+        assert_eq!(config["openai_base_url"].as_str(), Some(url));
+        assert_eq!(config["model_provider"].as_str(), Some("openai"));
+        let list = f.service.list().unwrap();
+        assert_eq!(list.accounts.iter().find(|a| a.current).unwrap().id, *id);
+        assert_eq!(list.switch_error, None);
+    }
+    let context = native::snapshot(&f.environment).unwrap().context();
+    f.service.switch(&chatgpt, &context).unwrap();
+    assert_eq!(fs::read_to_string(&config_path).unwrap(), original_config);
+    let restored: Value =
+        serde_json::from_str(&fs::read_to_string(f.environment.home.join("auth.json")).unwrap())
+            .unwrap();
+    assert_eq!(restored, original_auth);
+    // External endpoint edits must not be overwritten when restoring a backup.
+    let context = native::snapshot(&f.environment).unwrap().context();
+    f.service.switch(&gateway, &context).unwrap();
+    let changed = fs::read_to_string(&config_path).unwrap().replace(
+        "http://localhost:1234/v1",
+        "https://external.example.test/v1",
+    );
+    fs::write(&config_path, &changed).unwrap();
+    let context = native::snapshot(&f.environment).unwrap().context();
+    assert_eq!(
+        f.service.switch(&chatgpt, &context).err().as_deref(),
+        Some("accountAuthConflict")
+    );
+    assert_eq!(fs::read_to_string(&config_path).unwrap(), changed);
+    crate::codex_environment::select_codex_home(Some(previous.home));
+}
+
+#[test]
 fn profiles_keep_chatgpt_and_global_config_intact() {
     let _environment_guard = ENVIRONMENT_TEST.lock().unwrap();
     let previous = selected_codex_environment();
@@ -1224,10 +1287,6 @@ fn profiles_keep_chatgpt_and_global_config_intact() {
         (&gateway, "http://localhost:1234/v1", "private-gateway-key"),
         (&official, api_key::DEFAULT_URL, "private-official-key"),
     ] {
-        assert_eq!(
-            f.service.switch(id, &context).err().as_deref(),
-            Some("accountApiProfileRequired")
-        );
         assert!(f.service.prepare_profile(id, "stale").is_err());
         let command = f.service.prepare_profile(id, &context).unwrap();
         assert_eq!(command, f.service.prepare_profile(id, &context).unwrap());
@@ -1270,6 +1329,10 @@ fn profiles_keep_chatgpt_and_global_config_intact() {
     let id = f.service.add_api_key("API", "private-key", "", "").unwrap();
     let context = native::snapshot(&f.environment).unwrap().context();
     assert_eq!(
+        f.service.switch(&id, &context).err().as_deref(),
+        Some("accountLoginRestricted")
+    );
+    assert_eq!(
         f.service.prepare_profile(&id, &context).unwrap_err(),
         "accountLoginRestricted"
     );
@@ -1295,19 +1358,6 @@ fn api_switch_respects_forced_login_and_workspace_restrictions() {
     assert!(native::check_login(&snapshot, false).is_err());
 }
 
-// Reproduce files and journal entries from releases that switched API keys globally.
-fn legacy_config(snapshot: &native::Snapshot) -> (String, Option<api_key::ConfigBackup>) {
-    let original = snapshot.user_config().to_owned();
-    let mut document = original.parse::<toml_edit::DocumentMut>().unwrap();
-    document["model_provider"] = toml_edit::value("openai");
-    document["openai_base_url"] = toml_edit::value("https://gateway.example.test/v1");
-    let applied = document.to_string();
-    (
-        applied.clone(),
-        Some(api_key::ConfigBackup { original, applied }),
-    )
-}
-
 #[test]
 fn api_config_clears_provider_fields_and_keeps_intervening_edits() {
     let f = Fixture::new();
@@ -1315,24 +1365,18 @@ fn api_config_clears_provider_fields_and_keeps_intervening_edits() {
     let original = "model_provider = 'openai' # provider\nopenai_base_url = 'https://old.example.test/v1' # url\n# original\nmodel = 'before'\n[mcp_servers.keep]\ncommand = 'keep'\n";
     fs::write(&path, original).unwrap();
     let snapshot = native::snapshot(&f.environment).unwrap();
-    let (applied, backup) = legacy_config(&snapshot);
-    fs::write(
-        &path,
-        applied.replace("gateway.example", "external.example"),
-    )
-    .unwrap();
-    assert_eq!(
-        api_key::chatgpt_config(&native::snapshot(&f.environment).unwrap(), backup.as_ref())
-            .unwrap_err(),
-        "accountAuthConflict"
-    );
+    let key =
+        api_key::credentials("Gateway", "private-key", "https://gateway.example.test/v1").unwrap();
+    let (applied, backup) = api_key::switch_config(&snapshot, &key, None).unwrap();
     fs::write(
         &path,
         applied.replace("model = 'before'", "model = 'after'"),
     )
     .unwrap();
     let snapshot = native::snapshot(&f.environment).unwrap();
-    let restored = api_key::chatgpt_config(&snapshot, backup.as_ref()).unwrap();
+    let (restored, backup) =
+        api_key::switch_config(&snapshot, &credentials("a", "a", 1), backup.as_ref()).unwrap();
+    assert!(backup.is_none());
     assert_eq!(
         restored,
         "# original\nmodel = 'after'\n[mcp_servers.keep]\ncommand = 'keep'\n"
@@ -1344,11 +1388,15 @@ fn api_config_accepts_equivalent_provider_formatting() {
     let f = Fixture::new();
     let path = f.environment.home.join("config.toml");
     let snapshot = native::snapshot(&f.environment).unwrap();
-    let (_, backup) = legacy_config(&snapshot);
+    let key =
+        api_key::credentials("Gateway", "private-key", "https://gateway.example.test/v1").unwrap();
+    let (_, backup) = api_key::switch_config(&snapshot, &key, None).unwrap();
     // Codex or a TOML editor can rewrite quotes, whitespace and comments.
     fs::write(&path, "model_provider='openai' # provider\nopenai_base_url='https://gateway.example.test/v1'\nmodel='keep'\n").unwrap();
     let snapshot = native::snapshot(&f.environment).unwrap();
-    let config = api_key::chatgpt_config(&snapshot, backup.as_ref()).unwrap();
+    let (config, backup) =
+        api_key::switch_config(&snapshot, &credentials("a", "a", 1), backup.as_ref()).unwrap();
+    assert!(backup.is_none());
     assert_eq!(config, "model='keep'\n");
 }
 
@@ -1376,7 +1424,12 @@ fn chatgpt_switch_accepts_already_removed_api_fields() {
         "openai_base_url='https://gateway.example.test/v1'\nmodel='keep'\n",
     ] {
         let snapshot = native::snapshot(&f.environment).unwrap();
-        let (_, backup) = legacy_config(&snapshot);
+        let (_, backup) = api_key::switch_config(
+            &snapshot,
+            &f.service.account(&key).unwrap().credentials,
+            None,
+        )
+        .unwrap();
         {
             let (_lock, mut store) = f.service.store().unwrap();
             store
@@ -1464,7 +1517,7 @@ fn api_recovery_checks_both_files_and_restores_backup_after_completed_commit() {
         let target =
             api_key::credentials("Gateway", "private-key", "https://gateway.example.test/v1")
                 .unwrap();
-        let (config, backup) = legacy_config(&snapshot);
+        let (config, backup) = api_key::switch_config(&snapshot, &target, None).unwrap();
         let mut journal = pending(&snapshot, &target.to_string());
         let key = api_key::config_key(&snapshot);
         journal.config_key = Some(key.clone());

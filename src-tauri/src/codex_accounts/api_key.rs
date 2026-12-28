@@ -1,7 +1,7 @@
 use super::{native, storage};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use toml_edit::DocumentMut;
+use toml_edit::{value, DocumentMut};
 
 pub(super) const DEFAULT_URL: &str = "https://api.openai.com/v1";
 
@@ -93,10 +93,11 @@ pub(super) fn config_key(snapshot: &native::Snapshot) -> String {
     )
 }
 
-pub(super) fn chatgpt_config(
+pub(super) fn switch_config(
     snapshot: &native::Snapshot,
+    credentials: &Value,
     backup: Option<&ConfigBackup>,
-) -> Result<String, String> {
+) -> Result<(String, Option<ConfigBackup>), String> {
     let mut document = snapshot
         .user_config()
         .parse::<DocumentMut>()
@@ -110,7 +111,7 @@ pub(super) fn chatgpt_config(
         if fields.iter().any(|key| {
             let current = document.get(key);
             // Missing API fields already match the configuration ChatGPT needs.
-            if current.is_none() {
+            if !is_api_key(credentials) && current.is_none() {
                 return false;
             }
             current.and_then(|item| item.as_str())
@@ -119,8 +120,25 @@ pub(super) fn chatgpt_config(
             return Err("accountAuthConflict".into());
         }
     }
-    for key in fields {
-        document.remove(key);
+    if let Some(url) = base_url(credentials) {
+        document["model_provider"] = value("openai");
+        document["openai_base_url"] = value(url);
+        let applied = document.to_string();
+        Ok((
+            applied.clone(),
+            Some(ConfigBackup {
+                original: backup
+                    .map(|b| b.original.clone())
+                    .unwrap_or_else(|| snapshot.user_config().to_owned()),
+                applied,
+            }),
+        ))
+    } else {
+        // ChatGPT must use its native provider and endpoint, including when
+        // an imported API login has no backup or the backup contains API fields.
+        for key in fields {
+            document.remove(key);
+        }
+        Ok((document.to_string(), None))
     }
-    Ok(document.to_string())
 }
