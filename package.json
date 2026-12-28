@@ -1,6 +1,6 @@
 {
   "name": "codex-usage-desktop",
-  "version": "9.0.1",
+  "version": "9.1.0",
   "private": true,
   "type": "module",
   "description": "Local-first desktop dashboard for Codex CLI token usage and cost estimates.",
