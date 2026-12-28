@@ -30,6 +30,10 @@
     "percent": "백분율"
   },
   "screen_edge": {
+    "accounts": "계정 {{count}}개",
+    "five_hour": "5시간 잔여",
+    "weekly": "주간 잔여",
+    "monthly": "월간 잔여",
     "intro_title": "화면 가장자리 표시 사용해 보기",
     "intro_description": "화면 가장자리에 마우스를 올리면 Codex 잔여 한도와 오늘의 사용량을 확인할 수 있어요.",
     "try": "사용해 보기",

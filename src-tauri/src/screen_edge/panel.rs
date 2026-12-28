@@ -11,8 +11,8 @@ use objc2::{
 use objc2_app_kit::{
     NSBackingStoreType, NSBezierPath, NSButton, NSCellImagePosition, NSColor, NSEvent, NSFont,
     NSGraphicsContext, NSImage, NSImageScaling, NSImageView, NSLineBreakMode, NSPanel,
-    NSStatusWindowLevel, NSTextAlignment, NSTextField, NSView, NSWindowCollectionBehavior,
-    NSWindowStyleMask, NSWorkspace,
+    NSScrollView, NSStatusWindowLevel, NSTextAlignment, NSTextField, NSView,
+    NSWindowCollectionBehavior, NSWindowStyleMask, NSWorkspace,
 };
 use objc2_core_foundation::CFRetained;
 use objc2_core_graphics::{CGContext, CGMutablePath, CGPath};
@@ -30,6 +30,8 @@ const ACTION_HEIGHT: f64 = 30.0;
 
 #[derive(Default, Deserialize, PartialEq)]
 pub(super) struct PopoverData {
+    #[serde(rename = "edgeAccounts")]
+    accounts: Option<Accounts>,
     account: Option<String>,
     membership: Option<String>,
     workspace: Option<String>,
@@ -100,6 +102,9 @@ impl PopoverData {
 }
 
 pub(super) fn card_height(data: &PopoverData) -> f64 {
+    if let Some(accounts) = &data.accounts {
+        return 67.0 + 64.0 * accounts.rows.len().min(6) as f64 + usage_row_height(data) + 36.0;
+    }
     12.0 + data.header_height()
         + QUOTA_HEIGHT * data.quotas.len() as f64
         + if data.tokens.is_some() || data.cost.is_some() {
@@ -141,6 +146,8 @@ define_class!(
 
 #[derive(Default)]
 struct Drawing {
+    scroll: Option<Retained<NSScrollView>>,
+    meters: Vec<(NSRect, Option<u8>)>,
     shapes: Vec<(NSRect, f64, Retained<NSColor>)>,
     labels: Vec<Retained<NSTextField>>,
 }
@@ -266,6 +273,9 @@ define_class!(
         fn draw(&self, _dirty: NSRect) {
             for (frame, radius, color) in &self.ivars().borrow().shapes {
                 fill(*frame, *radius, color);
+            }
+            for (frame, value) in &self.ivars().borrow().meters {
+                draw_meter(*frame, *value);
             }
         }
 
@@ -458,17 +468,26 @@ impl Controls {
             label.removeFromSuperview();
         }
         drawing.shapes.clear();
+        let mut offset = 0.0;
+        if let Some(scroll) = drawing.scroll.take() {
+            if let Some(doc) = scroll.documentView().filter(|_| !view.isHidden()) {
+                offset = doc.frame().size.height - top(doc.visibleRect());
+            }
+            scroll.removeFromSuperview();
+        }
         let frame = view.bounds();
-        self.render_card(
-            Card {
-                view,
-                drawing: &mut drawing,
-                x: CARD_PADDING,
-                width: (frame.size.width - 2.0 * CARD_PADDING).max(0.0),
-                y: top(frame) - 12.0,
-            },
-            data,
-        );
+        let card = Card {
+            view,
+            drawing: &mut drawing,
+            x: CARD_PADDING,
+            width: (frame.size.width - 2.0 * CARD_PADDING).max(0.0),
+            y: top(frame) - 12.0,
+        };
+        if let Some(accounts) = &data.accounts {
+            self.render_accounts(card, data, accounts, offset);
+        } else {
+            self.render_card(card, data);
+        }
         drop(drawing);
         view.setNeedsDisplay(true);
     }
@@ -947,5 +966,268 @@ impl Drop for Panel {
     fn drop(&mut self) {
         self.native.orderOut(None);
         self.native.close();
+    }
+}
+
+#[derive(Deserialize, PartialEq)]
+struct Accounts {
+    count: String,
+    account: String,
+    columns: Vec<String>,
+    rows: Vec<AccountRow>,
+}
+
+#[derive(Deserialize, PartialEq)]
+struct AccountRow {
+    name: String,
+    tooltip: String,
+    detail: String,
+    current: bool,
+    message: String,
+    meters: Vec<Meter>,
+}
+
+#[derive(Deserialize, PartialEq)]
+struct Meter {
+    value: Option<u8>,
+    reset: String,
+    countdown: String,
+}
+
+fn usage_row_height(data: &PopoverData) -> f64 {
+    if data.tokens.is_some() || data.cost.is_some() {
+        40.0
+    } else {
+        0.0
+    }
+}
+
+fn draw_meter(frame: NSRect, value: Option<u8>) {
+    let frame = inset(frame, 1.5);
+    let path = NSBezierPath::bezierPath();
+    let (x, y) = (frame.origin.x, frame.origin.y);
+    let (r, t) = (right(frame), top(frame));
+    let start = NSPoint::new(center(frame).x, t);
+    path.moveToPoint(start);
+    for (corner, next) in [
+        ((r, t), (r, y)),
+        ((r, y), (x, y)),
+        ((x, y), (x, t)),
+        ((x, t), (r, t)),
+    ] {
+        path.appendBezierPathWithArcFromPoint_toPoint_radius(
+            NSPoint::new(corner.0, corner.1),
+            NSPoint::new(next.0, next.1),
+            10.0,
+        );
+    }
+    path.closePath();
+    path.setLineWidth(1.8);
+    NSColor::separatorColor().setStroke();
+    path.stroke();
+    let Some(percent @ 1..=100) = value else {
+        return;
+    };
+    let color = match percent {
+        1..=29 => NSColor::systemRedColor(),
+        30..=69 => NSColor::systemOrangeColor(),
+        _ => NSColor::colorWithSRGBRed_green_blue_alpha(0.063, 0.725, 0.506, 1.0),
+    };
+    color.setStroke();
+    let perimeter =
+        2.0 * (frame.size.width + frame.size.height - 40.0) + 20.0 * std::f64::consts::PI;
+    let dash = [perimeter * f64::from(percent) / 100.0, perimeter];
+    // AppKit copies both lengths during this call.
+    unsafe { path.setLineDash_count_phase(dash.as_ptr(), 2, 0.0) };
+    path.stroke();
+}
+
+impl Controls {
+    fn render_accounts(
+        &self,
+        mut card: Card<'_>,
+        data: &PopoverData,
+        accounts: &Accounts,
+        offset: f64,
+    ) {
+        let primary = NSColor::labelColor();
+        let secondary = NSColor::secondaryLabelColor();
+        let accent = NSColor::systemIndigoColor();
+        let detail = NSFont::systemFontOfSize(11.0);
+        let name = NSFont::systemFontOfSize_weight(13.0, 0.2);
+        let digits = NSFont::monospacedDigitSystemFontOfSize_weight(15.0, 0.3);
+        let left = NSTextAlignment::Left;
+        let mid = NSTextAlignment::Center;
+        let end = NSTextAlignment::Right;
+        let x = card.x;
+        let w = card.width;
+        let header = card.row(31.0);
+        self.icon
+            .setFrame(rect(x, header.origin.y + 9.0, 26.0, 26.0));
+        card.label(
+            "Codex Usage",
+            rect(x + 32.0, header.origin.y + 12.0, 113.0, 19.0),
+            &NSFont::systemFontOfSize_weight(14.0, 0.3),
+            &primary,
+            left,
+        );
+        card.label(
+            &accounts.count,
+            rect(x + 145.0, header.origin.y + 13.0, w - 145.0, 16.0),
+            &detail,
+            &secondary,
+            end,
+        );
+        card.divider();
+        let heading = card.row(24.0);
+        let height = accounts.rows.len() as f64 * 64.0;
+        let viewport = card.row((card.y - usage_row_height(data) - 36.0).max(0.0));
+        let scroll = NSScrollView::initWithFrame(NSScrollView::alloc(card.view.mtm()), viewport);
+        scroll.setDrawsBackground(false);
+        scroll.setHasVerticalScroller(height > viewport.size.height);
+        let list_width = scroll.contentSize().width;
+        let quota_width = 172.0_f64.min(list_width * 0.7);
+        let account_width = list_width - quota_width;
+        let column = |i: usize, n: usize| {
+            let step = (quota_width + 8.0) / n as f64;
+            (account_width + i as f64 * step, step - 8.0)
+        };
+        card.label(
+            &accounts.account,
+            rect(x + 4.0, heading.origin.y + 3.0, account_width - 6.0, 15.0),
+            &detail,
+            &secondary,
+            left,
+        );
+        for (i, title) in accounts.columns.iter().enumerate() {
+            let (dx, width) = column(i, accounts.columns.len());
+            card.label(
+                title,
+                rect(x + dx, heading.origin.y + 3.0, width, 15.0),
+                &detail,
+                &secondary,
+                mid,
+            );
+        }
+
+        let doc: Retained<EdgeCard> = unsafe {
+            msg_send![super(EdgeCard::alloc(card.view.mtm()).set_ivars(RefCell::default())), initWithFrame: rect(0.0, 0.0, list_width, height)]
+        };
+        scroll.setDocumentView(Some(&doc));
+        card.view.addSubview(&scroll);
+        doc.scrollPoint(NSPoint::new(
+            0.0,
+            (height - viewport.size.height - offset).max(0.0),
+        ));
+        card.drawing.scroll = Some(scroll);
+        let mut drawing = doc.ivars().borrow_mut();
+        let mut list = Card {
+            view: &doc,
+            drawing: &mut drawing,
+            x: 0.0,
+            width: list_width,
+            y: height,
+        };
+        for row in &accounts.rows {
+            let frame = list.row(64.0);
+            let y = frame.origin.y;
+            if row.current {
+                list.shape(frame, 11.0, accent.colorWithAlphaComponent(0.08));
+                list.shape(rect(5.0, y + 38.0, 6.0, 6.0), 3.0, accent.clone());
+            }
+            let dx = if row.current { 14.0 } else { 4.0 };
+            list.label(
+                &row.name,
+                rect(dx, y + 32.0, account_width - dx - 3.0, 18.0),
+                &name,
+                if row.current { &accent } else { &primary },
+                left,
+            )
+            .setToolTip(Some(&NSString::from_str(&row.tooltip)));
+            list.label(
+                &row.detail,
+                rect(4.0, y + 15.0, account_width - 6.0, 16.0),
+                &detail,
+                if row.current { &accent } else { &secondary },
+                left,
+            );
+            if !row.message.is_empty() {
+                list.label(
+                    &row.message,
+                    rect(account_width, y + 24.0, quota_width, 16.0),
+                    &detail,
+                    &secondary,
+                    mid,
+                );
+                continue;
+            }
+            for (i, meter) in row.meters.iter().enumerate() {
+                let (dx, width) = column(i, row.meters.len());
+                list.drawing
+                    .meters
+                    .push((rect(dx, y + 4.0, width, 56.0), meter.value));
+                let text = meter
+                    .value
+                    .map(|v| format!("{v}%"))
+                    .unwrap_or_else(|| "—".into());
+                let color = if meter.value == Some(0) {
+                    NSColor::systemRedColor()
+                } else {
+                    primary.clone()
+                };
+                list.label(&text, rect(dx, y + 36.0, width, 19.0), &digits, &color, mid);
+                list.label(
+                    &meter.reset,
+                    rect(dx, y + 22.0, width, 15.0),
+                    &detail,
+                    &primary,
+                    mid,
+                );
+                list.label(
+                    &meter.countdown,
+                    rect(dx, y + 8.0, width, 15.0),
+                    &detail,
+                    &secondary,
+                    mid,
+                );
+            }
+        }
+        card.drawing.labels.append(&mut drawing.labels);
+        drop(drawing);
+        doc.setNeedsDisplay(true);
+        if usage_row_height(data) > 0.0 {
+            card.y -= 5.0;
+            card.divider();
+            let y = card.row(35.0).origin.y + 9.0;
+            card.label(
+                &data.labels.today,
+                rect(x, y, 96.0, 17.0),
+                &detail,
+                &secondary,
+                left,
+            );
+            let mut metrics = Vec::new();
+            if let Some(tokens) = &data.tokens {
+                metrics.push(format!("{} Tokens", tokens.value));
+            }
+            if let Some(cost) = &data.cost {
+                metrics.push(cost.clone());
+            }
+            card.label(
+                &metrics.join("    "),
+                rect(x + 96.0, y, w - 96.0, 17.0),
+                &name,
+                &primary,
+                end,
+            );
+        }
+        card.divider();
+        for (button, title, dx, width) in [
+            (&self.show_main, &data.labels.show_main, 0.0, w - 80.0),
+            (&self.quit, &data.labels.quit, w - 80.0, 80.0),
+        ] {
+            button.setFrame(rect(x + dx, 3.0, width, ACTION_HEIGHT));
+            button.setTitle(&NSString::from_str(title));
+        }
     }
 }

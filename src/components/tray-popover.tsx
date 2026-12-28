@@ -70,8 +70,10 @@ export function TrayPopover({ onHeight }: { onHeight?: (height: number) => void 
     } catch (err) { setError(String(err)); }
   }
 
+  const accounts = overlay && data?.edgeAccounts;
   return (
-    <main ref={panel} className={`tray-popover${isMac ? "" : " tray-popover-windows"}`} aria-label="Codex Usage">
+    <main ref={panel} className={`tray-popover${accounts ? " edge-multi" : ""}${isMac ? "" : " tray-popover-windows"}`} aria-label="Codex Usage">
+      {accounts ? <EdgeAccountList accounts={accounts} data={data} /> : <>
       <header className="tray-header">
         <img className="tray-app-icon" src={appIcon} alt="" width="32" height="32" />
         <div className="tray-identity">
@@ -107,6 +109,7 @@ export function TrayPopover({ onHeight }: { onHeight?: (height: number) => void 
           {data.cost !== null ? <div className="tray-metric"><span>{data.labels.cost}</span><strong>{data.cost}</strong></div> : null}
         </div>
       </section> : null}
+      </>}
       {error ? <p className="tray-error" role="alert">{error}</p> : null}
       {screenEdge.state && screenEdge.error ? <p className="tray-error" role="alert">{t("screen_edge.save_error")}</p> : null}
       <footer className="tray-actions">
@@ -120,4 +123,34 @@ export function TrayPopover({ onHeight }: { onHeight?: (height: number) => void 
       </footer>
     </main>
   );
+}
+
+function EdgeAccountList({ accounts, data }: { accounts: NonNullable<TrayPopoverData["edgeAccounts"]>; data: TrayPopoverData }) {
+  return <>
+    <header><img src={appIcon} alt="" width="26" height="26" /><strong>Codex Usage</strong><small>{accounts.count}</small></header>
+    <div className="edge-line edge-head"><span>{accounts.account}</span>{accounts.columns.map(label => <span key={label}>{label}</span>)}</div>
+    <div className="edge-rows">
+      {accounts.rows.map((row, index) => <div className="edge-line" key={index} data-current={row.current}>
+        <div title={row.tooltip}>{row.name}<small>{row.detail}</small></div>
+        {row.message ? <span>{row.message}</span> : row.meters.map(({ value, reset, countdown }, i) => {
+          const width = row.meters.length === 1 ? 172 : 82;
+          const path = `M${width / 2} 1.5 H${width - 11.5} a10 10 0 0 1 10 10 V44.5 a10 10 0 0 1 -10 10 H11.5 a10 10 0 0 1 -10 -10 V11.5 a10 10 0 0 1 10 -10 Z`;
+          const color = value === null || value < 30 ? "#ef4444" : value < 70 ? "#f59e0b" : "#10b981";
+          return <div className="edge-meter" key={i}>
+            <svg aria-hidden="true" viewBox={`0 0 ${width} 56`} fill="none" strokeWidth="1.8">
+              <path d={path} stroke="var(--tray-divider)" />
+              {!!value && <path d={path} stroke={color} pathLength="100" strokeDasharray={`${value} 100`} />}
+            </svg>
+            <strong style={{ color: value === 0 ? color : undefined }}>{value === null ? "—" : `${value}%`}</strong>
+            <span>{reset}</span><small>{countdown}</small>
+          </div>;
+        })}
+      </div>)}
+    </div>
+    {data.tokens || data.cost !== null ? <div className="edge-today">
+      <span>{data.labels.today}</span>
+      {data.tokens && <strong title={data.tokens.exact}>{data.tokens.value} Tokens</strong>}
+      {data.cost !== null && <strong title={data.labels.cost}>{data.cost}</strong>}
+    </div> : null}
+  </>;
 }

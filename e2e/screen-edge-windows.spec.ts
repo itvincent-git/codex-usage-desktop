@@ -1,3 +1,4 @@
+import { edgeAccounts } from "./fixtures/screen-edge-accounts";
 import { $, $$, browser, expect } from "@wdio/globals";
 import { cleanupWdioSession, createTauriCapabilities, startWdioSession, withExecuteOptions } from "@wdio/tauri-service";
 import { join } from "node:path";
@@ -189,7 +190,14 @@ describe("Windows Screen Edge", () => {
       await expect(usage).toHaveText(expect.stringContaining(value));
     }
     if (process.env.RUNNER_TEMP) await browser.saveScreenshot(join(process.env.RUNNER_TEMP, "screen-edge.png"));
+    await update({ ...data, edgeAccounts });
+    await expect(usage).toHaveText(expect.stringContaining("backup"));
+    for (const value of ["vincent", "82%", "0%", "14:30", "12/31 17:00", "2h30m", "3d5h"]) {
+      await expect(usage).toHaveText(expect.stringContaining(value));
+    }
+    await expect($$(".edge-meter")).toBeElementsArrayOfSize(8);
     await update({ ...data, quotas: [], tokens: null, cost: null });
+    await expect(usage).not.toHaveText(expect.stringContaining("backup"));
     await browser.waitUntil(async () => !(await usage.getText()).includes("5-hour quota"));
     await expect($("button=Show Main Window")).toBeDisplayed();
     await browser.tauri.execute(({ core }) => core.invoke("plugin:window|hide", { label: "main" }));

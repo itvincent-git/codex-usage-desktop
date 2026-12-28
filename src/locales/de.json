@@ -30,6 +30,10 @@
     "percent": "Prozent"
   },
   "screen_edge": {
+    "accounts": "{{count}} Konten",
+    "five_hour": "5 h übrig",
+    "weekly": "Woche übrig",
+    "monthly": "Monat",
     "intro_title": "Bildschirmrandanzeige ausprobieren",
     "intro_description": "Bewege den Mauszeiger an den Bildschirmrand, um dein verbleibendes Codex-Kontingent und den heutigen Verbrauch zu sehen.",
     "try": "Ausprobieren",

@@ -30,6 +30,10 @@
     "percent": "割合"
   },
   "screen_edge": {
+    "accounts": "{{count}} アカウント",
+    "five_hour": "5時間残り",
+    "weekly": "週間残り",
+    "monthly": "月間残り",
     "intro_title": "画面端のフロート表示を試す",
     "intro_description": "画面の端にポインターを合わせると、Codex の残り利用枠と今日の使用量を確認できます。",
     "try": "試してみる",

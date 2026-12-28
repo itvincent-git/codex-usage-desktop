@@ -1,3 +1,4 @@
+import { edgeAccounts } from "./fixtures/screen-edge-accounts";
 import { $, $$, browser, expect } from "@wdio/globals";
 import { cleanupWdioSession, createTauriCapabilities, startWdioSession } from "@wdio/tauri-service";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -220,6 +221,23 @@ describe("macOS Screen Edge", () => {
       const overButton = (await inspect({ type: "pointer", ...center(frame) })).overlays[0]!.panel;
       expect(overButton.actions.filter(({ hovered }) => hovered).map(({ title }) => title)).toEqual([title]);
     }
+    const update = (popover: TrayPopoverData) => browser.tauri.execute(
+      ({ core }, popover) => core.invoke("update_tray", { payload: { title: "Codex Usage", items: [], popover } }), popover,
+    );
+    await update({ ...popover, edgeAccounts });
+    await browser.waitUntil(async () => (await inspect()).overlays[0]?.panel.labels.includes("backup"));
+    const multi = (await inspect()).overlays[0]!.panel;
+    expect(multi.card?.slice(2)).toEqual([304, 399]);
+    for (const label of ["vincent", "82%", "0%", "14:30", "12/31 17:00", "2h30m", "3d5h"]) {
+      expect(multi.labels).toContain(label);
+      expect(multi.truncatedLabels).not.toContain(label);
+    }
+    const extra = ["fifth", "sixth", "seventh"].map(name => ({ ...edgeAccounts.rows[1]!, name }));
+    await update({ ...popover, edgeAccounts: { ...edgeAccounts, count: "7 accounts", rows: [...edgeAccounts.rows, ...extra] } });
+    await browser.waitUntil(async () => (await inspect()).overlays[0]?.panel.labels.includes("seventh"));
+    expect((await inspect()).overlays[0]!.panel.card?.[3]).toBe(527);
+    await update(popover);
+    await browser.waitUntil(async () => (await inspect()).overlays[0]?.panel.labels.includes("Used 28%"));
     const [x, y] = expanded.outline;
     // The rounded corner stays click-through, and the surface covers the whole path to the bezel.
     const overCorner = (await inspect({ type: "pointer", x: x + 1, y: y + 1 })).overlays[0]!.panel;

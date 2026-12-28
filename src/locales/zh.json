@@ -30,6 +30,10 @@
     "percent": "占比"
   },
   "screen_edge": {
+    "accounts": "{{count}} 个账号",
+    "five_hour": "5 小时剩余",
+    "weekly": "每周剩余",
+    "monthly": "月剩余",
     "intro_title": "试试贴边浮窗",
     "intro_description": "把鼠标移到屏幕边缘，就能查看 Codex 剩余额度和今日用量。",
     "try": "试试看",

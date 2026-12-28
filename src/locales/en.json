@@ -30,6 +30,10 @@
     "percent": "Percent"
   },
   "screen_edge": {
+    "accounts": "{{count}} accounts",
+    "five_hour": "5h left",
+    "weekly": "Week left",
+    "monthly": "Monthly",
     "intro_title": "Try Screen Edge",
     "intro_description": "Hover over the edge of your screen to see your remaining Codex quota and today’s usage.",
     "try": "Try it",

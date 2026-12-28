@@ -1,3 +1,4 @@
+import { screenEdgeAccounts } from "@/lib/screen-edge-accounts";
 import { currentCodexAuthContext, getCurrentCodexQuota, retainLatestApiQuota, type AccountList } from "@/lib/codex-accounts";
 import { useCodexForecast } from "@/hooks/use-codex-forecast";
 import { open, save } from "@tauri-apps/plugin-dialog";
@@ -865,6 +866,7 @@ export function useUsageDashboard(accountList: AccountList | null, keepSessionsC
       indicators,
       metrics,
       popover: {
+        edgeAccounts: screenEdgeAccounts(accountList, currentQuota, trayMenuShow, trayCountdownUnits, t),
         account: trayLimits?.account ?? null,
         membership: trayLimits?.membershipLevel ?? null,
         workspace: trayLimits?.workspaceName ?? null,
@@ -896,6 +898,8 @@ export function useUsageDashboard(accountList: AccountList | null, keepSessionsC
     });
   }, [
     bootstrapped,
+    accountList,
+    currentQuota,
     trayLimits,
     isApiKeyAccount,
     overview,

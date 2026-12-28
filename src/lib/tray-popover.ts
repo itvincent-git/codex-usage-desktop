@@ -1,4 +1,7 @@
+import type { EdgeAccounts } from "./screen-edge-accounts";
+
 export type TrayPopoverData = {
+  edgeAccounts?: EdgeAccounts;
   account: string | null;
   membership: string | null;
   workspace: string | null;
