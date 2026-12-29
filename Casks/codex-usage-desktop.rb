@@ -1,9 +1,9 @@
 cask "codex-usage-desktop" do
   arch arm: "arm64", intel: "x64"
 
-  version "9.1.0"
-  sha256 arm:   "59bbde94c0a388ee3890290466d4ab76fd38958e418f82fba8301b64145a7a88",
-         intel: "17bad07e58823692f56f3fab33ebd3685199e9044e745abd1941d9ac83d5209f"
+  version "9.2.0"
+  sha256 arm:   "b70be5e1eb3268ecca30419baf9c599354eec60e94041b474b1f024d75d8b0e8",
+         intel: "f7c48bb3c743755f86f298c9cfc477bbcba7edaecdf7c0e65aa514cd0e91a41a"
 
   url "https://github.com/itvincent-git/codex-usage-desktop/releases/download/app-v#{version}/codex-usage-desktop-macos-#{arch}.dmg"
   name "Codex Usage Desktop"
