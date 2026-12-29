@@ -22,10 +22,10 @@ function account(id: string, plan: string, remaining: number): api.CodexAccount 
     status: { accountId: id, identity, credentialVersion: 1, data: data(plan, remaining), errors: {}, updatedAt: { limits: new Date().toISOString() }, needsLogin: false } };
 }
 let list: api.AccountList;
-function AccountsPage() {
+function AccountsPage({ currentLimits }: { currentLimits?: CodexLimitsResponse } = {}) {
   const accounts = useCodexAccounts();
   return <>
-    <AccountCards {...accounts} />
+    <AccountCards {...accounts} currentLimits={currentLimits ?? accounts.list?.accounts.find((account) => account.current)?.status?.data ?? null} />
     {accounts.showRestartReminder ? <AccountRestartReminder onDismiss={accounts.dismissRestartReminder} /> : null}
   </>;
 }
@@ -47,6 +47,13 @@ beforeEach(async () => {
 const card = (email: string) => screen.getByRole("heading", { name: email }).closest("article")!;
 
 describe("saved Codex accounts", () => {
+  it("uses the sidebar quota only for the signed-in account", async () => {
+    render(<AccountsPage currentLimits={data("plus", 48)} />);
+    await screen.findByRole("heading", { name: "a@example.test" });
+    expect(within(card("a@example.test")).getByRole("meter", { name: "5-hour quota" })).toHaveAttribute("aria-valuenow", "48");
+    expect(within(card("b@example.test")).getByRole("meter", { name: "5-hour quota" })).toHaveAttribute("aria-valuenow", "25");
+  });
+
   it("applies only newer quota pushes from the current login without reloading accounts", async () => {
     list.localQuota = { enabled: true, scopeId: "login-a", revision: 0, session: null, weekly: null };
     const { result } = renderHook(() => useCodexAccounts());

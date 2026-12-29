@@ -557,7 +557,7 @@ export default function App() {
 
           {isLoading && view !== "accounts" ? <LoadingState title={loadingTitle} description={loadingDescription} /> : null}
 
-          {view === "accounts" ? <AccountsPage {...accounts} /> : null}
+          {view === "accounts" ? <AccountsPage {...accounts} currentLimits={currentQuota.limits} /> : null}
 
           {view === "monthly" && isMonthlyLoading ? (
             <LoadingState title={t("loading.loading_monthly")} description={t("loading.natural_month_desc")} />

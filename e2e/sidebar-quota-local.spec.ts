@@ -58,6 +58,12 @@ describe("live quota from session logs", () => {
     await browser.waitUntil(async () => (await accountList()).localQuota?.enabled === true);
     await $("button=Rescan local logs").waitForEnabled();
     await refresh.waitForEnabled();
+    await $('[data-testid="accounts-nav-tab"]').click();
+    const alice = $('[data-account-id="alice"]');
+    const aliceSession = alice.$('[data-quota="5h"]');
+    const aliceWeekly = alice.$('[data-quota="weekly"]');
+    await expect(aliceSession).toHaveAttribute("aria-valuenow", "80");
+    await expect(aliceWeekly).toHaveAttribute("aria-valuenow", "60");
     const before = await control();
 
     const home = process.env.CODEX_HOME!;
@@ -86,6 +92,9 @@ describe("live quota from session logs", () => {
     }
     await browser.waitUntil(async () => (await weekly.getText()).includes("52%"), { timeout: 2_000, interval: 75 });
     await expect(fiveHour).toHaveText(expect.stringContaining("66%"));
+
+    await expect(aliceSession).toHaveAttribute("aria-valuenow", "66");
+    await expect(aliceWeekly).toHaveAttribute("aria-valuenow", "52");
 
     const compressed = join(archives, "rollout-archived.jsonl.zst");
     const footer = archive("\n");

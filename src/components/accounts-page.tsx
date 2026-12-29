@@ -4,10 +4,11 @@ import { useTranslation } from "react-i18next";
 import { Check, Copy, Download, Ellipsis, ExternalLink, Globe, Info, KeyRound, LoaderCircle, MonitorSmartphone, Plus, RefreshCw, TriangleAlert, X } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import "./accounts-page.css";
+import { hasShortQuotaWindows } from "@/components/codex-limits-card";
 import { Button } from "@/components/ui/button";
 import { accountVersionKey, type CodexAccounts } from "@/hooks/use-codex-accounts";
 import { useModalFocus } from "@/hooks/use-modal-focus";
-import { openUrl } from "@/lib/api";
+import { openUrl, type CodexLimitsResponse } from "@/lib/api";
 import { addCodexApiKey, cancelCodexAccountLogin, getCodexAccountLogin, importCurrentCodexAccount, prepareCodexApiProfile, renameCodexApiProfile, removeCodexAccount, startCodexAccountLogin, type CodexAccount, type LoginTask } from "@/lib/codex-accounts";
 import { formatQuotaResetTime } from "@/lib/quota-reset-time";
 
@@ -79,7 +80,7 @@ function ApiKeyForm({ busy, account, onSave }: { busy: boolean; account: CodexAc
   </form>;
 }
 
-export function AccountsPage({ list, listError, reload, refresh, refreshing, refreshError, switchAccount, switching, reloginId, setReloginId }: CodexAccounts) {
+export function AccountsPage({ currentLimits, list, listError, reload, refresh, refreshing, refreshError, switchAccount, switching, reloginId, setReloginId }: CodexAccounts & { currentLimits: CodexLimitsResponse | null }) {
   const { t, i18n } = useTranslation();
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -339,9 +340,11 @@ export function AccountsPage({ list, listError, reload, refresh, refreshing, ref
         const resetCount = data?.resetCreditsAvailableCount;
         const resetCredits = data?.resetCredits ?? [];
         const missingResetDetails = resetCount == null ? 0 : Math.max(0, resetCount - resetCredits.length);
-        const windows = free
-          ? [{ kind: "monthly", name: "accounts.window_monthly", window: data?.weekly ?? data?.session }]
-          : [{ kind: "5h", name: "accounts.window_5hour", window: data?.session }, { kind: "weekly", name: "accounts.window_weekly", window: data?.weekly }];
+        const limits = account.current ? currentLimits : data;
+        const monthly = account.current && currentLimits ? !hasShortQuotaWindows(currentLimits) : free;
+        const windows = monthly
+          ? [{ kind: "monthly", name: "accounts.window_monthly", window: limits?.weekly ?? limits?.session }]
+          : [{ kind: "5h", name: "accounts.window_5hour", window: limits?.session }, { kind: "weekly", name: "accounts.window_weekly", window: limits?.weekly }];
         const partStale = (part: string) => !!status && (status.credentialVersion < account.credentialVersion || status.needsLogin || !!status.errors[part] || !!status.updatedAt[part] && Date.now() - Date.parse(status.updatedAt[part]) > 10 * 60_000);
         const limitsStale = partStale("limits");
         const subscriptionStale = partStale("subscription");
@@ -411,7 +414,7 @@ export function AccountsPage({ list, listError, reload, refresh, refreshing, ref
               {!subscriptionStale && data?.subscriptionWillRenew != null ? <span>· {t(data.subscriptionWillRenew ? "accounts.auto_renew" : "accounts.no_renew")}</span> : null}
             </>}
           </div>
-          <div className={`account-quotas${free ? " account-quotas-free" : ""}`}>
+          <div className={`account-quotas${monthly ? " account-quotas-free" : ""}`}>
             {windows.map(({ kind, name, window }) => {
               const remaining = window ? Math.max(0, Math.min(100, Math.round(window.remainingPercent))) : null;
               const low = !limitsStale && !!window && window.remainingPercent < 30;
