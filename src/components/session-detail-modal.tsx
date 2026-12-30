@@ -68,7 +68,7 @@ const ITEM_TITLE_TONES = {
 } as const;
 
 function cleanSessionId(sessionId: string) {
-  return sessionId.replace(/\.jsonl(?:\.zst)?$/, "");
+  return sessionId.replace(/^(?:rollout-)?\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-/, "").replace(/\.jsonl(?:\.zst)?$/, "");
 }
 
 function formatDuration(ms: number | null | undefined) {
@@ -1438,9 +1438,9 @@ export const SessionDetailModal = memo(function SessionDetailModal({ session, se
   const turnRefs = useRef(new Map<string, HTMLElement>());
   const creditSession = refreshedSession?.path === activePath ? refreshedSession : activePath === session.path ? session : null;
   const activeDetail = detail?.path === activePath ? detail : null;
-  const creditThreadId = creditSession?.threadId ?? activeDetail?.agents?.find((agent) => agent.path === activePath)?.sessionId;
-  const credits = useSessionCredits(isActive && showSessionCredits, creditThreadId ? [{
-    threadId: creditThreadId,
+  const activeThreadId = creditSession?.threadId ?? activeDetail?.agents?.find((agent) => agent.path === activePath)?.sessionId;
+  const credits = useSessionCredits(isActive && showSessionCredits, activeThreadId ? [{
+    threadId: activeThreadId,
     modifiedAtMs: creditSession?.modifiedAtMs ?? activeDetail?.modifiedAtMs ?? 0,
   }] : []);
 
@@ -1565,7 +1565,7 @@ export const SessionDetailModal = memo(function SessionDetailModal({ session, se
     displayName: path.split(/[\\/]/).filter(Boolean).pop() || path,
   });
   const threadName = detail ? detail.threadName : session.threadName;
-  const displayedSessionId = cleanSessionId(detail?.sessionId ?? session.sessionId);
+  const displayedSessionId = activeThreadId ?? cleanSessionId(detail?.sessionId ?? session.sessionId);
   const rawDetail = activeTab === "raw" && retainReplay ? detail : null;
   useEffect(() => {
     if (!rawDetail) {
@@ -1628,8 +1628,8 @@ export const SessionDetailModal = memo(function SessionDetailModal({ session, se
   });
   useLayoutEffect(() => { revealSearchHit(); }, [searchHit]);
 
-  async function copySessionId() {
-    await navigator.clipboard?.writeText(displayedSessionId);
+  async function copyResumeCommand() {
+    await navigator.clipboard?.writeText(`/resume ${displayedSessionId} `);
     setCopiedSessionId(true);
     window.setTimeout(() => setCopiedSessionId(false), 1400);
   }
@@ -1740,7 +1740,7 @@ export const SessionDetailModal = memo(function SessionDetailModal({ session, se
                       className={`max-w-full truncate hover:text-primary ${DISCLOSURE_BUTTON_CLASS}`}
                       title={copiedSessionId ? t("sessions.detail.session_id_copied") : t("sessions.detail.copy_session_id")}
                       aria-label={copiedSessionId ? t("sessions.detail.session_id_copied") : t("sessions.detail.copy_session_id")}
-                      onClick={() => void copySessionId()}
+                      onClick={() => void copyResumeCommand()}
                     >
                       {displayedSessionId}
                     </button>
@@ -1817,7 +1817,7 @@ export const SessionDetailModal = memo(function SessionDetailModal({ session, se
                   className={`flex max-w-[260px] items-center gap-1 truncate rounded border border-zinc-300/70 bg-zinc-100/80 px-2 py-0.5 font-mono text-zinc-700 hover:bg-zinc-200/80 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 ${DISCLOSURE_BUTTON_CLASS}`}
                   title={copiedSessionId ? t("sessions.detail.session_id_copied") : t("sessions.detail.copy_session_id")}
                   aria-label={copiedSessionId ? t("sessions.detail.session_id_copied") : t("sessions.detail.copy_session_id")}
-                  onClick={() => void copySessionId()}
+                  onClick={() => void copyResumeCommand()}
                 >
                   {copiedSessionId ? <Check className="h-3 w-3 shrink-0" /> : null}
                   <span className="truncate">{displayedSessionId}</span>
@@ -1850,7 +1850,7 @@ export const SessionDetailModal = memo(function SessionDetailModal({ session, se
           {detail && (refreshedSession || activePath === session.path) || showSessionCredits ? <div className="mt-1.5 flex items-start gap-x-4 border-t border-border/50 pt-1.5">
             {detail && (refreshedSession || activePath === session.path) ? <div className="min-w-0 flex-1"><SessionQuotaUsageView usage={refreshedSession ? refreshedSession.quotaUsage : session.quotaUsage} detailed /></div> : null}
             {showSessionCredits ? <div className="ml-auto max-w-[50%] py-0.5">
-              <SessionCredits row={creditThreadId ? credits.rows[creditThreadId] : undefined} loading={credits.loading} error={credits.error} hasThreadId={Boolean(creditThreadId)} />
+              <SessionCredits row={activeThreadId ? credits.rows[activeThreadId] : undefined} loading={credits.loading} error={credits.error} hasThreadId={Boolean(activeThreadId)} />
               {credits.error ? <p role="status" className="mt-1 text-[10px] text-muted-foreground">{t(`session_credits.errors.${credits.error}`)}</p> : null}
             </div> : null}
           </div> : null}

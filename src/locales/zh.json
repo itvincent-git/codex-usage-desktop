@@ -752,8 +752,8 @@
       "copied": "已复制",
       "copy_content": "复制内容",
       "content_copied": "内容已复制",
-      "copy_session_id": "复制会话 ID",
-      "session_id_copied": "会话 ID 已复制",
+      "copy_session_id": "复制 /resume 命令",
+      "session_id_copied": "已复制 /resume 命令",
       "reveal_in_file_manager": "在访达中打开"
     }
   },

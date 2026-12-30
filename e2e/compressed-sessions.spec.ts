@@ -46,6 +46,13 @@ describe("compressed session usage", () => {
     await expect(detail).toHaveText(expect.stringContaining("Before compression"));
     await expect(detail.$('[aria-label="Session summary"]')).toHaveText(expect.stringContaining("110"));
 
+    async function checkSessionId() {
+      const details = detail.$("button=Details");
+      if (await details.getAttribute("aria-expanded") === "false") await details.click();
+      await expect(detail.$('button[aria-label="Copy /resume command"]')).toHaveText(id);
+    }
+    await checkSessionId();
+
     const raw = log(500, "Reply from compressed session");
     writeFileSync(compressed, zstdCompressSync(Buffer.from(raw)));
     unlinkSync(plain);
@@ -54,6 +61,7 @@ describe("compressed session usage", () => {
     await refresh.click();
     await expect(detail).toHaveText(expect.stringContaining("Reply from compressed session"));
     await expect(detail.$('[aria-label="Session summary"]')).toHaveText(expect.stringContaining("510"));
+    await checkSessionId();
     await $('button=Raw JSONL').click();
     await expect(detail.$("pre")).toHaveText(expect.stringContaining(raw.trim()));
     await browser.keys("Escape");

@@ -788,8 +788,8 @@
       "copied": "Copiado",
       "copy_content": "Copiar contenido",
       "content_copied": "Contenido copiado",
-      "copy_session_id": "Copiar ID de sesión",
-      "session_id_copied": "ID de sesión copiado",
+      "copy_session_id": "Copiar el comando /resume",
+      "session_id_copied": "Comando /resume copiado",
       "reveal_in_file_manager": "Mostrar en el gestor de archivos"
     }
   },

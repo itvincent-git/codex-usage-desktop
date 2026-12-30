@@ -782,8 +782,8 @@
       "copied": "コピーされました",
       "copy_content": "内容をコピー",
       "content_copied": "内容をコピーしました",
-      "copy_session_id": "セッションIDをコピー",
-      "session_id_copied": "セッションIDをコピーしました",
+      "copy_session_id": "/resume コマンドをコピー",
+      "session_id_copied": "/resume コマンドをコピーしました",
       "reveal_in_file_manager": "Finderで表示"
     }
   },

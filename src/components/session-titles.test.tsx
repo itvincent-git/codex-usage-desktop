@@ -1177,7 +1177,7 @@ describe("session titles", () => {
     });
     invokeMock.mockResolvedValue({
       path: `/tmp/fallback${extension}`,
-      sessionId: `fallback-session${extension}`,
+      sessionId: `rollout-2026-10-15T09-00-00-fallback-session${extension}`,
       threadName: null,
       modifiedAtMs: new Date("2026-07-15T08:00:00Z").getTime(),
       sizeBytes: 1024,
@@ -1206,12 +1206,12 @@ describe("session titles", () => {
       turns: [],
     });
 
-    render(<SessionDetailModal session={session({})} onClose={vi.fn()} />);
+    render(<SessionDetailModal session={session({ sessionId: `rollout-2026-10-15T09-00-00-fallback-session${extension}` })} onClose={vi.fn()} />);
 
     const dialog = await screen.findByRole("dialog", { name: "fallback-session" });
-    const sessionIdButton = within(dialog).getByRole("button", { name: "Copy session ID" });
+    const sessionIdButton = within(dialog).getByRole("button", { name: "Copy /resume command" });
     await userEvent.click(sessionIdButton);
-    expect(writeText).toHaveBeenCalledWith("fallback-session");
+    expect(writeText).toHaveBeenCalledWith("/resume fallback-session ");
   });
 
   it.each(["\nProcess exited with code 0", ""])("renders command exit states without treating source text as metadata (%s)", async (exitMarker) => {

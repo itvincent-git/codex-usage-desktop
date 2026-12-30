@@ -745,8 +745,8 @@
       "copied": "복사됨",
       "copy_content": "내용 복사",
       "content_copied": "내용 복사됨",
-      "copy_session_id": "세션 ID 복사",
-      "session_id_copied": "세션 ID 복사됨",
+      "copy_session_id": "/resume 명령어 복사",
+      "session_id_copied": "/resume 명령어 복사됨",
       "reveal_in_file_manager": "파일 관리자에서 보기"
     }
   },

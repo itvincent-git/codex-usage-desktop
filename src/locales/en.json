@@ -745,8 +745,8 @@
       "copied": "Copied",
       "copy_content": "Copy content",
       "content_copied": "Content copied",
-      "copy_session_id": "Copy session ID",
-      "session_id_copied": "Session ID copied",
+      "copy_session_id": "Copy /resume command",
+      "session_id_copied": "/resume command copied",
       "reveal_in_file_manager": "Show in File Manager"
     }
   },

@@ -1851,11 +1851,11 @@ describe("App", () => {
     await userEvent.click(screen.getByRole("button", { name: /Details/ }));
     expect(screen.getByRole("button", { name: /Details/ })).toHaveAttribute("aria-expanded", "true");
     const detailSummary = screen.getByRole("region", { name: "Session summary" });
-    const sessionIdButton = within(detailSummary).getByRole("button", { name: "Copy session ID" });
+    const sessionIdButton = within(detailSummary).getByRole("button", { name: "Copy /resume command" });
     expect(sessionIdButton).toHaveClass("border-zinc-300/70");
     await userEvent.click(sessionIdButton);
-    expect(writeTextMock).toHaveBeenCalledWith("session-replay");
-    expect(sessionIdButton).toHaveAccessibleName("Session ID copied");
+    expect(writeTextMock).toHaveBeenCalledWith("/resume session-replay ");
+    expect(sessionIdButton).toHaveAccessibleName("/resume command copied");
     expect(within(detailSummary).getByRole("button", { name: "Copy project path: /repo/app" })).toHaveClass("border-blue-300/60");
     expect(within(detailSummary).getByText("gpt-5")).toHaveClass("border-emerald-300/60");
     expect(screen.getAllByText("session-replay").length).toBeGreaterThan(0);

@@ -752,8 +752,8 @@
       "copied": "已複製",
       "copy_content": "複製內容",
       "content_copied": "內容已複製",
-      "copy_session_id": "複製工作階段 ID",
-      "session_id_copied": "工作階段 ID 已複製",
+      "copy_session_id": "複製 /resume 指令",
+      "session_id_copied": "已複製 /resume 指令",
       "reveal_in_file_manager": "在 Finder 中開啟"
     }
   },
