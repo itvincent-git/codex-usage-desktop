@@ -1,6 +1,8 @@
-import { de, enUS, ja, ko, zhCN, zhTW } from "date-fns/locale";
+import { de, enUS, es, fr, ja, ko, zhCN, zhTW } from "date-fns/locale";
 import deTranslations from "@/locales/de.json";
 import en from "@/locales/en.json";
+import esTranslations from "@/locales/es.json";
+import frTranslations from "@/locales/fr.json";
 import jaTranslations from "@/locales/ja.json";
 import koTranslations from "@/locales/ko.json";
 import zh from "@/locales/zh.json";
@@ -13,6 +15,8 @@ export const languages = {
   ja: { name: "日本語", translations: jaTranslations, dateLocale: ja, intlLocale: "ja-JP", systemLocales: ["ja"] },
   ko: { name: "한국어", translations: koTranslations, dateLocale: ko, intlLocale: "ko-KR", systemLocales: ["ko"] },
   de: { name: "Deutsch", translations: deTranslations, dateLocale: de, intlLocale: "de-DE", systemLocales: ["de"] },
+  fr: { name: "Français", translations: frTranslations, dateLocale: fr, intlLocale: "fr-FR", systemLocales: ["fr"] },
+  es: { name: "Español", translations: esTranslations, dateLocale: es, intlLocale: "es-ES", systemLocales: ["es"] },
 } as const;
 
 export type Language = keyof typeof languages;

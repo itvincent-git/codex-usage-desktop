@@ -42,7 +42,9 @@
   <a href="README_zh.md">简体中文</a> ·
   <a href="README_ja.md">日本語</a> ·
   <a href="README_zh-TW.md">繁體中文</a> ·
-  <a href="README_ko.md">한국어</a>
+  <a href="README_ko.md">한국어</a> ·
+  <a href="README_fr.md">Français</a> ·
+  <a href="README_es.md">Español</a>
 </p>
 
 https://github.com/user-attachments/assets/1c7f6194-c525-4bf1-be83-aadbe11e7083
@@ -213,7 +215,7 @@ Das Skript deaktiviert oder umgeht Gatekeeper nicht.
 - Native App für macOS und Windows
 - Automatischer Start bei der Systemanmeldung
 - Automatische Prüfung auf Updates
-- Verfügbar auf 简体中文, 繁體中文, English, 日本語, 한국어 und Deutsch
+- Verfügbar auf 简体中文, 繁體中文, English, 日本語, 한국어, Deutsch, Français und Español
 - Erkennt Codex-Sitzungen in Windows WSL
 - Helles und dunkles Design
 

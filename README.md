@@ -43,7 +43,9 @@
   <a href="README_ja.md">日本語</a> ·
   <a href="README_zh-TW.md">繁體中文</a> ·
   <a href="README_ko.md">한국어</a> ·
-  <a href="README_de.md">Deutsch</a>
+  <a href="README_de.md">Deutsch</a> ·
+  <a href="README_fr.md">Français</a> ·
+  <a href="README_es.md">Español</a>
 </p>
 
 https://github.com/user-attachments/assets/1c7f6194-c525-4bf1-be83-aadbe11e7083
@@ -214,7 +216,7 @@ There is no analytics server or database to configure. Live account limits requi
 - Native macOS and Windows app
 - Launch at login
 - Automatic update checks
-- English, 简体中文, 繁體中文, 日本語, 한국어, and Deutsch
+- English, 简体中文, 繁體中文, 日本語, 한국어, Deutsch, Français, and Español
 - Windows WSL Codex session detection
 - Light and dark themes
 

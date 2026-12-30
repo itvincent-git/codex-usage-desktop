@@ -9,19 +9,19 @@ describe("number formatting", () => {
     await i18n.changeLanguage(originalLanguage);
   });
 
-  it.each(["en", "zh", "zh-Hant", "ja", "ko", "de"])("uses English token numbers in %s", async (language) => {
+  it.each(["en", "zh", "zh-Hant", "ja", "ko", "de", "fr", "es"])("uses English token numbers in %s", async (language) => {
     await i18n.changeLanguage(language);
     expect(formatNumber(1_234_567)).toBe("1,234,567");
     expect(formatCompactNumber(123_456)).toBe("123,456");
     expect(formatCompactNumber(1_234_567)).toBe("1.23M");
   });
 
-  it("keeps costs and percentages localized", async () => {
-    await i18n.changeLanguage("ja");
-    expect(formatCurrency(12.5)).toBe(new Intl.NumberFormat("ja-JP", {
+  it.each([["ja", "ja-JP"], ["fr", "fr-FR"], ["es", "es-ES"]])("localizes costs and percentages in %s", async (code, locale) => {
+    await i18n.changeLanguage(code);
+    expect(formatCurrency(12.5)).toBe(new Intl.NumberFormat(locale, {
       style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 4,
     }).format(12.5));
-    expect(formatPercent(0.125)).toBe(new Intl.NumberFormat("ja-JP", {
+    expect(formatPercent(0.125)).toBe(new Intl.NumberFormat(locale, {
       style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1,
     }).format(0.125));
   });

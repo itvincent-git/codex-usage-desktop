@@ -42,7 +42,9 @@
   <a href="README_zh.md">简体中文</a> ·
   <a href="README_ja.md">日本語</a> ·
   <a href="README_zh-TW.md">繁體中文</a> ·
-  <a href="README_de.md">Deutsch</a>
+  <a href="README_de.md">Deutsch</a> ·
+  <a href="README_fr.md">Français</a> ·
+  <a href="README_es.md">Español</a>
 </p>
 
 https://github.com/user-attachments/assets/1c7f6194-c525-4bf1-be83-aadbe11e7083
@@ -213,7 +215,7 @@ curl -fsSL https://raw.githubusercontent.com/itvincent-git/codex-usage-desktop/m
 - macOS 및 Windows 네이티브 앱
 - 시스템 로그인 시 자동 실행
 - 자동 업데이트 확인
-- 简体中文, 繁體中文, English, 日本語, 한국어, Deutsch 지원
+- 简体中文, 繁體中文, English, 日本語, 한국어, Deutsch, Français, Español 지원
 - Windows WSL의 Codex 세션 감지
 - 밝은 테마와 어두운 테마
 

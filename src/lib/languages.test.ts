@@ -49,14 +49,26 @@ describe("language configuration", () => {
     expect(format(new Date(2026, 9, 7), "PPPP", { locale: languages.de.dateLocale })).toBe("Mittwoch, 7. Oktober 2026");
   });
 
-  it("includes every English key in German and preserves parameters and markup", () => {
+  it.each([
+    ["fr", "fr-FR", "fr-CA", "mercredi 7 octobre 2026"],
+    ["es", "es-ES", "es-MX", "miércoles, 7 de octubre de 2026"],
+  ] as const)("recognizes regional variants and formats dates in %s", (code, locale, variant, date) => {
+    expect(findLanguage(locale)).toBe(code);
+    expect(findLanguage(variant)).toBe(code);
+    expect(languages[code].intlLocale).toBe(locale);
+    expect(format(new Date(2026, 9, 7), "PPPP", { locale: languages[code].dateLocale })).toBe(date);
+  });
+
+  it.each(["de", "fr", "es"] as const)("includes every English key in %s and preserves parameters and markup", (code) => {
     const english = Object.fromEntries(translationEntries(languages.en.translations));
-    const german = Object.fromEntries(translationEntries(languages.de.translations));
-    expect(Object.keys(german).sort()).toEqual(Object.keys(english).sort());
-    for (const [key, value] of Object.entries(german)) {
+    const translated = Object.fromEntries(translationEntries(languages[code].translations));
+    expect(Object.keys(translated).sort()).toEqual(Object.keys(english).sort());
+    for (const [key, value] of Object.entries(translated)) {
       expect(value.trim(), key).not.toBe("");
       const parameters = (text: string) => (text.match(/\{\{[^}]+\}\}|\{(?:remaining|reset)\}|<\/?[a-z]+>/g) ?? []).sort();
-      expect(parameters(value), key).toEqual(parameters(english[key]));
+      // French uses the singular form for both 0 and 1 sessions.
+      const source = code === "fr" && key === "sessions.count_sessions_one" ? english["sessions.count_sessions_other"] : english[key];
+      expect(parameters(value), key).toEqual(parameters(source));
     }
   });
 
@@ -66,7 +78,7 @@ describe("language configuration", () => {
     expect(getReleaseNotes('{"en":"English notes"}', "de-AT")).toBe("English notes");
   });
 
-  it.each(["fr-FR", "unknown", "zh-Hantfoo", "zh-TWfoo"])("falls back to English for %s", (locale) => {
+  it.each(["it-IT", "unknown", "zh-Hantfoo", "zh-TWfoo"])("falls back to English for %s", (locale) => {
     expect(findLanguage(locale)).toBeUndefined();
     expect(getLanguage(locale)).toBe("en");
   });
