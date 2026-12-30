@@ -1,4 +1,8 @@
 {
+  "9.3.0": {
+    "zh": "### Features\n\n- **i18n** add French and Spanish to the desktop app and README\n\n### Bug Fixes\n\n- **accounts** keep current account quotas in sync with the sidebar\n- **sessions** show the session ID without the date and copy the /resume command",
+    "en": "### Features\n\n- **i18n** add French and Spanish to the desktop app and README\n\n### Bug Fixes\n\n- **accounts** keep current account quotas in sync with the sidebar\n- **sessions** show the session ID without the date and copy the /resume command"
+  },
   "9.2.0": {
     "zh": "### Features\n\n- **accounts** Choose Set as default to continue existing OpenAI sessions with a saved API key, or copy the CLI command to keep your current sign-in.\n- **screen-edge** compare account quotas and reset times in one compact panel",
     "en": "### Features\n\n- **accounts** Choose Set as default to continue existing OpenAI sessions with a saved API key, or copy the CLI command to keep your current sign-in.\n- **screen-edge** compare account quotas and reset times in one compact panel"
