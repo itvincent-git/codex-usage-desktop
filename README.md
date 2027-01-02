@@ -248,6 +248,7 @@ Your Codex session content is sensitive. The app is designed to keep it on your 
 - Aggregated usage data is stored in a SQLite cache in the operating system's app data directory.
 - Live limits are requested directly from ChatGPT using your existing local Codex authentication; the app does not send session logs with those requests.
 - Optional session credits queries require a ChatGPT login and send session IDs directly to ChatGPT using your existing local Codex authentication. Results are cached locally per account; session content is not sent.
+- When a star reminder is due or you open Settings, the app uses the local GitHub CLI (gh) to check whether you starred this repository. Only clicking “Star on GitHub” adds a star using your active gh credentials. No session data is sent to GitHub.
 - Network access is also used for public font files, model pricing, quota forecasts, and update checks. Pricing is cached locally, and these requests do not include your session logs or usage analytics.
 
 ## Compatibility and current limits

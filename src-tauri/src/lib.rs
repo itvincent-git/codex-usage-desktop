@@ -10,6 +10,7 @@ mod codex_resets;
 mod date;
 mod db;
 mod exporter;
+mod github_star;
 mod http_diagnostics;
 mod local_quota;
 mod overview;
@@ -1647,6 +1648,8 @@ pub fn run() {
             download_and_install_update,
             restart_app,
             open_url,
+            github_star::get_github_star_status,
+            github_star::star_github_repo,
             reveal_in_file_manager,
             fetch_session_details,
             set_session_credits_scope,

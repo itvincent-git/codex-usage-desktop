@@ -1,3 +1,5 @@
+import { GithubStarCard } from "@/components/github-star-card";
+import { useGithubStar } from "@/hooks/use-github-star";
 import { AccountRestartReminder, AccountsPage } from "@/components/accounts-page";
 import { UsageRecoveryCard } from "@/components/usage-recovery-card";
 import { ScanWaitNotice } from "@/components/scan-wait-notice";
@@ -288,6 +290,11 @@ export default function App() {
   const awaitingFirstScan = !hasScanned && !overview?.updatedAt;
   const showRecovery = !isLoading && (awaitingFirstScan || !!scanError || !!error || (view === "dashboard" && (!overview || overview.totals.totalTokens === 0)));
   const showDashboard = !isLoading && !awaitingFirstScan && overview && (overview.totals.totalTokens > 0 || overview.models.length > 0);
+  const github = useGithubStar(
+    view === "dashboard" && !!showDashboard && !showRecovery,
+    !!updateInfo?.hasUpdate && !isUpdateDismissed,
+    view === "settings",
+  );
   const isInstallingUpdate = updateInstallStatus === "downloading";
   const isUpdateInstalled = updateInstallStatus === "installed";
   const updateButtonLabel = isUpdateInstalled
@@ -537,6 +544,7 @@ export default function App() {
             </div>
           ) : null}
 
+          {github.showReminder ? <GithubStarCard github={github} /> : null}
           {view === "dashboard" && ["macos", "windows"].includes(document.documentElement.dataset.platform ?? "") ? <ScreenEdgeIntro /> : null}
           <ScanWaitNotice active={view !== "accounts" && (isLoading || isScanning)} diagnostics={diagnostics} />
           {showRecovery && view !== "settings" && view !== "accounts" ? (
@@ -671,6 +679,7 @@ export default function App() {
 
           {!isLoading && view === "settings" ? (
             <SettingsPage
+              supportCard={<GithubStarCard github={github} settings />}
               isResetting={isResetting}
               isDisabled={isLoading || isMonthlyLoading || isRefreshing || isResetting || isExporting !== null}
               onReset={() => void handleReset()}

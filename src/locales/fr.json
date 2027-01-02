@@ -1,4 +1,18 @@
 {
+  "github": {
+    "support": "Soutenir le projet",
+    "title": "Vous aimez Codex Usage Desktop ?",
+    "description": "Si cette application vous aide, soutenez son développement avec une étoile sur GitHub.",
+    "checking": "Vérification…",
+    "unstarred": "Donner une étoile sur GitHub",
+    "starring": "Ajout de l’étoile…",
+    "starred": "Étoile ajoutée",
+    "thanks": "Merci pour votre étoile !",
+    "unavailable": "Ouvrir GitHub",
+    "source": "Voir le code source",
+    "later": "Me le rappeler plus tard",
+    "never": "Ne plus me le rappeler"
+  },
   "common": {
     "accounts": "Comptes",
     "back": "Retour",

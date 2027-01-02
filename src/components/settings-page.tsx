@@ -28,6 +28,7 @@ import {
 const MarkdownContent = lazy(() => import("./markdown-content").then((module) => ({ default: module.MarkdownContent })));
 
 type SettingsPageProps = {
+  supportCard: React.ReactNode;
   isResetting: boolean;
   isDisabled: boolean;
   onReset: () => void;
@@ -71,6 +72,7 @@ type SettingsSection = "general" | "menuBar" | "shortcuts" | "maintenance" | "th
 const SETTINGS_SECTIONS: SettingsSection[] = ["general", "menuBar", "shortcuts", "maintenance", "third_party"];
 
 export function SettingsPage({
+  supportCard,
   isResetting,
   isDisabled,
   onReset,
@@ -281,6 +283,8 @@ export function SettingsPage({
           </div>
         </CardContent>
       </Card>
+
+      {supportCard}
 
       <Card>
         <CardHeader>

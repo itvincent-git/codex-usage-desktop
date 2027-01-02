@@ -1,4 +1,18 @@
 {
+  "github": {
+    "support": "Projekt unterstützen",
+    "title": "Gefällt dir Codex Usage Desktop?",
+    "description": "Unterstütze die Weiterentwicklung mit einem Stern auf GitHub.",
+    "checking": "Prüfen…",
+    "unstarred": "Stern auf GitHub geben",
+    "starring": "Stern wird vergeben…",
+    "starred": "Stern vergeben",
+    "thanks": "Danke für den Stern!",
+    "unavailable": "GitHub öffnen",
+    "source": "Quellcode ansehen",
+    "later": "Später erinnern",
+    "never": "Nicht mehr erinnern"
+  },
   "common": {
     "accounts": "Konten",
     "back": "Zurück",

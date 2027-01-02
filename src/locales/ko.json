@@ -1,4 +1,18 @@
 {
+  "github": {
+    "support": "프로젝트 후원",
+    "title": "Codex Usage Desktop이 마음에 드시나요?",
+    "description": "도움이 되었다면 GitHub에서 별표를 눌러 개발을 응원해 주세요.",
+    "checking": "확인 중…",
+    "unstarred": "GitHub에서 별표 추가",
+    "starring": "별표 추가 중…",
+    "starred": "별표 추가됨",
+    "thanks": "별표를 주셔서 감사합니다!",
+    "unavailable": "GitHub 열기",
+    "source": "소스 보기",
+    "later": "나중에 알림",
+    "never": "다시 알리지 않기"
+  },
   "common": {
     "accounts": "계정",
     "back": "뒤로",

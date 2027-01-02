@@ -248,6 +248,7 @@ L’application protège le contenu sensible de vos sessions Codex en le conserv
 - Les statistiques agrégées sont conservées dans un cache SQLite dans le dossier de données de l’application prévu par le système.
 - L’application interroge directement ChatGPT pour connaître vos limites en temps réel avec vos identifiants Codex locaux, sans joindre vos journaux de session.
 - La consultation facultative des crédits par session nécessite une connexion à ChatGPT. L’application utilise votre authentification Codex locale pour envoyer les ID de session directement à ChatGPT. Elle conserve les résultats en cache localement par compte et ne transmet pas le contenu des sessions.
+- À l’ouverture des paramètres ou lorsqu’un rappel est prévu, l’application vérifie via GitHub CLI (gh) si vous avez déjà donné une étoile à ce dépôt. Seul un clic sur « Donner une étoile sur GitHub » ajoute une étoile avec le compte actif de gh. Aucune donnée de session n’est envoyée à GitHub.
 - L’application utilise aussi le réseau pour télécharger des polices publiques, obtenir les tarifs des modèles et les prévisions de quota et vérifier les mises à jour. Elle conserve les tarifs en cache localement. Ces requêtes ne contiennent ni journaux de session ni statistiques de consommation.
 
 ## Compatibilité et limites actuelles

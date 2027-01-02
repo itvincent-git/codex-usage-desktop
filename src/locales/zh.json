@@ -1,4 +1,18 @@
 {
+  "github": {
+    "support": "支持项目",
+    "title": "喜欢 Codex Usage Desktop？",
+    "description": "如果它对你有帮助，欢迎在 GitHub 上点个 Star，支持项目继续维护。",
+    "checking": "检查中…",
+    "unstarred": "在 GitHub 上点 Star",
+    "starring": "正在添加 Star…",
+    "starred": "已 Star",
+    "thanks": "已 Star，感谢支持！",
+    "unavailable": "打开 GitHub",
+    "source": "查看源码",
+    "later": "稍后提醒",
+    "never": "不再提醒"
+  },
   "common": {
     "accounts": "账号",
     "back": "返回",

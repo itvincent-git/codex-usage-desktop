@@ -668,3 +668,13 @@ export function setSessionCreditsScope(scope: string, revision: number, active: 
 export function fetchSessionCredits(threads: SessionCreditThread[], force: boolean, cacheOnly: boolean, scope: string, revision: number) {
   return invoke<SessionCreditsResult>("fetch_session_credits", { threads, force, cacheOnly, scope, revision });
 }
+
+export type GithubStarStatus = "starred" | "unstarred" | "unavailable";
+
+export function getGithubStarStatus() {
+  return invoke<GithubStarStatus>("get_github_star_status");
+}
+
+export function starGithubRepo() {
+  return invoke<GithubStarStatus>("star_github_repo");
+}

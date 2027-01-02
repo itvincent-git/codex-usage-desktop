@@ -245,6 +245,7 @@ Der Inhalt Ihrer Codex-Sitzungen ist sensibel. Die App ist darauf ausgelegt, ihn
 - Zusammengefasste Verbrauchsdaten werden in einem SQLite-Cache im App-Datenverzeichnis des Betriebssystems gespeichert.
 - Aktuelle Limits werden direkt von ChatGPT über Ihre bestehende lokale Codex-Authentifizierung abgerufen; dabei werden keine Sitzungsprotokolle übertragen.
 - Optionale Abfragen des Sitzungsguthabens erfordern eine ChatGPT-Anmeldung und senden Sitzungs-IDs mit Ihrer bestehenden lokalen Codex-Authentifizierung direkt an ChatGPT. Ergebnisse werden pro Konto lokal zwischengespeichert; Sitzungsinhalte werden nicht übertragen.
+- Wenn eine Erinnerung ansteht oder Sie die Einstellungen öffnen, prüft die App über die lokale GitHub CLI (gh), ob Sie diesem Repository bereits einen Stern gegeben haben. Nur ein Klick auf „Stern auf GitHub geben“ vergibt einen Stern mit dem aktiven gh-Konto. Es werden keine Sitzungsdaten an GitHub gesendet.
 - Netzwerkzugriff wird außerdem für öffentliche Schriftdateien, Modellpreise, Kontingentprognosen und Update-Prüfungen verwendet. Preise werden lokal zwischengespeichert. Diese Anfragen enthalten weder Ihre Sitzungsprotokolle noch Verbrauchsanalysen.
 
 ## Kompatibilität und aktuelle Einschränkungen

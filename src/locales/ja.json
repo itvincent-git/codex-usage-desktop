@@ -1,4 +1,18 @@
 {
+  "github": {
+    "support": "プロジェクトを支援",
+    "title": "Codex Usage Desktop はお役に立っていますか？",
+    "description": "GitHub でスターを付けて、開発を応援してください。",
+    "checking": "確認中…",
+    "unstarred": "GitHub でスターを付ける",
+    "starring": "スターを追加中…",
+    "starred": "スター済み",
+    "thanks": "スターありがとうございます！",
+    "unavailable": "GitHub を開く",
+    "source": "ソースを見る",
+    "later": "後で通知",
+    "never": "今後表示しない"
+  },
   "common": {
     "accounts": "アカウント",
     "back": "戻る",

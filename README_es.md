@@ -248,6 +248,7 @@ La aplicación protege el contenido confidencial de tus sesiones de Codex manten
 - Los datos de uso agregados se guardan en una caché SQLite en la carpeta de datos que el sistema operativo asigna a la aplicación.
 - Los límites en tiempo real se consultan directamente en ChatGPT mediante tu autenticación local de Codex, sin enviar registros de sesión.
 - Las consultas opcionales de créditos por sesión requieren iniciar sesión en ChatGPT. La aplicación usa tu autenticación local de Codex para enviar los ID de sesión directamente a ChatGPT. Guarda los resultados en la caché local de cada cuenta sin enviar el contenido de las sesiones.
+- Al abrir la configuración o cuando toca mostrar un recordatorio, la aplicación consulta con GitHub CLI (gh) si ya le diste una estrella al repositorio. Solo al pulsar «Dar una estrella en GitHub» se añade una estrella con la cuenta activa de gh. No se envían datos de sesión a GitHub.
 - La aplicación también usa la red para obtener fuentes tipográficas públicas, precios de modelos y previsiones de cuota, y para buscar actualizaciones. Guarda los precios en la caché local. Estas solicitudes no incluyen registros de sesión ni estadísticas de uso.
 
 ## Compatibilidad y limitaciones actuales

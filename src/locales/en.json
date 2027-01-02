@@ -1,4 +1,18 @@
 {
+  "github": {
+    "support": "Support the project",
+    "title": "Enjoying Codex Usage Desktop?",
+    "description": "If this app helps you, give it a star on GitHub to support development.",
+    "checking": "Checking…",
+    "unstarred": "Star on GitHub",
+    "starring": "Starring…",
+    "starred": "Starred",
+    "thanks": "Starred · Thank you!",
+    "unavailable": "Open GitHub",
+    "source": "View source",
+    "later": "Remind me later",
+    "never": "Don't remind me again"
+  },
   "common": {
     "accounts": "Accounts",
     "back": "Back",
